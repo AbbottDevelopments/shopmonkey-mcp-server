@@ -16,6 +16,8 @@ import * as labels from '../tools/labels.js';
 import * as estimates from '../tools/estimates.js';
 import * as onboarding from '../tools/onboarding.js';
 import * as history from '../tools/history.js';
+import * as labordata from '../tools/labordata.js';
+import * as library from '../tools/library.js';
 
 const toolModules = [
   { name: 'orders', mod: orders, expectedTools: 5 },         // -1 delete_order (C3), +1 update_service
@@ -33,12 +35,14 @@ const toolModules = [
   { name: 'estimates', mod: estimates, expectedTools: 6 },  // + calculate_labor_hours, update_part/labor_on_service
   { name: 'onboarding', mod: onboarding, expectedTools: 1 }, // add_new_customer
   { name: 'history', mod: history, expectedTools: 2 },       // find_past_jobs, job_history_status
+  { name: 'labordata', mod: labordata, expectedTools: 3 },   // Open Labor Project lookups
+  { name: 'library', mod: library, expectedTools: 4 },       // estimate library
 ];
 
 describe('Tool registration', () => {
-  it('has 83 total tool definitions', () => {
+  it('has 90 total tool definitions', () => {
     const total = toolModules.reduce((sum, m) => sum + m.mod.definitions.length, 0);
-    assert.equal(total, 83);
+    assert.equal(total, 90);
   });
 
   for (const { name, mod, expectedTools } of toolModules) {

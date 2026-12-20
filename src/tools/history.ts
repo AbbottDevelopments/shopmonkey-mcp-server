@@ -196,6 +196,24 @@ export function searchJobs(query: string, vehicle: { year?: number; make?: strin
     e.times++; e.qty.push(p.quantity); e.price.push(p.priceDollars); e.cost.push(p.costDollars);
     partCount.set(k, e);
   }
+  // Jobs this shop usually did on the same invoice: candidates for recommended add-ons.
+  const orderIds = new Set(jobs.map((j) => j.orderId));
+  const matchedServices = new Set(jobs.map((j) => normalize(j.service)));
+  const together = new Map<string, { name: string; times: number; hours: number[]; subtotal: number[] }>();
+  for (const j of index.jobs) {
+    if (!orderIds.has(j.orderId)) continue;
+    const k = normalize(j.service).replace(/ and \d+ more$/, '');
+    if (matchedServices.has(normalize(j.service))) continue;
+    const e = together.get(k) ?? { name: j.service.replace(/ and \d+ More$/i, ''), times: 0, hours: [], subtotal: [] };
+    e.times++; e.hours.push(j.laborHours); e.subtotal.push(j.subtotalDollars);
+    together.set(k, e);
+  }
+  const oftenDoneWith = [...together.values()]
+    .filter((e) => e.times >= 2 || orderIds.size < 5)
+    .sort((a, b) => b.times - a.times)
+    .slice(0, 6)
+    .map((e) => ({ job: e.name, onSameInvoice: e.times, ofInvoices: orderIds.size, laborHours: stats(e.hours), subtotalDollars: stats(e.subtotal) }));
+
   return {
     query,
     matchLevel,
@@ -209,6 +227,7 @@ export function searchJobs(query: string, vehicle: { year?: number; make?: strin
         name: p.name, usedOnJobs: p.times, quantity: stats(p.qty), priceDollars: stats(p.price), costDollars: stats(p.cost),
       })),
     } : undefined,
+    oftenDoneWith,
     examples: jobs.slice(0, limit).map(({ text: _t, ...rest }) => rest),
   };
 }
@@ -219,7 +238,7 @@ export const definitions: Tool[] = [
     description:
       'Search every past invoice for a job, to price new work the way this shop has actually charged it. ' +
       'Give the job in plain words (e.g. "front brake pads and rotors", "timing belt", "0W20 oil change") and the vehicle year/make/model. ' +
-      'Returns how many times it was done, labor hours (min/median/max), typical labor rate, job subtotal before tax, the parts usually used with quantities and prices, and recent example invoices. ' +
+      'Returns how many times it was done, labor hours (min/median/max), typical labor rate, job subtotal before tax, the parts usually used with quantities and prices, jobs often done on the same invoice (oftenDoneWith — add-on ideas), and recent example invoices. ' +
       'matchLevel says whether matches are for this exact vehicle, the same make/model in other years, or other vehicles only. Searches an index refreshed every 24 hours.',
     inputSchema: {
       type: 'object' as const,

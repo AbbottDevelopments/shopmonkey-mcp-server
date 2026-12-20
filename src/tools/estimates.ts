@@ -13,6 +13,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { shopmonkeyRequest, sanitizePathParam, getDefaultLocationId } from '../client.js';
 import type { ToolHandlerMap } from '../types/tools.js';
 import { toCents } from './inventory.js';
+import { logEstimate } from './library.js';
 
 type Row = Record<string, unknown>;
 
@@ -71,6 +72,7 @@ const partSchema = {
     wholesaleCostDollars: { type: 'number', description: 'Shop cost per unit, in dollars' },
     inventoryPartId: { type: 'string', description: 'Link to an inventory part (from search_parts) so stock is tracked' },
     note: { type: 'string' },
+    priceEstimated: { type: 'boolean', description: 'True when the price is a rough researched estimate (not from a past invoice or supplier). Adds "Price estimated — verify when ordering" to the line note.' },
     taxableGST: { type: 'boolean', description: 'Charge GST (Canada). Omit to use the shop default.' },
     taxablePST: { type: 'boolean', description: 'Charge PST (Canada). Omit to use the shop default.' },
     taxableHST: { type: 'boolean', description: 'Charge HST (Canada). Omit to use the shop default.' },
@@ -121,6 +123,9 @@ export const definitions: Tool[] = [
         complaint: { type: 'string', description: "Customer's concern in their words" },
         recommendation: { type: 'string', description: 'Shop recommendation' },
         locationId: { type: 'string', description: 'Location ID (multi-location shops). Defaults to SHOPMONKEY_LOCATION_ID.' },
+        request: { type: 'string', description: 'What the shop asked for, in their words (saved to the estimate library)' },
+        summary: { type: 'string', description: 'How it was priced: past invoices used, labor source + confidence, estimated part prices, add-ons and why (saved to the estimate library)' },
+        sources: { type: 'array', items: { type: 'string' }, description: 'Invoice numbers, websites or data sources used' },
         services: {
           type: 'array',
           description: 'Services to add, in order',
@@ -130,6 +135,7 @@ export const definitions: Tool[] = [
               cannedServiceId: { type: 'string', description: 'Copy this canned service (its own labor/parts/fees come with it)' },
               name: { type: 'string', description: 'Name for a custom service (required when no cannedServiceId)' },
               note: { type: 'string', description: 'Service note shown on the estimate' },
+              recommended: { type: 'boolean', description: 'Add-on the customer can approve or decline separately (e.g. brake fluid flush with brakes). Marked Recommended in Shopmonkey.' },
               labor: { type: 'array', items: laborSchema, description: 'Extra labor lines to add to this service' },
               parts: { type: 'array', items: partSchema, description: 'Extra part lines to add to this service' },
             },
@@ -297,6 +303,7 @@ async function addPart(orderId: string, serviceId: string, p: Row, o?: Overrides
   if (!p.name) throw new Error('part line needs a name');
   const body: Row = { name: String(p.name), quantity: p.quantity !== undefined ? Number(p.quantity) : 1 };
   for (const k of ['partNumber', 'inventoryPartId', 'note']) if (p[k] !== undefined) body[k] = String(p[k]);
+  if (p.priceEstimated === true) body.note = [body.note, 'Price estimated — verify when ordering'].filter(Boolean).join(' · ');
   copyTaxFlags(p, body);
   const exemptions = applyExemptions(body, o);
   const retail = toCents(p.retailPriceDollars);
@@ -394,6 +401,10 @@ export const handlers: ToolHandlerMap = {
           // A copied canned service brings its own note; set ours afterwards.
           await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { note: String(s.note) });
         }
+        if (s.recommended === true) {
+          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { recommended: true });
+          entry.recommended = true;
+        }
         for (const l of (Array.isArray(s.labor) ? s.labor : []) as Row[]) {
           (entry.labor as unknown[]).push(await addLabor(orderId, serviceId, l, overrides));
         }
@@ -431,6 +442,19 @@ export const handlers: ToolHandlerMap = {
       }
     }
 
+    // Every estimate goes into the library so the shop can rate it.
+    let library: Row;
+    try {
+      const e = await logEstimate(orderId, {
+        request: typeof args.request === 'string' ? args.request : undefined,
+        summary: typeof args.summary === 'string' ? args.summary : undefined,
+        sources: Array.isArray(args.sources) ? args.sources.map(String) : undefined,
+      });
+      library = { logged: true, orderNumber: e.orderNumber };
+    } catch (e) {
+      library = { logged: false, error: e instanceof Error ? e.message : String(e) };
+    }
+
     const discountProblem = discount !== undefined && discount.applied !== true;
     const exempt = overrides.gstExempt || overrides.pstExempt || overrides.hstExempt;
     const usedCanned = services.some((x) => x.cannedServiceId);
@@ -444,6 +468,7 @@ export const handlers: ToolHandlerMap = {
       totalDollars: typeof f.totalCostCents === 'number' ? f.totalCostCents / 100 : undefined,
       customerOverrides: overrideSummary(overrides),
       discount,
+      library,
       steps: log,
       warning: discountProblem
         ? `Customer has a ${overrides.discountPercent}% discount that could not be confirmed on this estimate — apply it in Shopmonkey before sending.`

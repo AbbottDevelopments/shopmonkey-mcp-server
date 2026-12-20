@@ -21,6 +21,10 @@ because the previous route returned 404 and no working call could break.
 ## [Unreleased] — shop fork
 
 ### Added
+- Estimate library (`log_estimate`, `list_estimates`, `rate_estimate`, `get_estimate_feedback`): every estimate from `create_estimate` is logged; the shop rates it 1-5 with feedback and lessons that Claude reads before similar estimates. Stored in `DATA_DIR` (mount a Railway volume at /data).
+- Open Labor Project lookups (`lookup_labor_times`, `lookup_fluid_specs`, `lookup_maintenance_schedule`), enabled by `OLP_API_KEY`.
+- `find_past_jobs` returns `oftenDoneWith`: jobs usually done on the same invoice (add-on ideas).
+- `create_estimate`: `recommended` add-on services, `priceEstimated` part flag, and `request` / `summary` / `sources` saved to the library.
 - `find_past_jobs`, `job_history_status`: a background index of every service on every past invoice (built at startup, refreshed every 24h; `HISTORY_INDEX=off` disables it), searchable by job words and vehicle, with labor-hour, price and parts statistics.
 - `calculate_labor_hours` and `bookHours` on labor lines: shop labor rule (min 1h, round up to 0.5h, tiered overhead).
 - `update_part_on_service`, `update_labor_on_service`: edit lines already on an estimate (e.g. oil spec as part name, capacity as quantity).
