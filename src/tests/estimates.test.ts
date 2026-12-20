@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 
 import * as estimates from '../tools/estimates.js';
 import * as inventory from '../tools/inventory.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+const require_tmp = () => mkdtempSync(path.join(tmpdir(), 'smest-'));
 
 const originalFetch = globalThis.fetch;
 
@@ -29,7 +33,7 @@ function mock(responses: Mock[]) {
 const ok = (data: unknown): Mock => ({ body: { success: true, data } });
 const parse = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0].text);
 
-beforeEach(() => { process.env.SHOPMONKEY_API_KEY = 'test-key'; delete process.env.SHOPMONKEY_LOCATION_ID; });
+beforeEach(() => { process.env.SHOPMONKEY_API_KEY = 'test-key'; delete process.env.SHOPMONKEY_LOCATION_ID; process.env.DATA_DIR = require_tmp(); });
 afterEach(() => { globalThis.fetch = originalFetch; delete process.env.SHOPMONKEY_API_KEY; });
 
 describe('inventory writes', () => {

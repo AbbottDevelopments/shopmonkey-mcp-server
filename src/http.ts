@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { createServer as createHTTPServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer } from './server.js';
+import { startHistoryIndex } from './tools/history.js';
 
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
@@ -69,6 +70,8 @@ async function main(): Promise<void> {
     const addr = httpServer.address();
     const actualPort = typeof addr === 'object' && addr ? addr.port : PORT;
     process.stderr.write(`Shopmonkey MCP HTTP server listening on :${actualPort}\n`);
+    // Build the past-invoice index in the background (find_past_jobs). HISTORY_INDEX=off disables it.
+    if (process.env.SHOPMONKEY_API_KEY) startHistoryIndex();
   });
 
   // D2: Graceful shutdown with force-kill timeout

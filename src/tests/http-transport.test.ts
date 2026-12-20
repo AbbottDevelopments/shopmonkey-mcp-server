@@ -42,6 +42,7 @@ describe('HTTP Transport — smoke test', () => {
       env: {
         ...process.env,
         SHOPMONKEY_API_KEY: 'test-key',
+        HISTORY_INDEX: 'off', // never call the real Shopmonkey API from tests
         MCP_AUTH_TOKEN: TEST_AUTH_TOKEN,
         PORT: '0', // OS-assigned port
       },
