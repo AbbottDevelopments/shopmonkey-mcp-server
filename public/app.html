@@ -121,7 +121,22 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .login .brand{display:block;font-size:22px;margin-bottom:4px}
 .who{font-size:13px;color:var(--dim)}
 .who button{min-height:30px;font-size:13px;padding:0 8px}
-.sticky-note{color:var(--soft)}
+.work{align-self:center;display:grid;justify-items:center;gap:6px;padding:10px 0 4px;color:var(--soft);font-size:14px}
+.work svg{width:min(280px,80vw);height:auto;overflow:visible}
+.work .ln{stroke:var(--soft);stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.work .lt{stroke:var(--ink);stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.work .fl{fill:var(--s1)}
+.work .car{animation:bob 1.4s ease-in-out infinite}
+.work .arm{transform-origin:206px 50px;animation:wrench .45s ease-in-out infinite alternate}
+.work .sp{fill:var(--ink);opacity:0;animation:spark .9s linear infinite}
+.work .sp:nth-of-type(2){animation-delay:.3s}.work .sp:nth-of-type(3){animation-delay:.6s}
+.work .smoke{fill:var(--dim);opacity:0;animation:puff 2.4s ease-out infinite}
+@keyframes bob{50%{transform:translateY(1.5px)}}
+@keyframes wrench{from{transform:rotate(-16deg)}to{transform:rotate(18deg)}}
+@keyframes spark{0%,40%{opacity:0}50%{opacity:1}70%,100%{opacity:0;transform:translate(-6px,-8px)}}
+@keyframes puff{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:.6}100%{opacity:0;transform:translate(-18px,-10px) scale(1.6)}}
+.work .t{min-height:20px}
+.work .s{color:var(--dim);font-size:12px}
 </style>
 </head>
 <body>
@@ -282,6 +297,41 @@ function addMsg(role, text, sources, save = true) {
 const note = (t) => addMsg("note", t);
 for (const v of view) addMsg(v.role, v.text, v.sources, false);
 
+const MECH = `<svg viewBox="0 0 240 104" aria-hidden="true">
+  <line class="ln" x1="6" y1="96" x2="234" y2="96"/>
+  <g class="car">
+    <circle class="smoke" cx="22" cy="78" r="5"/>
+    <path class="ln fl" d="M24 84 L24 72 Q24 64 34 62 L58 58 L84 40 Q88 38 94 38 L140 38 Q146 38 150 42 L168 58 L188 60 Q198 61 198 70 L198 84 Z"/>
+    <path class="ln" d="M90 44 L104 44 L104 58 L74 58 Z M110 44 L140 44 L154 58 L110 58 Z"/>
+    <path class="lt" d="M168 58 L194 30"/>
+    <circle class="ln fl" cx="58" cy="86" r="10"/><circle class="ln" cx="58" cy="86" r="3"/>
+    <circle class="ln fl" cx="168" cy="86" r="10"/><circle class="ln" cx="168" cy="86" r="3"/>
+  </g>
+  <g>
+    <circle class="ln fl" cx="208" cy="36" r="7"/>
+    <path class="lt" d="M200 33 Q208 25 216 33 L219 34"/>
+    <path class="ln" d="M207 43 L205 70 M205 70 L198 95 M205 70 L213 95"/>
+    <g class="arm"><path class="ln" d="M206 50 L190 58"/><path class="lt" d="M190 58 L182 62 M180 59 L182 62 L179 65"/></g>
+    <circle class="sp" cx="180" cy="64" r="1.8"/><circle class="sp" cx="184" cy="66" r="1.5"/><circle class="sp" cx="178" cy="68" r="1.3"/>
+  </g>
+</svg>`;
+function working() {
+  const w = el("div", "work"); w.innerHTML = MECH;
+  const t = el("div", "t", "Getting started…"), sub = el("div", "s", "");
+  w.append(t, sub);
+  const t0 = Date.now(); const tick = setInterval(() => { sub.textContent = Math.round((Date.now() - t0) / 1000) + "s"; }, 1000);
+  return { el: w, set: (m) => { t.textContent = m; }, stop: () => { clearInterval(tick); w.remove(); } };
+}
+const friendly = (label) =>
+  /^Finding customer/.test(label) ? "Finding the customer…" :
+  /^Adding /.test(label) ? "Adding the customer…" :
+  /^Researching/.test(label) ? "Researching the job…" :
+  /^Searching the web/.test(label) ? "Checking prices and specs online…" :
+  /^Knowledge base/.test(label) ? "Checking your guides…" :
+  /^Inventory/.test(label) ? "Checking inventory…" :
+  /^Creating the estimate/.test(label) ? "Building the estimate in Shopmonkey…" :
+  /line/.test(label) ? "Fixing up the estimate lines…" :
+  /^Rating/.test(label) ? "Saving your rating…" : "Working on it…";
 const acts = new Map();
 function onActivity(a, thinking) {
   $("empty")?.remove();
@@ -311,7 +361,8 @@ function approvalCard(a, thinking) {
 async function send(text) {
   if (!text.trim()) return;
   addMsg("user", text);
-  const thinking = addMsg("bot", "Thinking…", null, false);
+  const work = working(); log.append(work.el); scroll();
+  const thinking = work.el;
   document.body.classList.add("busy"); ctl = new AbortController();
   let replied = false;
   try {
@@ -329,17 +380,16 @@ async function send(text) {
         if (!ev || raw === undefined) continue;
         const data = JSON.parse(raw);
         if (ev === "start") { cid = data.conversationId; persist(); }
-        else if (ev === "activity") onActivity(data, thinking);
-        else if (ev === "note") { const n = el("div", "msg bot sticky-note", data); log.insertBefore(n, thinking); }
-        else if (ev === "approval") approvalCard(data, thinking);
+        else if (ev === "activity") { if (data.state === "fail") work.set("Hit a snag, working around it…"); else work.set(friendly(data.label)); }
+        else if (ev === "approval") { approvalCard(data, thinking); work.set("Waiting for you to approve…"); }
         else if (ev === "estimate") refreshStatus();
-        else if (ev === "reply") { thinking.remove(); addMsg("bot", data.text, data.sources); replied = true; }
-        else if (ev === "error") { thinking.remove(); note(data.message); replied = true; }
+        else if (ev === "reply") { work.stop(); addMsg("bot", data.text, data.sources); replied = true; }
+        else if (ev === "error") { work.stop(); note(data.message); replied = true; }
       }
     }
-    if (!replied) { thinking.remove(); note("The connection closed before a reply. Try again."); }
+    if (!replied) { work.stop(); note("The connection closed before a reply. Try again."); }
   } catch (err) {
-    thinking.remove();
+    work.stop();
     note(err.name === "AbortError" ? "Stopped." : err.message);
   } finally { document.body.classList.remove("busy"); ctl = null; box.focus(); }
 }
