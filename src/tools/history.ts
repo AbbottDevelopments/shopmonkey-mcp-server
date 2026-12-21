@@ -5,7 +5,7 @@
 // once in the background when the server starts and refreshed every 24 hours;
 // find_past_jobs then searches memory.
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { fetchAllRecords, shopmonkeyRequest, sanitizePathParam } from '../client.js';
+import { shopmonkeyRequest, shopmonkeyRequestWithMeta, sanitizePathParam } from '../client.js';
 import type { ToolHandlerMap } from '../types/tools.js';
 
 type Row = Record<string, unknown>;
@@ -28,7 +28,7 @@ export interface PastJob {
 
 type State = 'empty' | 'building' | 'ready' | 'error';
 
-const index: { jobs: PastJob[]; state: State; builtAt?: string; startedAt?: string; invoices: number; invoicesDone: number; error?: string } = {
+const index: { jobs: PastJob[]; state: State; builtAt?: string; startedAt?: string; invoices: number; invoicesDone: number; ordersSeen?: number; pass?: number; passes?: number; error?: string } = {
   jobs: [],
   state: 'empty',
   invoices: 0,
@@ -36,6 +36,8 @@ const index: { jobs: PastJob[]; state: State; builtAt?: string; startedAt?: stri
 };
 
 const MAX_ORDERS = 50_000;
+const PAGE = 100;
+const MAX_PASSES = 8;
 const BATCH = 25;
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 
@@ -102,6 +104,35 @@ export function toPastJob(order: Row, svc: Row): PastJob | undefined {
   };
 }
 
+/**
+ * Every order in the shop. GET /order does not keep a stable order between
+ * pages (two neighbouring pages were seen sharing 62 of 100 orders), so one pass
+ * of limit/skip paging misses many orders. Page through repeatedly, collecting
+ * unique ids, until a whole pass adds (almost) nothing new or the reported total
+ * is reached. Short pages are not treated as the end; only an empty page is.
+ */
+export async function fetchAllOrders(onProgress?: (unique: number, pass: number) => void): Promise<{ orders: Row[]; passes: number; total?: number }> {
+  const byId = new Map<string, Row>();
+  let total: number | undefined;
+  let passes = 0;
+  for (let pass = 1; pass <= MAX_PASSES; pass++) {
+    passes = pass;
+    const before = byId.size;
+    for (let skip = 0; skip < MAX_ORDERS; skip += PAGE) {
+      const { data, meta } = await shopmonkeyRequestWithMeta<Row[]>('GET', '/order', undefined, { limit: String(PAGE), skip: String(skip) });
+      if (typeof meta?.total === 'number') total = meta.total;
+      if (!Array.isArray(data) || data.length === 0) break;
+      for (const o of data) if (o && o.id !== undefined) byId.set(String(o.id), o);
+      onProgress?.(byId.size, pass);
+      if (total !== undefined && skip + PAGE >= total) break;
+    }
+    const added = byId.size - before;
+    if (total !== undefined && byId.size >= total) break;
+    if (pass > 1 && added <= Math.max(2, byId.size * 0.002)) break;
+  }
+  return { orders: [...byId.values()], passes, total };
+}
+
 /** Rebuild the index from every invoice. Safe to call while a build runs (it is ignored). */
 export async function buildHistoryIndex(): Promise<void> {
   if (index.state === 'building') return;
@@ -111,8 +142,10 @@ export async function buildHistoryIndex(): Promise<void> {
   index.invoicesDone = 0;
   const jobs: PastJob[] = [];
   try {
-    const { records } = await fetchAllRecords<Row>('/order', undefined, { maxRecords: MAX_ORDERS });
-    const invoices = records.filter((o) => o.status === 'Invoice' && o.deleted !== true);
+    const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
+    index.ordersSeen = orders.length;
+    index.passes = passes;
+    const invoices = orders.filter((o) => o.status === 'Invoice' && o.deleted !== true);
     index.invoices = invoices.length;
     for (let i = 0; i < invoices.length; i += BATCH) {
       const batch = invoices.slice(i, i + BATCH);
@@ -267,7 +300,10 @@ function statusPayload() {
     state: index.state,
     jobsIndexed: index.jobs.length,
     invoices: index.invoices || undefined,
-    progress: index.state === 'building' ? `${index.invoicesDone}/${index.invoices || '?'} invoices` : undefined,
+    ordersScanned: index.ordersSeen,
+    progress: index.state === 'building'
+      ? (index.invoices ? `${index.invoicesDone}/${index.invoices} invoices read` : `listing orders: ${index.ordersSeen ?? 0} found (pass ${index.pass ?? 1})`)
+      : undefined,
     builtAt: index.builtAt,
     error: index.error,
   };
