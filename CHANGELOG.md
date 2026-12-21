@@ -21,6 +21,7 @@ because the previous route returned 404 and no working call could break.
 ## [Unreleased] — shop fork
 
 ### Added
+- Estimate desk website at `/app` for service advisors: sign-in (APP_USERS, admin role for the knowledge base), streamed estimate chat on the Anthropic API (ANTHROPIC_API_KEY) with approvals for every Shopmonkey change, estimate library with judging, and knowledge-base uploads (PDF, Excel, photos). See docs/WEBSITE.md.
 - Knowledge base (`add_knowledge_document`, `search_knowledge`, `list_knowledge`, `delete_knowledge_document`): uploaded pricing guides, labor guides, policies, specs and example estimates, stored as chunked text in `DATA_DIR` and searched by keyword.
 - Estimate library (`log_estimate`, `list_estimates`, `rate_estimate`, `get_estimate_feedback`): every estimate from `create_estimate` is logged; the shop rates it 1-5 with feedback and lessons that Claude reads before similar estimates. Stored in `DATA_DIR` (mount a Railway volume at /data).
 - Open Labor Project lookups (`lookup_labor_times`, `lookup_fluid_specs`, `lookup_maintenance_schedule`), enabled by `OLP_API_KEY`.
