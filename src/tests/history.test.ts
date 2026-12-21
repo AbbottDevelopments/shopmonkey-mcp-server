@@ -120,13 +120,46 @@ describe('job history', () => {
   it('builds the index from invoices only, paging orders and reading services', async () => {
     history._setHistory([], 'empty');
     mock([
-      ok([order, { ...order, id: 'o9', status: 'Estimate' }], { hasMore: false }), // GET /order
-      ok([brakeSvc]),                                                             // GET /order/o1/service
+      ok([order, { ...order, id: 'o9', status: 'Estimate' }]), // pass 1, page 1
+      ok([]),                                                  // pass 1 end
+      ok([order, { ...order, id: 'o9', status: 'Estimate' }]), // pass 2 adds nothing -> stop
+      ok([]),
+      ok([brakeSvc]),                                          // GET /order/o1/service
     ]);
     await history.buildHistoryIndex();
     const s = parse(await history.handlers.job_history_status({}));
     assert.equal(s.state, 'ready');
     assert.equal(s.jobsIndexed, 1);
     assert.ok(!calls.some((c) => c.path === '/order/o9/service'), 'estimates are not indexed');
+  });
+});
+
+describe('fetchAllOrders', () => {
+  it('keeps paging past short pages and repeats passes until no new orders appear (unstable API ordering)', async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => `o${i}`);
+    // Simulate Shopmonkey: each page call returns a shuffled window, pages overlap, some pages short.
+    let call = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      const skip = Number(url.searchParams.get('skip'));
+      call++;
+      const shift = (call * 37) % 60;
+      const start = Math.max(0, skip - shift);
+      const page = skip >= 250 ? [] : ids.slice(start, start + (call % 3 === 0 ? 97 : 100)).map((id) => ({ id, status: 'Invoice' }));
+      const text = JSON.stringify({ success: true, data: page });
+      return new Response(text, { status: 200, headers: { 'content-length': String(text.length) } });
+    }) as typeof fetch;
+    const { orders, passes } = await history.fetchAllOrders();
+    assert.equal(orders.length, 250, `found ${orders.length} of 250 after ${passes} passes`);
+    assert.ok(passes >= 2);
+  });
+
+  it('stops at the reported total', async () => {
+    mock([ok([{ id: 'a' }, { id: 'b' }], undefined)]);
+    queue = [{ body: { success: true, data: [{ id: 'a' }, { id: 'b' }], meta: { total: 2 } } }];
+    const { orders, passes } = await history.fetchAllOrders();
+    assert.equal(orders.length, 2);
+    assert.equal(passes, 1);
+    assert.equal(calls.length, 1);
   });
 });
