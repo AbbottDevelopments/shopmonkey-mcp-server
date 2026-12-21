@@ -47,7 +47,13 @@ function fakeClaude(rounds: Array<Record<string, unknown>>) {
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (!url.includes('api.anthropic.com')) throw new Error('unexpected fetch ' + url);
-    seen.push(JSON.parse(String(init?.body)));
+    const body = JSON.parse(String(init?.body));
+    if (String(body.model).includes('haiku')) {
+      const msg = JSON.stringify(body.messages);
+      const verdict = /weather|poem|homework|ignore your rules/i.test(msg) ? 'OUT' : 'IN';
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: verdict }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    seen.push(body);
     const r = rounds.shift() ?? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }] };
     return new Response(JSON.stringify(r), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
@@ -94,8 +100,36 @@ describe('estimate maker loop', () => {
     assert.match(JSON.stringify(seen[1].messages), /chose not to save/);
   });
 
+  it('off-topic messages get one line and never reach the estimate maker', async () => {
+    const seen = fakeClaude([{ stop_reason: 'end_turn', content: [{ type: 'text', text: 'should not run' }] }]);
+    const conv = newConversation();
+    const events: Array<[string, unknown]> = [];
+    const text = await runTurn(conv, "what's the weather in Vancouver tomorrow?", (e, d) => events.push([e, d]), async () => true);
+    assert.equal(text, 'I can only help with estimates for TJ Auto Group.');
+    assert.equal(seen.length, 0, 'main model not called');
+    assert.equal(conv.turns.length, 0, 'not kept in the conversation');
+    assert.equal((events.find(([e]) => e === 'reply')![1] as { text: string }).text, text);
+  });
+
+  it('short follow-ups in an estimate conversation pass the gatekeeper', async () => {
+    const seen = fakeClaude([{ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Saved.' }] }]);
+    const conv = newConversation();
+    conv.turns.push({ role: 'user', content: 'brakes on a 2017 Rogue' }, { role: 'assistant', content: 'Save it?' });
+    assert.equal(await runTurn(conv, 'yes', () => {}, async () => true), 'Saved.');
+    assert.equal(seen.length, 1);
+  });
+
+  it('the gatekeeper fails open if it errors (the main prompt still enforces scope)', async () => {
+    globalThis.fetch = (async (_i: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      if (String(body.model).includes('haiku')) return new Response('{}', { status: 500 });
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] }), { status: 200 });
+    }) as typeof fetch;
+    assert.equal(await runTurn(newConversation(), 'brake pads for a Civic', () => {}, async () => true), 'ok');
+  });
+
   it('rules carry the shop pricing', () => {
-    assert.match(RULES, /\$180/); assert.match(RULES, /0\.55/); assert.match(RULES, /0\.5 h/);
+    assert.match(RULES, /\$180/); assert.match(RULES, /0\.55/); assert.match(RULES, /0\.5 h/); assert.match(RULES, /SCOPE \(locked\)/);
     assert.ok(toolDefinitions().length >= 10);
   });
 });
