@@ -21,6 +21,7 @@ because the previous route returned 404 and no working call could break.
 ## [Unreleased] — shop fork
 
 ### Added
+- Knowledge base (`add_knowledge_document`, `search_knowledge`, `list_knowledge`, `delete_knowledge_document`): uploaded pricing guides, labor guides, policies, specs and example estimates, stored as chunked text in `DATA_DIR` and searched by keyword.
 - Estimate library (`log_estimate`, `list_estimates`, `rate_estimate`, `get_estimate_feedback`): every estimate from `create_estimate` is logged; the shop rates it 1-5 with feedback and lessons that Claude reads before similar estimates. Stored in `DATA_DIR` (mount a Railway volume at /data).
 - Open Labor Project lookups (`lookup_labor_times`, `lookup_fluid_specs`, `lookup_maintenance_schedule`), enabled by `OLP_API_KEY`.
 - `find_past_jobs` returns `oftenDoneWith`: jobs usually done on the same invoice (add-on ideas).
