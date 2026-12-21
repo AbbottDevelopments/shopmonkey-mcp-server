@@ -20,6 +20,9 @@ because the previous route returned 404 and no working call could break.
 
 ## [Unreleased] — shop fork
 
+### Security
+- Website scope lock: a Haiku gatekeeper checks each advisor message is about estimating work before the estimate maker runs (off-topic messages get one line and aren't kept); the main prompt enforces the same scope and never lists customers in bulk. `SCOPE_CHECK=off` disables the gatekeeper; `SCOPE_MODEL` overrides its model.
+
 ### Changed
 - Website replies follow a strict short format (one-line plan per job, total, at most 3 checks); progress shows as an animated mechanic with one status line instead of lookup lines.
 
