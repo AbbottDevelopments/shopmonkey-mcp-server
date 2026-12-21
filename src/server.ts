@@ -25,6 +25,7 @@ import * as onboarding from './tools/onboarding.js';
 import * as history from './tools/history.js';
 import * as labordata from './tools/labordata.js';
 import * as library from './tools/library.js';
+import * as knowledge from './tools/knowledge.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -48,6 +49,7 @@ const toolModules = [
   history,
   labordata,
   library,
+  knowledge,
 ];
 
 const allDefinitions = toolModules.flatMap(m => m.definitions);
