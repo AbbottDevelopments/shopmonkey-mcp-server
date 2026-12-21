@@ -4,6 +4,7 @@ import { createServer as createHTTPServer, type IncomingMessage, type ServerResp
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer } from './server.js';
 import { startHistoryIndex } from './tools/history.js';
+import { handleWeb } from './web/routes.js';
 
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
@@ -20,6 +21,22 @@ async function main(): Promise<void> {
   const PORT = Number(process.env.PORT ?? 3000);
 
   const httpServer = createHTTPServer(async (req, res) => {
+    // Estimate website: browsers opening the root go to the app; /app and /api/* are the site.
+    if (req.method === 'GET' && req.url === '/' && String(req.headers.accept ?? '').includes('text/html')) {
+      res.writeHead(302, { Location: '/app' });
+      res.end();
+      return;
+    }
+    if (req.url?.startsWith('/app') || req.url?.startsWith('/api/')) {
+      try {
+        if (await handleWeb(req, res)) return;
+      } catch (err) {
+        process.stderr.write(`Web error: ${err instanceof Error ? err.message : String(err)}\n`);
+        if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Internal error' })); }
+        return;
+      }
+    }
+
     // D3: Health check — Railway / load balancer probes
     if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
