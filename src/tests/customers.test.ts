@@ -242,7 +242,7 @@ describe('create_customer', () => {
 
   it('sends POST /customer', async () => {
     setupMock(mockSuccess({ id: 'cust-new' }));
-    const result = await customers.handlers.create_customer({});
+    const result = await customers.handlers.create_customer({ firstName: 'Jane' });
     assert.equal(capturedRequests[0].method, 'POST');
     assert.ok(capturedRequests[0].url.endsWith('/customer'));
     assert.ok(!result.isError);
@@ -250,13 +250,30 @@ describe('create_customer', () => {
 
   it('sends allowed fields in the request body', async () => {
     setupMock(mockSuccess({ id: 'cust-new' }));
-    await customers.handlers.create_customer({ firstName: 'Jane', lastName: 'Doe', city: 'Portland', state: 'OR', zip: '97201' });
+    await customers.handlers.create_customer({ firstName: 'Jane', lastName: 'Doe', city: 'Portland', state: 'OR', zip: '97201', country: 'US' });
     const body = JSON.parse(capturedRequests[0].body!);
     assert.equal(body.firstName, 'Jane');
     assert.equal(body.lastName, 'Doe');
     assert.equal(body.city, 'Portland');
     assert.equal(body.state, 'OR');
-    assert.equal(body.zip, '97201');
+    assert.equal(body.postalCode, '97201', 'zip is sent as Shopmonkey\'s postalCode');
+    assert.equal(body.zip, undefined);
+    assert.equal(body.customerType, 'Customer', 'customerType is required by Shopmonkey');
+  });
+
+  it('saves phone (normalized) and email as primary contacts', async () => {
+    setupMock(mockSuccess({ id: 'cust-new' }));
+    await customers.handlers.create_customer({ firstName: 'Sam', lastName: 'Lee', phone: '(604) 555-1234', email: ' Sam@Example.com ' });
+    const body = JSON.parse(capturedRequests[0].body!);
+    assert.deepEqual(body.phoneNumbers, [{ number: '+16045551234', primary: true, type: 'Mobile' }]);
+    assert.deepEqual(body.emails, [{ email: 'sam@example.com', primary: true }]);
+  });
+
+  it('refuses a customer with no name or company', async () => {
+    setupMock(mockSuccess({ id: 'x' }));
+    const result = await customers.handlers.create_customer({ phone: '6045551234' });
+    assert.ok(result.isError);
+    assert.equal(capturedRequests.length, 0);
   });
 
   it('rejects unknown fields (pickFields security)', async () => {
