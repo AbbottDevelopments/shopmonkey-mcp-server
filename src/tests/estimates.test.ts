@@ -96,6 +96,21 @@ describe('order line items', () => {
   });
 });
 
+describe('labor rate fallback', () => {
+  it('finds the new labor line by reading the service back when the add response lacks it', async () => {
+    mock([
+      ok({ id: 'o1', customerId: 'c1' }), ok({ id: 'c1' }),              // order + customer (overrides)
+      ok({ id: 'o1', services: [] }),                                    // POST labor: response without the line
+      ok([{ id: 's1', labors: [{ id: 'old', name: 'Oil change', createdDate: '2026-01-01' }, { id: 'new', name: 'Oil change', createdDate: '2026-12-21' }] }]),
+      ok({ id: 'new', rateCents: 18000 }),                               // PUT rate
+    ]);
+    const r = parse(await estimates.handlers.add_labor_to_service({ orderId: 'o1', serviceId: 's1', name: 'Oil change', hours: 0.5, rateDollars: 180 }));
+    assert.equal(r.rateCents, 18000);
+    assert.equal(calls[4].path, '/order/o1/service/s1/labor/new');
+    assert.deepEqual(calls[4].body, { rateCents: 18000 });
+  });
+});
+
 describe('create_estimate', () => {
   it('creates the order, adds a canned and a custom service with lines, then reads it back', async () => {
     mock([

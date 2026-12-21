@@ -20,6 +20,12 @@ because the previous route returned 404 and no working call could break.
 
 ## [Unreleased] — shop fork
 
+### Changed
+- Website replies follow a strict short format (one-line plan per job, total, at most 3 checks); progress shows as an animated mechanic with one status line instead of lookup lines.
+
+### Fixed
+- Labor rate not applied when the add-labor response didn't include the new line: the line is now found by reading the service back.
+
 ### Added
 - Estimate desk website at `/app` for service advisors: sign-in (APP_USERS, admin role for the knowledge base), streamed estimate chat on the Anthropic API (ANTHROPIC_API_KEY) with approvals for every Shopmonkey change, estimate library with judging, and knowledge-base uploads (PDF, Excel, photos). See docs/WEBSITE.md.
 - Knowledge base (`add_knowledge_document`, `search_knowledge`, `list_knowledge`, `delete_knowledge_document`): uploaded pricing guides, labor guides, policies, specs and example estimates, stored as chunked text in `DATA_DIR` and searched by keyword.

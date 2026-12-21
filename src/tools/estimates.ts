@@ -293,10 +293,24 @@ async function addLabor(orderId: string, serviceId: string, l: Row, o?: Override
   if (rateCents === undefined) return { labor: created, ...extra };
 
   // The add-labor body has no rate field; the rate is set with a follow-up update.
-  const laborId = findNewLineId(created, 'labors', String(l.name));
+  // The add-labor response shape varies; if the new line can't be found in it, read the service back.
+  const laborId = findNewLineId(created, 'labors', String(l.name)) ?? (await findLaborOnService(orderId, serviceId, String(l.name)));
   if (!laborId) return { labor: created, ...extra, rateNotApplied: 'could not find the new labor line id to set its rate' };
   const updated = await shopmonkeyRequest<Row>('PUT', `${servicePath(orderId, serviceId)}/labor/${sanitizePathParam(laborId)}`, { rateCents });
   return { labor: updated, rateCents, ...extra };
+}
+
+/** Newest labor line with this name on the service, read from the order's service list. */
+async function findLaborOnService(orderId: string, serviceId: string, name: string): Promise<string | undefined> {
+  try {
+    const rows = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(orderId)}/service`);
+    const svc = (Array.isArray(rows) ? rows : []).find((r) => String(r.id) === serviceId);
+    const labs = (Array.isArray(svc?.labors) ? (svc!.labors as Row[]) : []).filter((x) => x.name === name && typeof x.id === 'string');
+    labs.sort((a, b) => String(a.createdDate ?? '').localeCompare(String(b.createdDate ?? '')));
+    return labs.length ? String(labs[labs.length - 1].id) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function addPart(orderId: string, serviceId: string, p: Row, o?: Overrides): Promise<Row> {
