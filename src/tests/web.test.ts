@@ -129,7 +129,7 @@ describe('estimate maker loop', () => {
     assert.equal(await runTurn(newConversation(), 'brake pads for a Civic', () => {}, async () => true), 'ok');
   });
 
-  it('quote_totals adds supplies (5%) and GST + PST, with and without recommended jobs', () => {
+  it('quote_totals adds supplies (5%), EPA (2.4% of parts) and GST + PST, with and without recommended jobs', () => {
     const q = quoteTotals({ jobs: [
       { name: 'Front lower control arms (both)', labourDollars: 594, partsDollars: 392.7 },
       { name: 'Wheel alignment', labourDollars: 180, recommended: true },
@@ -139,7 +139,7 @@ describe('estimate maker loop', () => {
       'Front lower control arms (both): $986.70',
       'Wheel alignment (recommended): $180.00',
       'Total before tax: $986.70 (with recommended $1,166.70)',
-      'Total with supplies & tax: $1,160.36 (with recommended $1,372.04)',
+      'Total with fees & tax: $1,170.91 (with recommended $1,382.59)',
     ].join('\n'));
     const ex = quoteTotals({ jobs: [{ name: 'Brakes', labourDollars: 100 }], pstExempt: true, discountPercent: 10 }) as { required: { withTax: number } };
     // 100 - 10 discount + 5 supplies = 95; GST only = 4.75
