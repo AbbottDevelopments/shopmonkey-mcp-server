@@ -2,7 +2,7 @@
 //
 // Shopmonkey has no search across services (they only come back per order), so
 // a live search would mean one API call per invoice. Instead the index is built
-// once in the background when the server starts and refreshed every 24 hours;
+// once in the background when the server starts and refreshed every 6 hours;
 // find_past_jobs then searches memory.
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { shopmonkeyRequest, shopmonkeyRequestWithMeta, sanitizePathParam } from '../client.js';
@@ -57,7 +57,7 @@ const MAX_ORDERS = 50_000;
 const PAGE = 100;
 const MAX_PASSES = 8;
 const BATCH = 25;
-const REFRESH_MS = 24 * 60 * 60 * 1000;
+const REFRESH_MS = 6 * 60 * 60 * 1000;
 
 const cents = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const dollars = (c: number) => Math.round(c) / 100;
@@ -387,7 +387,7 @@ export const definitions: Tool[] = [
       'Search every past invoice for a job, to price new work the way this shop has actually charged it. ' +
       'Give the job in plain words (e.g. "front brake pads and rotors", "timing belt", "0W20 oil change") and the vehicle year/make/model. ' +
       'Returns how many times it was done, labor hours (min/median/max), typical labor rate, job subtotal before tax, the parts usually used with quantities and prices, jobs often done on the same invoice (oftenDoneWith — add-on ideas), and recent example invoices. ' +
-      'matchLevel says whether matches are for this exact vehicle, the same make/model in other years, or other vehicles only. Searches an index refreshed every 24 hours.',
+      'matchLevel says whether matches are for this exact vehicle, the same make/model in other years, or other vehicles only. Searches an index refreshed every 6 hours.',
     inputSchema: {
       type: 'object' as const,
       properties: {
