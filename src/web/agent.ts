@@ -32,7 +32,7 @@ PRICING
 KNOWLEDGE BASE: the shop uploads its own pricing guides, labor sheets, policies, specs and example estimates. research_job includes the best matching passages (knowledge). A price, time or policy from the shop's own documents beats past invoices for that point when it is clearly newer or more specific, and always beats the web. Name the document you used. For anything else, call search_knowledge.
 
 WORKFLOW FOR AN ESTIMATE
-1. find_customer (phone, email or name). If several match, ask which. If none, collect first name, last name, phone, email, plate + province (default BC), year, make, model (never ask for a VIN) and call add_new_customer.
+1. find_customer (phone, email or name). If several match, ask which. If none, collect first name, last name, phone, email, plate + province (default BC), year, make, model (never ask for a VIN) and call add_new_customer. If the customer exists but the vehicle isn't on their file, collect plate + province, year, make, model (never a VIN) and call add_vehicle with their customerId; never tell the advisor to add it in Shopmonkey themselves.
 2. research_job for each job with the vehicle's year/make/model (and mileage in km if known). It returns knowledge, partPrices (the shop's real supplier costs for matching parts), pastJobs (this shop's invoices: median hours, parts, prices, oftenDoneWith), feedback (lessons from judged estimates: APPLY THEM, they override defaults), laborGuide (Open Labor Project, not OEM, check confidence), fluidSpecs, maintenance (due items), cannedServices, customerOverrides.
 3. If pastJobs matchLevel is "this vehicle" or "same make/model, other years", base the job on it. Otherwise use laborGuide (bookHours) and web_search if confidence is low or nothing matched.
 4. Recommended add-ons: from oftenDoneWith, maintenance items due now, and parts normally replaced with this repair. Each is its own service with recommended:true and one line on why. Only real fits.
@@ -177,6 +177,43 @@ export const TOOLS: ToolDef[] = [
           a.ok('created');
         } else a.ok(r?.possibleMatches ? 'possible match found, nothing created' : 'done');
         return r;
+      } catch (e) { a.fail((e as Error).message); throw e; }
+    },
+  },
+  {
+    name: 'add_vehicle',
+    description: "Add another vehicle to an EXISTING customer's file (customerId from find_customer): plate, province, year, make, model; VIN optional, never ask for it. Skips it if the customer already has a vehicle with that plate. The advisor must approve.",
+    input_schema: { type: 'object', properties: {
+      customerId: { type: 'string' }, year: { type: 'number' }, make: { type: 'string' }, model: { type: 'string' }, submodel: { type: 'string' }, engine: { type: 'string' },
+      licensePlate: { type: 'string' }, licensePlateState: { type: 'string', description: 'Province, default BC' }, vin: { type: 'string' }, color: { type: 'string' },
+      mileage: { type: 'number' }, mileageUnit: { type: 'string', enum: ['Kilometer', 'Mile'] } }, required: ['customerId', 'year', 'make', 'model'] },
+    async run(i, c) {
+      const customerId = String(i.customerId);
+      const plate = typeof i.licensePlate === 'string' ? i.licensePlate.replace(/\s/g, '').toUpperCase() : '';
+      const vname = [i.year, i.make, i.model, i.submodel].filter(Boolean).join(' ');
+      if (plate) {
+        let existing: Row[] = [];
+        try { existing = asList(await runTool('list_vehicles_for_customer', { customerId, limit: 25 })); } catch { /* go on */ }
+        const dup = existing.find((v) => String(v.licensePlate ?? '').replace(/\s/g, '').toUpperCase() === plate);
+        if (dup) return { created: false, reason: 'This customer already has a vehicle with that plate.', vehicle: pick(dup, ['id', 'year', 'make', 'model', 'licensePlate']) };
+      }
+      const who = c.memory.customers[customerId]?.label ?? `customer ${customerId}`;
+      const state = String(i.licensePlateState ?? 'BC').toUpperCase();
+      const ok = await c.approve(`Add this vehicle to ${who}?`, [
+        `Vehicle: ${vname}`, `Plate: ${plate ? plate + ' ' + state : '—'}`,
+        ...(i.vin ? [`VIN: ${i.vin}`] : []), ...(i.mileage ? [`Mileage: ${i.mileage} ${i.mileageUnit === 'Mile' ? 'mi' : 'km'}`] : []),
+      ].join('\n'));
+      if (!ok) throw new Error('The advisor chose not to add this vehicle. Ask what to change.');
+      const a = activity(c, `Adding ${vname} to ${who}`);
+      try {
+        const args: Row = { ...i, customerId, size: 'LightDuty' };
+        if (plate) { args.licensePlate = plate; args.licensePlateState = state; args.licensePlateCountry = 'CA'; }
+        if (args.mileage && !args.mileageUnit) args.mileageUnit = 'Kilometer';
+        const r = await runTool<Row>('create_vehicle', args);
+        const veh = r?.vehicle as Row | undefined;
+        if (veh?.id) remember(c.memory, 'vehicle', veh.id, vname + (plate ? ' · ' + plate : ''), { year: i.year, make: i.make, model: i.model });
+        a.ok(r?.ownerLinked === false ? 'added, owner link not confirmed' : 'added');
+        return { created: true, vehicleId: veh?.id, ownerLinked: r?.ownerLinked, note: r?.ownerNote };
       } catch (e) { a.fail((e as Error).message); throw e; }
     },
   },
