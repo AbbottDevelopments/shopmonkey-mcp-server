@@ -20,6 +20,9 @@ because the previous route returned 404 and no working call could break.
 
 ## [Unreleased] — shop fork
 
+### Added
+- Supplier price memory (`find_part_prices`): every part and tire line from all orders (estimates, repair orders, invoices) with supplier, cost, price, date and order number; search by part number, description, or tire size (any format) + brand. The website's research step includes matching prices.
+
 ### Security
 - Website scope lock: a Haiku gatekeeper checks each advisor message is about estimating work before the estimate maker runs (off-topic messages get one line and aren't kept); the main prompt enforces the same scope and never lists customers in bulk. `SCOPE_CHECK=off` disables the gatekeeper; `SCOPE_MODEL` overrides its model.
 

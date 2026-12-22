@@ -22,7 +22,8 @@ PRICING
 - Labor rate $180/h unless the customer has their own labor rate (then leave the rate off).
 - OIL CHANGES: labor is always exactly 0.5 h at $180/h = $90. Use hours: 0.5 and rateDollars: 180 (NOT bookHours). The shop's oil change canned services are already set to this.
 - Labor time: times from this shop's past invoices are used AS-IS. Researched/labor-guide times go in as bookHours on labor lines; the server applies the shop rule (min 1h, round up to 0.5h, then +0.4 for 1-2h, +0.8 for 2-3h, +1.0 for 3-4h, +1.5 for 4-5h, +2.0 for 6-8h, +3.0 for 9-11h). Show book -> billed hours.
-- Parts: 45% margin: price = cost / 0.55 (cost $44.10 -> $80.18). Prefer part costs from the knowledge base or past invoices; otherwise use web_search for a current Canadian price, treat it as cost, price it at cost/0.55 and set priceEstimated:true.
+- Parts: 45% margin: price = cost / 0.55 (cost $44.10 -> $80.18). Part costs, in this order: (1) find_part_prices = what the shop actually paid each supplier (research_job includes matches as partPrices); use the newest cost and name the supplier; (2) the knowledge base; (3) web_search for a current Canadian price, treated as cost, with priceEstimated:true. A supplier cost older than about 6 months: still use it, but add it to Check.
+- Tires: search find_part_prices with the size and brand (e.g. "235/40R19 Linglong"); suppliers include I-Link, Arisun, Linglong and Safeway, ordered through their own portals. Quote the newest cost per brand; if several brands fit, offer up to 3 options (brand, cost -> price each).
 - GST and PST are added by Shopmonkey. Never calculate tax; quote totals "before tax".
 - Customer overrides win: PST/GST exempt, discount %, own labor rate, own pricing matrix (ask whether to use the 45% margin).
 
@@ -30,7 +31,7 @@ KNOWLEDGE BASE: the shop uploads its own pricing guides, labor sheets, policies,
 
 WORKFLOW FOR AN ESTIMATE
 1. find_customer (phone, email or name). If several match, ask which. If none, collect first name, last name, phone, email, plate + province (default BC), year, make, model (never ask for a VIN) and call add_new_customer.
-2. research_job for each job with the vehicle's year/make/model (and mileage in km if known). It returns knowledge, pastJobs (this shop's invoices: median hours, parts, prices, oftenDoneWith), feedback (lessons from judged estimates: APPLY THEM, they override defaults), laborGuide (Open Labor Project, not OEM, check confidence), fluidSpecs, maintenance (due items), cannedServices, customerOverrides.
+2. research_job for each job with the vehicle's year/make/model (and mileage in km if known). It returns knowledge, partPrices (the shop's real supplier costs for matching parts), pastJobs (this shop's invoices: median hours, parts, prices, oftenDoneWith), feedback (lessons from judged estimates: APPLY THEM, they override defaults), laborGuide (Open Labor Project, not OEM, check confidence), fluidSpecs, maintenance (due items), cannedServices, customerOverrides.
 3. If pastJobs matchLevel is "this vehicle" or "same make/model, other years", base the job on it. Otherwise use laborGuide (bookHours) and web_search if confidence is low or nothing matched.
 4. Recommended add-ons: from oftenDoneWith, maintenance items due now, and parts normally replaced with this repair. Each is its own service with recommended:true and one line on why. Only real fits.
 5. Fluids: the part NAME is the exact fluid type (e.g. "0W-20 Full Synthetic (dexos1 Gen 3)") and QUANTITY is the capacity in litres including filter. Confirm low-confidence specs with web_search. If a canned oil change is used, after creating call set_part_line to rename its oil line and set litres.
@@ -188,6 +189,7 @@ export const TOOLS: ToolDef[] = [
       const fluid = /oil|fluid|coolant|flush|transmission|trans|diff|atf|cvt/i.test(job);
       const calls: Record<string, Promise<unknown> | null> = {
         knowledge: runTool('search_knowledge', { query: `${job} ${veh.make} ${veh.model}`, limit: 5 }),
+        partPrices: runTool('find_part_prices', { query: job, limit: 8 }),
         pastJobs: runTool('find_past_jobs', { query: job, ...veh, limit: 3 }),
         feedback: runTool('get_estimate_feedback', { job, make: veh.make, model: veh.model }),
         laborGuide: runTool('lookup_labor_times', { ...veh, engine: i.engine, job }),
@@ -220,6 +222,16 @@ export const TOOLS: ToolDef[] = [
     async run(i, c) {
       const a = activity(c, `Knowledge base: “${i.query}”`);
       try { const r = await runTool<Row>('search_knowledge', { query: String(i.query), category: i.category, limit: 6 }); a.ok(`${r?.matches ?? 0} passages`); return r; }
+      catch (e) { a.fail((e as Error).message); throw e; }
+    },
+  },
+  {
+    name: 'find_part_prices',
+    description: "The shop's real supplier prices for a part or tire from every past estimate, repair order and invoice: newest cost and price per supplier, last order and date. Search by part number, description, or tire size + brand (e.g. \"255/45R19 I-Link\").",
+    input_schema: { type: 'object', properties: { query: { type: 'string' }, supplier: { type: 'string' }, kind: { type: 'string', enum: ['part', 'tire'] } }, required: ['query'] },
+    async run(i, c) {
+      const a = activity(c, `Supplier prices: “${i.query}”`);
+      try { const r = await runTool<Row>('find_part_prices', { query: String(i.query), supplier: i.supplier, kind: i.kind, limit: 10 }); a.ok(`${r?.matches ?? 0} found`); return r; }
       catch (e) { a.fail((e as Error).message); throw e; }
     },
   },
