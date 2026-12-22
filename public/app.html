@@ -31,7 +31,10 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 <style>
 .shell{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:14px max(16px,3vw);border-bottom:1px solid var(--line)}
-.brand{font-weight:600}
+.brand{font-weight:600;display:flex;align-items:center;gap:10px}
+.brand img{height:34px;width:auto;display:block}
+.top{position:sticky;top:0;z-index:5;background:var(--bg)}
+.logo-big{width:min(300px,70vw);height:auto;display:block;margin:0 auto 22px}
 .tabs{display:flex;gap:2px}
 .tabs a{color:var(--soft);text-decoration:none;padding:6px 10px;border-radius:6px}
 .tabs a:hover{color:var(--ink)}
@@ -152,8 +155,8 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 
 <div class="login" id="login" hidden>
   <form id="lf" autocomplete="on">
+    <img class="logo-big" src="/app/logo.png" alt="TJ Auto Group" width="640" height="319" style="width:220px;margin:0 0 18px">
     <span class="brand">Estimate desk</span>
-    <p class="muted">TJ Auto Group</p>
     <label for="l-user">Username</label>
     <input type="text" id="l-user" autocomplete="username" autocapitalize="none">
     <label for="l-pass">Password</label>
@@ -165,7 +168,7 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 
 <div class="shell" id="shell" hidden>
 <header class="top">
-  <span class="brand">Estimate desk</span>
+  <span class="brand"><img src="/app/logo.png" alt="TJ Auto Group" width="68" height="34">Estimate desk</span>
   <nav class="tabs" aria-label="Sections">
     <a href="#chat" id="t-chat" aria-current="page">Chat</a>
     <a href="#library" id="t-lib">Library</a>
@@ -182,6 +185,7 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 <main class="app" id="chat">
   <div id="log" aria-live="polite">
     <div class="empty" id="empty">
+      <img class="logo-big" src="/app/logo.png" alt="TJ Auto Group" width="640" height="319">
       <h2>What are we quoting?</h2>
       <p class="muted">Phone number or name, the job, and the vehicle.</p>
     </div>
@@ -234,6 +238,7 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 <script>
 {
 const $ = (id) => document.getElementById(id);
+const startScreen = $("empty").cloneNode(true);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 const money = (n) => (n === undefined || n === null || n === "") ? "" : "$" + Number(n).toFixed(2);
 let me = null;
@@ -479,7 +484,7 @@ box.addEventListener("input", () => { box.style.height = "auto"; box.style.heigh
 $("stop").addEventListener("click", () => ctl?.abort());
 $("clear").addEventListener("click", async () => {
   ctl?.abort(); if (cid) { try { await api("/api/new", { conversationId: cid }); } catch {} }
-  cid = null; view = []; persist(); log.textContent = ""; acts.clear(); addMsg("note", "New conversation.", null, false);
+  cid = null; view = []; persist(); log.textContent = ""; acts.clear(); log.append(startScreen.cloneNode(true));
 });
 
 /* ---------- library ---------- */
