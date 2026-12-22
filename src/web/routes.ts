@@ -105,6 +105,14 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
   const url = new URL(req.url ?? '/', 'http://x');
   const p = url.pathname;
   if (p === '/app' || p === '/app/') { await servePage(res); return true; }
+  if (p === '/app/logo.png' && req.method === 'GET') {
+    try {
+      const img = await readFile(path.join(process.cwd(), 'public', 'logo.png'));
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      res.end(img);
+    } catch { res.writeHead(404); res.end(); }
+    return true;
+  }
   if (!p.startsWith('/api/')) return false;
 
   const secure = isSecure(req);
