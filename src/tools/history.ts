@@ -26,10 +26,28 @@ export interface PastJob {
   text: string;            // normalized search text
 }
 
+/** One part or tire line from any order (estimate, repair order or invoice): the shop's real supplier prices. */
+export interface PriceLine {
+  kind: 'part' | 'tire';
+  name: string;
+  partNumber?: string;
+  size?: string;          // tires, canonical e.g. 235/40R19
+  vendor?: string;
+  costDollars: number;    // per unit, what the shop paid
+  priceDollars: number;   // per unit, what the customer was charged
+  quantity: number;
+  date: string;           // YYYY-MM-DD (invoiced, else updated/created)
+  orderNumber: string;
+  status: string;
+  vehicle: string;
+  text: string;           // normalized search text
+}
+
 type State = 'empty' | 'building' | 'ready' | 'error';
 
-const index: { jobs: PastJob[]; state: State; builtAt?: string; startedAt?: string; invoices: number; invoicesDone: number; ordersSeen?: number; pass?: number; passes?: number; error?: string } = {
+const index: { jobs: PastJob[]; parts: PriceLine[]; state: State; builtAt?: string; startedAt?: string; invoices: number; invoicesDone: number; ordersRead?: number; ordersSeen?: number; pass?: number; passes?: number; error?: string } = {
   jobs: [],
+  parts: [],
   state: 'empty',
   invoices: 0,
   invoicesDone: 0,
@@ -69,6 +87,47 @@ export function tokens(q: string): string[] {
     out.push(...t.split(' '));
   }
   return [...new Set(out)];
+}
+
+/** Tire size in any common form (235/40/19, 235/40R19, 235 40 19, 2354019, LT245/75R16) to 235/40R19. */
+export function tireSize(s: unknown): string | undefined {
+  const m = String(s ?? '').match(/(?:^|[^0-9])(\d{3})\s*[\/x\- ]?\s*(\d{2})\s*(?:[zZ]?[rR]|\/|-|\s)?\s*(\d{2})(?:[^0-9]|$)/);
+  return m ? `${m[1]}/${m[2]}R${m[3]}` : undefined;
+}
+const pn = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+export function toPriceLines(order: Row, svc: Row): PriceLine[] {
+  const base = {
+    date: String(order.invoicedDate ?? order.updatedDate ?? order.createdDate ?? '').slice(0, 10),
+    orderNumber: String(order.number ?? ''),
+    status: String(order.status ?? ''),
+    vehicle: String(order.generatedVehicleName ?? ''),
+  };
+  const vendorOf = (x: Row) => {
+    const v = x.vendor as Row | string | undefined;
+    return typeof v === 'string' ? v : typeof v?.name === 'string' ? v.name : undefined;
+  };
+  const out: PriceLine[] = [];
+  const add = (kind: 'part' | 'tire', x: Row) => {
+    const name = String(x.name ?? '').trim();
+    const cost = cents(x.wholesaleCostCents), price = cents(x.retailCostCents);
+    if (!name || (!cost && !price)) return;
+    const brand = typeof x.brand === 'string' ? x.brand : typeof (x.brand as Row)?.name === 'string' ? String((x.brand as Row).name) : '';
+    const size = kind === 'tire' ? (tireSize(x.size) ?? tireSize(name)) : tireSize(name);
+    const partNumber = typeof x.partNumber === 'string' && x.partNumber.trim() ? x.partNumber.trim() : undefined;
+    const vendor = vendorOf(x);
+    const sizes = [tireSize(x.size), tireSize(name)].filter(Boolean).join(' ');
+    out.push({
+      kind, name, partNumber, size, vendor,
+      costDollars: dollars(cost), priceDollars: dollars(price),
+      quantity: typeof x.quantity === 'number' ? x.quantity : 1,
+      ...base,
+      text: ' ' + [...tokens(`${name} ${brand} ${vendor ?? ''}`), ...(partNumber ? [pn(partNumber).toLowerCase()] : []), ...sizes.split(' ').filter(Boolean).map((z) => z.toLowerCase())].join(' ') + ' ',
+    });
+  };
+  for (const p of (Array.isArray(svc.parts) ? svc.parts : []) as Row[]) add('part', p);
+  for (const t of (Array.isArray(svc.tires) ? svc.tires : []) as Row[]) add('tire', t);
+  return out;
 }
 
 export function toPastJob(order: Row, svc: Row): PastJob | undefined {
@@ -145,28 +204,38 @@ export async function buildHistoryIndex(): Promise<void> {
     const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
     index.ordersSeen = orders.length;
     index.passes = passes;
-    const invoices = orders.filter((o) => o.status === 'Invoice' && o.deleted !== true);
-    index.invoices = invoices.length;
-    for (let i = 0; i < invoices.length; i += BATCH) {
-      const batch = invoices.slice(i, i + BATCH);
+    // Jobs come from invoices only; supplier prices come from every order (estimates and repair orders
+    // carry parts ordered through PartsTech/Nexpart and tires entered from supplier portals).
+    const live = orders.filter((o) => o.deleted !== true);
+    index.invoices = live.filter((o) => o.status === 'Invoice').length;
+    const parts: PriceLine[] = [];
+    for (let i = 0; i < live.length; i += BATCH) {
+      const batch = live.slice(i, i + BATCH);
       const results = await Promise.all(batch.map(async (o) => {
         try {
           const svcs = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(String(o.id))}/service`);
-          return (Array.isArray(svcs) ? svcs : []).map((s) => toPastJob(o, s)).filter((j): j is PastJob => !!j);
+          const list = Array.isArray(svcs) ? svcs : [];
+          return {
+            jobs: o.status === 'Invoice' ? list.map((s) => toPastJob(o, s)).filter((j): j is PastJob => !!j) : [],
+            parts: list.flatMap((s) => toPriceLines(o, s)),
+          };
         } catch {
-          return []; // one bad order should not sink the whole build
+          return { jobs: [], parts: [] }; // one bad order should not sink the whole build
         }
       }));
-      for (const r of results) jobs.push(...r);
-      index.invoicesDone = Math.min(i + BATCH, invoices.length);
+      for (const r of results) { jobs.push(...r.jobs); parts.push(...r.parts); }
+      index.invoicesDone = Math.min(i + BATCH, live.length);
+      index.ordersRead = index.invoicesDone;
       // Let searches see progress while the build runs.
       if (index.jobs.length === 0) index.jobs = jobs.slice();
     }
     jobs.sort((a, b) => b.invoicedDate.localeCompare(a.invoicedDate));
+    parts.sort((a, b) => b.date.localeCompare(a.date));
     index.jobs = jobs;
+    index.parts = parts;
     index.state = 'ready';
     index.builtAt = new Date().toISOString();
-    process.stderr.write(`Job history index ready: ${jobs.length} jobs from ${index.invoices} invoices\n`);
+    process.stderr.write(`Job history index ready: ${jobs.length} jobs from ${index.invoices} invoices, ${parts.length} part/tire prices\n`);
   } catch (e) {
     index.state = index.jobs.length ? 'ready' : 'error';
     index.error = e instanceof Error ? e.message : String(e);
@@ -184,8 +253,9 @@ export function startHistoryIndex(): void {
 }
 
 /** Test hook. */
-export function _setHistory(jobs: PastJob[], state: State = 'ready'): void {
+export function _setHistory(jobs: PastJob[], state: State = 'ready', parts: PriceLine[] = []): void {
   index.jobs = jobs;
+  index.parts = parts;
   index.state = state;
   index.builtAt = new Date().toISOString();
 }
@@ -265,6 +335,51 @@ export function searchJobs(query: string, vehicle: { year?: number; make?: strin
   };
 }
 
+export function searchPartPrices(query: string, opts: { vendor?: string; kind?: 'part' | 'tire'; limit?: number } = {}) {
+  const size = tireSize(query);
+  const words = tokens(query.replace(/(\d{3})\s*[\/x\- ]?\s*(\d{2})\s*(?:[zZ]?[rR]|\/|-|\s)?\s*(\d{2})/, ' '));
+  const nums = (query.match(/[A-Za-z0-9-]*\d[A-Za-z0-9-]*/g) ?? []).map(pn).filter((x) => x.length >= 4);
+  const vendor = opts.vendor?.toLowerCase();
+  type Hit = { l: PriceLine; score: number };
+  const hits: Hit[] = [];
+  for (const l of index.parts) {
+    if (opts.kind && l.kind !== opts.kind) continue;
+    if (vendor && !(l.vendor ?? '').toLowerCase().includes(vendor) && !l.name.toLowerCase().includes(vendor)) continue;
+    if (size && !l.text.includes(` ${size.toLowerCase()} `)) continue;
+    let score = size ? 2 : 0;
+    const lpn = l.partNumber ? pn(l.partNumber) : '';
+    for (const n of nums) if (lpn && (lpn === n || lpn.includes(n) || n.includes(lpn))) score += 4;
+    let hit = 0;
+    for (const w of words) if (l.text.includes(` ${w} `)) hit++;
+    score += hit;
+    const need = nums.length && score >= 4 ? 0 : words.length <= 2 ? words.length : Math.ceil(words.length * 0.6);
+    if (score > 0 && hit >= need) hits.push({ l, score });
+  }
+  // Group the same item from the same supplier; newest first within a group.
+  const groups = new Map<string, { score: number; lines: PriceLine[] }>();
+  for (const h of hits) {
+    const key = `${h.l.kind}|${h.l.partNumber ? pn(h.l.partNumber) : normalize(h.l.name)}|${h.l.size ?? ''}|${(h.l.vendor ?? '').toLowerCase()}`;
+    const g = groups.get(key) ?? { score: 0, lines: [] };
+    g.score = Math.max(g.score, h.score); g.lines.push(h.l); groups.set(key, g);
+  }
+  const rows = [...groups.values()].map((g) => {
+    g.lines.sort((a, b) => b.date.localeCompare(a.date));
+    const last = g.lines[0];
+    const costs = g.lines.map((x) => x.costDollars).filter((n) => n > 0);
+    return {
+      item: last.name, kind: last.kind, partNumber: last.partNumber, size: last.size, supplier: last.vendor ?? 'not recorded',
+      latestCostDollars: last.costDollars || undefined, latestPriceDollars: last.priceDollars || undefined,
+      lastSeen: last.date, lastOrder: last.orderNumber, lastVehicle: last.vehicle || undefined,
+      timesSeen: g.lines.length,
+      costRangeDollars: costs.length > 1 ? { min: Math.min(...costs), max: Math.max(...costs) } : undefined,
+      _score: g.score,
+    };
+  });
+  rows.sort((a, b) => b._score - a._score || b.lastSeen.localeCompare(a.lastSeen));
+  const limit = Math.min(Math.max(opts.limit ?? 8, 1), 25);
+  return { query, tireSize: size, matches: rows.length, results: rows.slice(0, limit).map(({ _score, ...r }) => r) };
+}
+
 export const definitions: Tool[] = [
   {
     name: 'find_past_jobs',
@@ -286,6 +401,23 @@ export const definitions: Tool[] = [
     },
   },
   {
+    name: 'find_part_prices',
+    description:
+      "The shop's real supplier prices for a part or tire, from every estimate, repair order and invoice: latest cost and customer price per supplier, when and on which order it was last used. " +
+      'Search by part number, description (e.g. "front brake pads Rogue", "oil filter"), or for tires by size and brand (e.g. "235/40R19 Linglong", "255/45/19 I-Link"). ' +
+      'Prefer these costs over web prices; they are what the shop actually paid. Older than about 6 months: say so.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        query: { type: 'string', description: 'Part number, description, or tire size + brand' },
+        supplier: { type: 'string', description: 'Only this supplier, e.g. "Worldpac", "West Can", "Safeway"' },
+        kind: { type: 'string', enum: ['part', 'tire'] },
+        limit: { type: 'number', description: 'Default 8, max 25' },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'job_history_status',
     description: 'Show whether the past-invoice index is ready (jobs indexed, last built, build progress). Pass refresh: true to rebuild it now, e.g. after a lot of new invoices today.',
     inputSchema: {
@@ -299,10 +431,11 @@ function statusPayload() {
   return {
     state: index.state,
     jobsIndexed: index.jobs.length,
+    partPricesIndexed: index.parts.length,
     invoices: index.invoices || undefined,
     ordersScanned: index.ordersSeen,
     progress: index.state === 'building'
-      ? (index.invoices ? `${index.invoicesDone}/${index.invoices} invoices read` : `listing orders: ${index.ordersSeen ?? 0} found (pass ${index.pass ?? 1})`)
+      ? (index.invoices ? `${index.invoicesDone}/${index.ordersSeen ?? '?'} orders read` : `listing orders: ${index.ordersSeen ?? 0} found (pass ${index.pass ?? 1})`)
       : undefined,
     builtAt: index.builtAt,
     error: index.error,
@@ -324,6 +457,21 @@ export const handlers: ToolHandlerMap = {
     }, limit);
     const partial = index.state === 'building' ? { note: `Index still building (${index.invoicesDone}/${index.invoices} invoices); results are partial.` } : {};
     return { content: [{ type: 'text', text: JSON.stringify({ ...result, ...partial }, null, 2) }] };
+  },
+
+  async find_part_prices(args) {
+    if (!args.query) return { content: [{ type: 'text', text: 'Error: query is required' }], isError: true };
+    if (index.state === 'empty') {
+      void buildHistoryIndex();
+      return { content: [{ type: 'text', text: JSON.stringify({ ...statusPayload(), note: 'The price history is starting to build (a few minutes). Try again shortly.' }, null, 2) }] };
+    }
+    const r = searchPartPrices(String(args.query), {
+      vendor: typeof args.supplier === 'string' ? args.supplier : undefined,
+      kind: args.kind === 'tire' || args.kind === 'part' ? args.kind : undefined,
+      limit: args.limit !== undefined ? Number(args.limit) : undefined,
+    });
+    const partial = index.state === 'building' ? { note: `Price history still building; results are partial.` } : {};
+    return { content: [{ type: 'text', text: JSON.stringify({ ...r, ...partial }, null, 2) }] };
   },
 
   async job_history_status(args) {

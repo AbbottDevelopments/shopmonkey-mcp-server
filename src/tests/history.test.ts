@@ -117,7 +117,7 @@ describe('job history', () => {
     assert.equal(yr.matchLevel, 'same make/model, other years');
   });
 
-  it('builds the index from invoices only, paging orders and reading services', async () => {
+  it('builds past jobs from invoices and prices from all orders', async () => {
     history._setHistory([], 'empty');
     mock([
       ok([order, { ...order, id: 'o9', status: 'Estimate' }]), // pass 1, page 1
@@ -130,7 +130,8 @@ describe('job history', () => {
     const s = parse(await history.handlers.job_history_status({}));
     assert.equal(s.state, 'ready');
     assert.equal(s.jobsIndexed, 1);
-    assert.ok(!calls.some((c) => c.path === '/order/o9/service'), 'estimates are not indexed');
+    assert.ok(calls.some((c) => c.path === '/order/o9/service'), 'estimates are read for supplier prices');
+    assert.equal(s.jobsIndexed, 1, 'but only invoices count as past jobs');
   });
 });
 
