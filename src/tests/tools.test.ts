@@ -37,14 +37,14 @@ const toolModules = [
   { name: 'onboarding', mod: onboarding, expectedTools: 1 }, // add_new_customer
   { name: 'history', mod: history, expectedTools: 3 },       // find_past_jobs, job_history_status
   { name: 'labordata', mod: labordata, expectedTools: 3 },   // Open Labor Project lookups
-  { name: 'library', mod: library, expectedTools: 4 },       // estimate library
+  { name: 'library', mod: library, expectedTools: 5 },       // estimate library
   { name: 'knowledge', mod: knowledge, expectedTools: 4 },   // knowledge base
 ];
 
 describe('Tool registration', () => {
-  it('has 95 total tool definitions', () => {
+  it('has 96 total tool definitions', () => {
     const total = toolModules.reduce((sum, m) => sum + m.mod.definitions.length, 0);
-    assert.equal(total, 95);
+    assert.equal(total, 96);
   });
 
   for (const { name, mod, expectedTools } of toolModules) {

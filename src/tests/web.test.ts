@@ -100,13 +100,14 @@ describe('estimate maker loop', () => {
     assert.match(JSON.stringify(seen[1].messages), /chose not to save/);
   });
 
-  it('off-topic messages get one line and never reach the estimate maker', async () => {
+  it('off-topic messages get one line; the estimate maker is stopped and its answer never used', async () => {
     const seen = fakeClaude([{ stop_reason: 'end_turn', content: [{ type: 'text', text: 'should not run' }] }]);
     const conv = newConversation();
     const events: Array<[string, unknown]> = [];
     const text = await runTurn(conv, "what's the weather in Vancouver tomorrow?", (e, d) => events.push([e, d]), async () => true);
     assert.equal(text, 'I can only help with estimates for TJ Auto Group.');
-    assert.equal(seen.length, 0, 'main model not called');
+    assert.ok(seen.length <= 1, 'at most the stopped first call');
+    assert.ok(!events.some(([e, d]) => e === 'reply' && /should not run/.test(JSON.stringify(d))));
     assert.equal(conv.turns.length, 0, 'not kept in the conversation');
     assert.equal((events.find(([e]) => e === 'reply')![1] as { text: string }).text, text);
   });

@@ -150,3 +150,51 @@ describe('often done together', () => {
     assert.equal(r.oftenDoneWith[0].ofInvoices, 3);
   });
 });
+
+describe('learning', () => {
+  it('diffEstimate describes what the shop changed', () => {
+    const d = library.diffEstimate(
+      [{ name: 'Front brake pads', laborHours: 1.9, subtotalDollars: 432 }, { name: 'Brake fluid flush', recommended: true, laborHours: 1.4, subtotalDollars: 252 }],
+      [{ name: 'Front brake pads', laborHours: 2.5, subtotalDollars: 540 }, { name: 'Wiper blades', subtotalDollars: 45 }],
+    );
+    assert.deepEqual(d, [
+      'changed "Front brake pads" labour from 1.9 h to 2.5 h',
+      'changed "Front brake pads" price from $432.00 to $540.00',
+      'removed "Brake fluid flush" (a recommended add-on)',
+      'added "Wiper blades" ($45.00)',
+    ]);
+  });
+
+  it('splitVehicle finds make and model', () => {
+    assert.deepEqual(library.splitVehicle('2017 Toyota RAV4 LE'), { make: 'toyota', model: 'rav4' });
+    assert.deepEqual(library.splitVehicle('2019 Land Rover Discovery'), { make: 'land rover', model: 'discovery' });
+  });
+
+  it('reviewEstimates turns shop edits into lessons once, and feedback returns them', async () => {
+    const created = new Date(Date.now() - 3 * 3600e3).toISOString();
+    library._resetLibrary([{ orderId: 'o1', orderNumber: '5190', createdAt: created, updatedAt: created, vehicle: '2017 Toyota RAV4 LE',
+      services: [{ name: 'Front brake pads', laborHours: 1.9, subtotalDollars: 432 }] }]);
+    mock([ok({ id: 'o1', status: 'Estimate' }), ok([{ name: 'Front brake pads', labors: [{ hours: 2.5 }], calculatedLaborCents: 54000 }])]);
+    const r = await library.reviewEstimates();
+    assert.deepEqual(r, { checked: 1, newLessons: 2 });
+    // Checked again within 5 hours: skipped.
+    assert.deepEqual(await library.reviewEstimates(), { checked: 0, newLessons: 0 });
+    const fb = parse(await library.handlers.get_estimate_feedback({ job: 'front brake pads', make: 'Toyota', model: 'RAV4' }) as never);
+    assert.equal(fb.learned.length, 2);
+    assert.ok(fb.learned.some((l: { text: string }) => /the shop changed "Front brake pads" labour from 1.9 h to 2.5 h/.test(l.text)));
+    // Other makes don't get Toyota lessons.
+    const other = parse(await library.handlers.get_estimate_feedback({ job: 'front brake pads', make: 'Honda', model: 'Civic' }) as never);
+    assert.equal(other.learned.length, 0);
+    const saved = JSON.parse(readFileSync(path.join(dir, 'estimate-library.json'), 'utf8'));
+    assert.equal(saved.lessons.length, 2);
+    assert.equal(saved.entries[0].review.outcome, 'changed');
+  });
+
+  it('save_lesson stores advisor rules, deduplicated, and they come first', async () => {
+    await library.handlers.save_lesson({ text: 'Quote BMW alignments at $220', job: 'alignment', make: 'BMW' });
+    await library.handlers.save_lesson({ text: 'Quote BMW alignments at $220', job: 'alignment', make: 'BMW' });
+    await library.handlers.save_lesson({ text: 'Keep the plan to 6 bullets' });
+    const fb = parse(await library.handlers.get_estimate_feedback({ job: 'wheel alignment', make: 'BMW', model: 'X5' }) as never);
+    assert.deepEqual(fb.learned.map((l: { text: string }) => l.text), ['Quote BMW alignments at $220', 'Keep the plan to 6 bullets']);
+  });
+});
