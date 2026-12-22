@@ -7,6 +7,8 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { shopmonkeyRequest, shopmonkeyRequestWithMeta, sanitizePathParam } from '../client.js';
 import type { ToolHandlerMap } from '../types/tools.js';
+import { promises as fsp, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 type Row = Record<string, unknown>;
 
@@ -45,6 +47,22 @@ export interface PriceLine {
 
 type State = 'empty' | 'building' | 'ready' | 'error';
 
+// Per-order cache kept on the volume: an order whose updatedDate hasn't changed is not read again,
+// so a restart or refresh costs a few list calls instead of ~1,400 service reads.
+type CachedOrder = { u: string; n?: string; jobs: PastJob[]; parts: PriceLine[] };
+let orderCache = new Map<string, CachedOrder>();
+const cacheFile = () => (process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'history-cache.json') : '');
+async function saveCache(): Promise<void> {
+  const f = cacheFile();
+  if (!f) return;
+  try {
+    await fsp.mkdir(path.dirname(f), { recursive: true });
+    await fsp.writeFile(`${f}.tmp`, JSON.stringify(Object.fromEntries(orderCache)));
+    await fsp.rename(`${f}.tmp`, f);
+  } catch { /* the cache is only a speed-up */ }
+}
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 const orderNumbers = new Map<string, string>();
 /** Order id for an order number, from the last full scan of orders (empty until the index has been built once). */
 export function orderIdForNumber(n: string): string | undefined { return orderNumbers.get(n); }
@@ -59,7 +77,8 @@ const index: { jobs: PastJob[]; parts: PriceLine[]; state: State; builtAt?: stri
 const MAX_ORDERS = 50_000;
 const PAGE = 100;
 const MAX_PASSES = 8;
-const BATCH = 25;
+const BATCH = 3;          // Shopmonkey rate-limits hard (429s at 25 at once); stay gentle so estimates stay fast
+const BATCH_GAP_MS = 400;
 const REFRESH_MS = 6 * 60 * 60 * 1000;
 
 const cents = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -213,26 +232,41 @@ export async function buildHistoryIndex(): Promise<void> {
     const live = orders.filter((o) => o.deleted !== true);
     index.invoices = live.filter((o) => o.status === 'Invoice').length;
     const parts: PriceLine[] = [];
-    for (let i = 0; i < live.length; i += BATCH) {
-      const batch = live.slice(i, i + BATCH);
+    const fresh = new Map<string, CachedOrder>();
+    const toRead: Row[] = [];
+    for (const o of live) {
+      const c = orderCache.get(String(o.id));
+      if (c && c.u === String(o.updatedDate ?? '')) { fresh.set(String(o.id), c); jobs.push(...c.jobs); parts.push(...c.parts); }
+      else toRead.push(o);
+    }
+    index.invoicesDone = live.length - toRead.length;
+    for (let i = 0; i < toRead.length; i += BATCH) {
+      const batch = toRead.slice(i, i + BATCH);
       const results = await Promise.all(batch.map(async (o) => {
         try {
           const svcs = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(String(o.id))}/service`);
           const list = Array.isArray(svcs) ? svcs : [];
-          return {
+          const r: CachedOrder = {
+            u: String(o.updatedDate ?? ''), n: o.number !== undefined ? String(o.number) : undefined,
             jobs: o.status === 'Invoice' ? list.map((s) => toPastJob(o, s)).filter((j): j is PastJob => !!j) : [],
             parts: list.flatMap((s) => toPriceLines(o, s)),
           };
+          fresh.set(String(o.id), r);
+          return r;
         } catch {
-          return { jobs: [], parts: [] }; // one bad order should not sink the whole build
+          return { u: '', jobs: [], parts: [] }; // one bad order should not sink the whole build; retried next time
         }
       }));
       for (const r of results) { jobs.push(...r.jobs); parts.push(...r.parts); }
-      index.invoicesDone = Math.min(i + BATCH, live.length);
+      index.invoicesDone += batch.length;
       index.ordersRead = index.invoicesDone;
       // Let searches see progress while the build runs.
       if (index.jobs.length === 0) index.jobs = jobs.slice();
+      if (i % 60 === 0) { orderCache = new Map([...orderCache, ...fresh]); void saveCache(); }
+      await sleepMs(BATCH_GAP_MS);
     }
+    orderCache = fresh;
+    void saveCache();
     jobs.sort((a, b) => b.invoicedDate.localeCompare(a.invoicedDate));
     parts.sort((a, b) => b.date.localeCompare(a.date));
     index.jobs = jobs;
@@ -248,9 +282,24 @@ export async function buildHistoryIndex(): Promise<void> {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
+/** Load the saved per-order cache so searches work right after a restart. */
+function loadCache(): void {
+  const f = cacheFile();
+  if (!f) return;
+  try {
+    const raw = JSON.parse(readFileSync(f, 'utf8')) as Record<string, CachedOrder>;
+    orderCache = new Map(Object.entries(raw));
+    const jobs: PastJob[] = [], parts: PriceLine[] = [];
+    for (const [id, c] of orderCache) { jobs.push(...c.jobs); parts.push(...c.parts); if (c.n) orderNumbers.set(c.n, id); }
+    jobs.sort((a, b) => b.invoicedDate.localeCompare(a.invoicedDate));
+    parts.sort((a, b) => b.date.localeCompare(a.date));
+    if (jobs.length) { index.jobs = jobs; index.parts = parts; index.state = 'ready'; index.builtAt = 'cache'; }
+  } catch { /* no cache yet */ }
+}
 /** Called once by the HTTP server at startup. */
 export function startHistoryIndex(): void {
   if (process.env.HISTORY_INDEX === 'off' || timer) return;
+  loadCache();
   void buildHistoryIndex();
   timer = setInterval(() => void buildHistoryIndex(), REFRESH_MS);
   timer.unref?.();

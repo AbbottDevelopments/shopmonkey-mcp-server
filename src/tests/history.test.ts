@@ -133,6 +133,19 @@ describe('job history', () => {
     assert.ok(calls.some((c) => c.path === '/order/o9/service'), 'estimates are read for supplier prices');
     assert.equal(s.jobsIndexed, 1, 'but only invoices count as past jobs');
   });
+
+  it('does not read an order again when it has not changed since the last build', async () => {
+    history._setHistory([], 'empty');
+    const o1 = { ...order, updatedDate: '2026-12-01T00:00:00Z' };
+    const lists = () => [ok([o1]), ok([]), ok([o1]), ok([])];
+    mock([...lists(), ok([brakeSvc])]);
+    await history.buildHistoryIndex();
+    assert.ok(calls.some((c) => c.path === '/order/o1/service'));
+    mock(lists());
+    await history.buildHistoryIndex();
+    assert.ok(!calls.some((c) => c.path === '/order/o1/service'), 'unchanged order served from cache');
+    assert.equal(parse(await history.handlers.job_history_status({})).jobsIndexed, 1);
+  });
 });
 
 describe('fetchAllOrders', () => {

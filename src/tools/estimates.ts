@@ -10,7 +10,7 @@
 //
 // Money is taken in DOLLARS from the caller and sent as integer cents.
 import { orderIdForNumber } from './history.js';
-import { rebaseline } from './library.js';
+import { rebaseline, loadLibrary } from './library.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { shopmonkeyRequest, sanitizePathParam, getDefaultLocationId } from '../client.js';
 import type { ToolHandlerMap } from '../types/tools.js';
@@ -451,12 +451,20 @@ export async function findOrderByNumber(numberIn: string): Promise<Row | undefin
   }
   try { const hit = match(await shopmonkeyRequest<Row[]>('POST', '/order/search', { where: { number: n }, limit: 5 } as Row)); if (hit) return hit; } catch { /* not supported */ }
   try { const hit = match(await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { number: n, limit: '5' })); if (hit) return hit; } catch { /* not supported */ }
-  // Last resort: read recent pages of orders.
-  for (let skip = 0; skip < 2000; skip += 100) {
-    const page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { limit: '100', skip: String(skip) });
-    const hit = match(page);
-    if (hit) return hit;
-    if (!Array.isArray(page) || page.length < 100) break;
+  // Estimates the estimator saved itself are in the library.
+  try {
+    const hit = (await loadLibrary()).find((e) => String(e.orderNumber) === n);
+    if (hit) { const o = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(hit.orderId)}`); if (String(o.number) === n) return o; }
+  } catch { /* keep looking */ }
+  // Last resort: read the order list. Shopmonkey's paging isn't stable, so go through it twice.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let skip = 0; skip < 3000; skip += 100) {
+      let page: Row[] = [];
+      try { page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { limit: '100', skip: String(skip) }); } catch { break; }
+      const hit = match(page);
+      if (hit) return hit;
+      if (!Array.isArray(page) || page.length < 100) break;
+    }
   }
   return undefined;
 }
