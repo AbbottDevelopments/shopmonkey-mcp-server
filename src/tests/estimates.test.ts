@@ -240,3 +240,34 @@ describe('customer overrides', () => {
     assert.match(out.taxCheck, /tax-exempt/);
   });
 });
+
+describe('existing estimates', () => {
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  const d = (x: unknown) => ({ body: { success: true, data: x } });
+
+  it('editBlock allows estimates and unlocked unpaid invoices, refuses paid or locked ones', () => {
+    assert.equal(estimates.editBlock({ status: 'Estimate', number: '1' }), undefined);
+    assert.equal(estimates.editBlock({ status: 'Invoice', number: '2', paid: false, paidCostCents: 0, invoiceLockState: 'Unlocked' }), undefined);
+    assert.match(estimates.editBlock({ status: 'Invoice', number: '3', paid: true, invoiceLockState: 'Unlocked' })!, /payments/);
+    assert.match(estimates.editBlock({ status: 'Invoice', number: '4', paid: false, invoiceLockState: 'Locked' })!, /locked/);
+  });
+
+  it('find_order_by_number uses the order search and returns services with line ids', async () => {
+    mock([
+      d([{ id: 'o9', number: '5458', status: 'Estimate', customerId: 'c1', vehicleId: 'v1', totalCostCents: 50000 }]),
+      d([{ id: 's1', name: 'Oil change', labors: [{ id: 'l1', name: 'Labour', hours: 0.5, rateCents: 18000 }], parts: [{ id: 'p1', name: '0W-20', quantity: 4.4 }] }]),
+    ]);
+    const r = JSON.parse((await estimates.handlers.find_order_by_number({ number: '#5458' }) as { content: Array<{ text: string }> }).content[0].text);
+    assert.equal(calls[0].method, 'POST'); assert.equal(calls[0].path, '/order/search');
+    assert.equal(r.found, true); assert.equal(r.orderId, 'o9'); assert.equal(r.canEdit, true);
+    assert.equal(r.services[0].labor[0].id, 'l1'); assert.equal(r.services[0].parts[0].quantity, 4.4);
+  });
+
+  it('add_services_to_order refuses a paid invoice without writing anything', async () => {
+    mock([d({ id: 'o1', number: '3405', status: 'Invoice', paid: true, invoiceLockState: 'Unlocked' })]);
+    const res = await estimates.handlers.add_services_to_order({ orderId: 'o1', services: [{ name: 'Wipers' }] }) as { content: Array<{ text: string }>; isError?: boolean };
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, /payments/);
+    assert.ok(calls.every((x) => x.method === 'GET'));
+  });
+});

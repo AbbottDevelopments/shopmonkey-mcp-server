@@ -63,6 +63,9 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .act.run{color:var(--soft)}
 .act.fail span{color:var(--bad)}
 .empty{margin:auto;text-align:center;color:var(--soft)}
+.starts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.starts button{min-width:160px}
+.starts button:not(.primary){color:var(--ink);border-color:var(--soft)}
 .empty h2{font-size:24px;color:var(--ink);margin-bottom:6px}
 .approve{border:1px solid var(--dim);border-radius:12px;padding:14px 16px}
 .approve h3{font-size:16px;margin-bottom:4px}
@@ -188,6 +191,10 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
       <img class="logo-big" src="/app/logo.png" alt="TJ Auto Group" width="640" height="319">
       <h2>What are we quoting?</h2>
       <p class="muted">Phone number or name, the job, and the vehicle.</p>
+      <div class="starts">
+        <button type="button" class="primary" data-start="new">New Estimate</button>
+        <button type="button" data-start="modify">Modify Estimate</button>
+      </div>
     </div>
   </div>
   <form id="f">
@@ -337,6 +344,20 @@ function botMsg(text) {
   return m;
 }
 const note = (t) => addMsg("note", t);
+// Start buttons: New Estimate puts the cursor in the message box; Modify Estimate starts the message for them.
+log.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-start]");
+  if (!b) return;
+  const box = $("msg");
+  if (b.dataset.start === "modify") {
+    box.value = "Add service to Estimate #: ";
+    const at = box.value.indexOf("#") + 1;
+    box.focus(); box.setSelectionRange(at, at);
+  } else {
+    box.value = ""; box.placeholder = "Customer phone or name, vehicle, and the job"; box.focus();
+  }
+  box.dispatchEvent(new Event("input"));
+});
 for (const v of view) addMsg(v.role, v.text, v.sources, false);
 
 const MECH = `<svg viewBox="0 0 300 108" aria-hidden="true">

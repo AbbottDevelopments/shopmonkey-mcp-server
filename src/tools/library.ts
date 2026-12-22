@@ -213,6 +213,25 @@ export function startLearning(): void {
   learnTimer.unref?.();
 }
 
+/** After the estimator itself changed a logged estimate, take its current state as the new baseline, so the change isn't learned as a shop edit. */
+export async function rebaseline(orderId: string): Promise<boolean> {
+  const lib = await loadLibrary();
+  const e = lib.find((x) => x.orderId === orderId);
+  if (!e) return false;
+  try {
+    const sv = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(orderId)}/service`);
+    e.services = (Array.isArray(sv) ? sv : []).map((x) => ({
+      name: String(x.name ?? ''), recommended: x.recommended === true,
+      laborHours: (Array.isArray(x.labors) ? (x.labors as Row[]) : []).reduce((n, l) => n + (typeof l.hours === 'number' ? l.hours : 0), 0),
+      subtotalDollars: (cents(x.calculatedLaborCents) + cents(x.calculatedPartsCents) + cents(x.calculatedFeeCents)) / 100,
+    }));
+    e.original = e.services.map((x) => ({ ...x }));
+    e.updatedAt = new Date().toISOString();
+    await save();
+    return true;
+  } catch { return false; }
+}
+
 function findEntry(lib: LibraryEntry[], args: Row): LibraryEntry | undefined {
   if (args.orderId) return lib.find((e) => e.orderId === String(args.orderId));
   if (args.orderNumber !== undefined) return lib.find((e) => e.orderNumber === String(args.orderNumber));

@@ -45,6 +45,9 @@ export interface PriceLine {
 
 type State = 'empty' | 'building' | 'ready' | 'error';
 
+const orderNumbers = new Map<string, string>();
+/** Order id for an order number, from the last full scan of orders (empty until the index has been built once). */
+export function orderIdForNumber(n: string): string | undefined { return orderNumbers.get(n); }
 const index: { jobs: PastJob[]; parts: PriceLine[]; state: State; builtAt?: string; startedAt?: string; invoices: number; invoicesDone: number; ordersRead?: number; ordersSeen?: number; pass?: number; passes?: number; error?: string } = {
   jobs: [],
   parts: [],
@@ -202,6 +205,7 @@ export async function buildHistoryIndex(): Promise<void> {
   const jobs: PastJob[] = [];
   try {
     const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
+    for (const o of orders) if (o.number !== undefined && o.id !== undefined) orderNumbers.set(String(o.number), String(o.id));
     index.ordersSeen = orders.length;
     index.passes = passes;
     // Jobs come from invoices only; supplier prices come from every order (estimates and repair orders
