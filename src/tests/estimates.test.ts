@@ -271,3 +271,29 @@ describe('existing estimates', () => {
     assert.ok(calls.every((x) => x.method === 'GET'));
   });
 });
+
+describe('delete_from_order', () => {
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  const d = (x: unknown) => ({ body: { success: true, data: x } });
+
+  it('removes one part line after checking it is on the service', async () => {
+    mock([
+      d({ id: 'o1', number: '5463', status: 'Estimate' }),
+      d([{ id: 's1', name: 'Front brakes', parts: [{ id: 'p1', name: 'Pads' }], labors: [] }]),
+      d({}),
+      d({ id: 'o1', number: '5463', totalCostCents: 30000 }),
+    ]);
+    const r = JSON.parse((await estimates.handlers.delete_from_order({ orderId: 'o1', serviceId: 's1', itemType: 'part', itemId: 'p1' }) as { content: Array<{ text: string }> }).content[0].text);
+    assert.equal(r.removed, true);
+    assert.match(r.what, /part line "Pads" from "Front brakes"/);
+    const del = calls.find((x) => x.method === 'DELETE');
+    assert.equal(del?.path, '/order/o1/service/s1/part/p1');
+  });
+
+  it('never deletes on a paid invoice', async () => {
+    mock([d({ id: 'o2', number: '3405', status: 'Invoice', paid: true, invoiceLockState: 'Unlocked' })]);
+    const res = await estimates.handlers.delete_from_order({ orderId: 'o2', serviceId: 's1', itemType: 'service' }) as { isError?: boolean };
+    assert.equal(res.isError, true);
+    assert.ok(!calls.some((x) => x.method === 'DELETE'));
+  });
+});
