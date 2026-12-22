@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { users, checkLogin, sessionCookie, currentUser } from '../web/auth.js';
-import { runTurn, newConversation, toolDefinitions, RULES } from '../web/agent.js';
+import { runTurn, newConversation, toolDefinitions, RULES, quoteTotals } from '../web/agent.js';
 import { handleWeb } from '../web/routes.js';
 import { _setHistory } from '../tools/history.js';
 import { _resetKnowledge } from '../tools/knowledge.js';
@@ -127,6 +127,23 @@ describe('estimate maker loop', () => {
       return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] }), { status: 200 });
     }) as typeof fetch;
     assert.equal(await runTurn(newConversation(), 'brake pads for a Civic', () => {}, async () => true), 'ok');
+  });
+
+  it('quote_totals adds supplies (5%) and GST + PST, with and without recommended jobs', () => {
+    const q = quoteTotals({ jobs: [
+      { name: 'Front lower control arms (both)', labourDollars: 594, partsDollars: 392.7 },
+      { name: 'Wheel alignment', labourDollars: 180, recommended: true },
+    ] }) as { priceBlock: string; required: { withTax: number }; withRecommended: { withTax: number } };
+    assert.equal(q.priceBlock, [
+      'PRICE',
+      'Front lower control arms (both): $986.70',
+      'Wheel alignment (recommended): $180.00',
+      'Total before tax: $986.70 (with recommended $1,166.70)',
+      'Total with supplies & tax: $1,160.36 (with recommended $1,372.04)',
+    ].join('\n'));
+    const ex = quoteTotals({ jobs: [{ name: 'Brakes', labourDollars: 100 }], pstExempt: true, discountPercent: 10 }) as { required: { withTax: number } };
+    // 100 - 10 discount + 5 supplies = 95; GST only = 4.75
+    assert.equal(ex.required.withTax, 99.75);
   });
 
   it('rules carry the shop pricing', () => {
