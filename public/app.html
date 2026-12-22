@@ -432,10 +432,10 @@ async function send(text) {
         else if (ev === "error") { work.stop(); note(data.message); replied = true; }
       }
     }
-    if (!replied) { work.stop(); note("The connection closed before a reply. Try again."); }
+    if (!replied) { work.stop(); note("The connection dropped before a reply (the server may be restarting for an update). Wait 30 seconds and send your message again; the conversation is kept."); }
   } catch (err) {
     work.stop();
-    note(err.name === "AbortError" ? "Stopped." : err.message);
+    note(err.name === "AbortError" ? "Stopped." : err instanceof TypeError ? "Lost the connection to the server (it may be restarting for an update). Wait 30 seconds and send your message again; the conversation is kept." : err.message);
   } finally { document.body.classList.remove("busy"); ctl = null; box.focus(); }
 }
 form.addEventListener("submit", (e) => { e.preventDefault(); const t = box.value; box.value = ""; box.style.height = "auto"; send(t); });
