@@ -47,6 +47,13 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .msg.user{align-self:flex-end;max-width:85%;background:var(--s1);border:1px solid var(--line);padding:10px 14px;border-radius:12px}
 .msg.bot{align-self:stretch}
 .msg.note{align-self:center;color:var(--dim);font-size:13px}
+.price{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0 10px;white-space:normal;font-variant-numeric:tabular-nums}
+.prow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:3px 0;color:var(--soft)}
+.prow .pr{color:var(--ink);text-align:right}
+.prow .pn{grid-column:1/-1;font-size:13px;color:var(--dim);text-align:right;margin-top:-2px}
+.prow.tot{border-top:1px solid var(--line);margin-top:4px;padding-top:7px;color:var(--ink);font-weight:600}
+.prow.tot .pr{font-size:17px}
+.prow.tot + .prow.tot{border-top:0;margin-top:0}
 .msg .src{display:block;margin-top:8px;font-size:13px;color:var(--soft)}
 .msg .src a{color:inherit}
 .act{font-size:13px;color:var(--dim)}
@@ -286,7 +293,7 @@ const persist = () => { try { sessionStorage.setItem("ed-chat", JSON.stringify({
 function scroll() { log.scrollTop = log.scrollHeight; }
 function addMsg(role, text, sources, save = true) {
   $("empty")?.remove();
-  const m = el("div", "msg " + role, text);
+  const m = role === "bot" ? botMsg(text) : el("div", "msg " + role, text);
   if (sources?.length) {
     const s = el("span", "src", "Sources: ");
     sources.filter((x) => /^https?:\/\//.test(x.url)).slice(0, 6).forEach((x, i) => { if (i) s.append(" · "); const a = el("a", "", x.title || x.url); a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer"; s.append(a); });
@@ -294,6 +301,34 @@ function addMsg(role, text, sources, save = true) {
   }
   log.append(m); scroll();
   if (save) { view.push({ role, text, sources }); persist(); }
+  return m;
+}
+// Replies are plain text; a "PRICE" block (from the price calculator) is shown as an easy-to-scan price card.
+function botMsg(text) {
+  const m = el("div", "msg bot");
+  const lines = String(text).split("\n");
+  let buf = [], card = null;
+  const flush = () => { if (buf.length) { m.append(document.createTextNode(buf.join("\n") + "\n")); buf = []; } };
+  for (const line of lines) {
+    if (line.trim() === "PRICE") { flush(); card = el("div", "price"); m.append(card); continue; }
+    if (card) {
+      const hit = /^(.*):\s+(-?\$[\d,]+\.\d\d)(?:\s+\((.*)\))?\s*$/.exec(line.trim());
+      if (hit) {
+        const total = /^Total/.test(hit[1]);
+        const row = el("div", "prow" + (total ? " tot" : ""));
+        const left = el("span", "pl", hit[1]);
+        const right = el("span", "pr", hit[2]);
+        row.append(left, right);
+        if (hit[3]) row.append(el("span", "pn", hit[3]));
+        card.append(row);
+        continue;
+      }
+      card = null;
+      if (!line.trim()) continue;
+    }
+    buf.push(line);
+  }
+  flush();
   return m;
 }
 const note = (t) => addMsg("note", t);
