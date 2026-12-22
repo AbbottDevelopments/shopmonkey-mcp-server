@@ -84,6 +84,20 @@ const partSchema = {
 
 export const definitions: Tool[] = [
   {
+    name: 'delete_from_order',
+    description: 'Remove a whole service, or one labour, part, tire or fee line from it, on an estimate or work order (or an unlocked, unpaid invoice). Cannot be undone. Paid or locked invoices are refused. Use ids from find_order_by_number.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        orderId: { type: 'string' },
+        serviceId: { type: 'string' },
+        itemType: { type: 'string', enum: ['service', 'labor', 'part', 'tire', 'fee'], description: 'service removes the whole service with all its lines' },
+        itemId: { type: 'string', description: 'The line id (not needed for itemType service)' },
+      },
+      required: ['orderId', 'serviceId', 'itemType'],
+    },
+  },
+  {
     name: 'find_order_by_number',
     description: 'Open an existing estimate, work order or invoice by its number (e.g. 5458): status, customer, vehicle, total, whether it can be changed, and every service with its labour, part and tire lines (with ids for editing).',
     annotations: { readOnlyHint: true },
@@ -474,6 +488,32 @@ function orderSummary(o: Row, services: Row[]): Row {
 }
 
 export const handlers: ToolHandlerMap = {
+  async delete_from_order(args) {
+    const type = String(args.itemType ?? '');
+    if (!args.orderId || !args.serviceId || !['service', 'labor', 'part', 'tire', 'fee'].includes(type)) return err('orderId, serviceId and itemType (service, labor, part, tire or fee) are required');
+    if (type !== 'service' && !args.itemId) return err('itemId is required to remove a single line');
+    const orderId = String(args.orderId), serviceId = String(args.serviceId);
+    const order = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(orderId)}`);
+    const block = editBlock(order);
+    if (block) return ok({ removed: false, reason: block }, true);
+    const sv = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(orderId)}/service`);
+    const svc = (Array.isArray(sv) ? sv : []).find((x) => String(x.id) === serviceId);
+    if (!svc) return ok({ removed: false, reason: 'That service is not on this order (it may already be gone).' }, true);
+    let what = `service "${String(svc.name)}"`;
+    if (type !== 'service') {
+      const key = type === 'labor' ? 'labors' : `${type}s`;
+      const line = (Array.isArray(svc[key]) ? (svc[key] as Row[]) : []).find((x) => String(x.id) === String(args.itemId));
+      if (!line) return ok({ removed: false, reason: `That ${type} line is not on "${String(svc.name)}" (it may already be gone).` }, true);
+      what = `${type} line "${String(line.name ?? '')}" from "${String(svc.name)}"`;
+    }
+    const target = type === 'service' ? servicePath(orderId, serviceId) : `${servicePath(orderId, serviceId)}/${type}/${sanitizePathParam(String(args.itemId))}`;
+    await shopmonkeyRequest<void>('DELETE', target);
+    let after: Row = order;
+    try { after = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(orderId)}`); } catch { /* keep */ }
+    const rebased = await rebaseline(orderId).catch(() => false);
+    return ok({ removed: true, what, number: after.number, totalDollars: typeof after.totalCostCents === 'number' ? after.totalCostCents / 100 : undefined, libraryUpdated: rebased });
+  },
+
   async find_order_by_number(args) {
     if (args.number === undefined || String(args.number).trim() === '') return err('number is required');
     const o = await findOrderByNumber(String(args.number));
