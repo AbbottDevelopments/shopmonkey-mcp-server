@@ -9,6 +9,8 @@
 //   POST /order/:orderId/service/:serviceId/part        add part
 //
 // Money is taken in DOLLARS from the caller and sent as integer cents.
+import { orderIdForNumber } from './history.js';
+import { rebaseline } from './library.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { shopmonkeyRequest, sanitizePathParam, getDefaultLocationId } from '../client.js';
 import type { ToolHandlerMap } from '../types/tools.js';
@@ -81,6 +83,26 @@ const partSchema = {
 };
 
 export const definitions: Tool[] = [
+  {
+    name: 'find_order_by_number',
+    description: 'Open an existing estimate, work order or invoice by its number (e.g. 5458): status, customer, vehicle, total, whether it can be changed, and every service with its labour, part and tire lines (with ids for editing).',
+    annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object' as const, properties: { number: { type: 'string', description: 'The order number shown in Shopmonkey, e.g. "5458"' } }, required: ['number'] },
+  },
+  {
+    name: 'add_services_to_order',
+    description: 'Add services (canned or custom, with labour and part lines, same format as create_estimate) to an EXISTING estimate or work order, or to an unlocked, unpaid invoice. Paid or locked invoices are refused. Customer overrides apply.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        orderId: { type: 'string' },
+        services: { type: 'array', items: { type: 'object', properties: {
+          cannedServiceId: { type: 'string' }, name: { type: 'string' }, note: { type: 'string' }, recommended: { type: 'boolean' },
+          labor: { type: 'array', items: { type: 'object' } }, parts: { type: 'array', items: { type: 'object' } } } } },
+      },
+      required: ['orderId', 'services'],
+    },
+  },
   {
     name: 'add_labor_to_service',
     description: 'Add a labor line to a service on a work order or estimate. Hours as a number; rate in DOLLARS per hour (omit for the shop default). The order\'s customer is checked: tax exemptions are enforced and a customer-specific labor rate is kept.',
@@ -369,7 +391,118 @@ async function addService(orderId: string, svc: Row): Promise<{ serviceId?: stri
   return { serviceId: added[added.length - 1], response };
 }
 
+/** Add services (canned or custom, with their labour and part lines) to an order, one at a time; stops at the first failure. */
+async function buildServices(orderId: string, services: Row[], overrides: Overrides): Promise<{ log: Row[]; failed: boolean }> {
+  const log: Row[] = [];
+  let failed = false;
+    for (const [i, s] of services.entries()) {
+      const label = s.cannedServiceId ? `canned service ${String(s.cannedServiceId)}` : `"${String(s.name)}"`;
+      try {
+        const { serviceId } = await addService(orderId, s);
+        if (!serviceId) throw new Error('service was sent but its id could not be found afterwards');
+        const entry: Row = { service: i + 1, label, serviceId, labor: [], parts: [] };
+        if (s.cannedServiceId && s.note !== undefined) {
+          // A copied canned service brings its own note; set ours afterwards.
+          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { note: String(s.note) });
+        }
+        if (s.recommended === true) {
+          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { recommended: true });
+          entry.recommended = true;
+        }
+        for (const l of (Array.isArray(s.labor) ? s.labor : []) as Row[]) {
+          (entry.labor as unknown[]).push(await addLabor(orderId, serviceId, l, overrides));
+        }
+        for (const p of (Array.isArray(s.parts) ? s.parts : []) as Row[]) {
+          (entry.parts as unknown[]).push(await addPart(orderId, serviceId, p, overrides));
+        }
+        log.push(entry);
+      } catch (e) {
+        failed = true;
+        log.push({ service: i + 1, label, error: e instanceof Error ? e.message : String(e) });
+        break;
+      }
+    }
+
+  return { log, failed };
+}
+
+/** Find an order (estimate, work order or invoice) by its number, e.g. "5458". */
+export async function findOrderByNumber(numberIn: string): Promise<Row | undefined> {
+  const n = numberIn.replace(/[^0-9A-Za-z-]/g, '');
+  if (!n) return undefined;
+  const match = (rows: unknown) => (Array.isArray(rows) ? (rows as Row[]) : []).find((o) => String(o.number) === n);
+  const known = orderIdForNumber(n);
+  if (known) {
+    try { const o = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(known)}`); if (String(o.number) === n) return o; } catch { /* look it up */ }
+  }
+  try { const hit = match(await shopmonkeyRequest<Row[]>('POST', '/order/search', { where: { number: n }, limit: 5 } as Row)); if (hit) return hit; } catch { /* not supported */ }
+  try { const hit = match(await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { number: n, limit: '5' })); if (hit) return hit; } catch { /* not supported */ }
+  // Last resort: read recent pages of orders.
+  for (let skip = 0; skip < 2000; skip += 100) {
+    const page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { limit: '100', skip: String(skip) });
+    const hit = match(page);
+    if (hit) return hit;
+    if (!Array.isArray(page) || page.length < 100) break;
+  }
+  return undefined;
+}
+
+/** Why an order can't be changed, or undefined if it can. Paid or locked invoices are never changed. */
+export function editBlock(o: Row): string | undefined {
+  if (o.deleted === true) return 'This order was deleted.';
+  if (o.status === 'Invoice') {
+    if (o.paid === true || Number(o.paidCostCents ?? 0) > 0) return `Invoice #${String(o.number)} has payments on it, so it can't be changed here. Change it in Shopmonkey.`;
+    if (String(o.invoiceLockState ?? '') !== 'Unlocked') return `Invoice #${String(o.number)} is locked. Unlock it in Shopmonkey first.`;
+  }
+  return undefined;
+}
+
+function orderSummary(o: Row, services: Row[]): Row {
+  return {
+    orderId: o.id, number: o.number, status: o.status, name: o.name ?? o.generatedName, customerId: o.customerId, vehicleId: o.vehicleId,
+    customer: o.generatedCustomerName, vehicle: o.generatedVehicleName,
+    totalDollars: typeof o.totalCostCents === 'number' ? o.totalCostCents / 100 : undefined,
+    paid: o.paid === true, invoiceLockState: o.invoiceLockState, canEdit: !editBlock(o), cannotEditReason: editBlock(o),
+    services: services.map((sv) => ({
+      serviceId: sv.id, name: sv.name, recommended: sv.recommended === true,
+      labor: (Array.isArray(sv.labors) ? (sv.labors as Row[]) : []).map((l) => ({ id: l.id, name: l.name, hours: l.hours, rateDollars: typeof l.rateCents === 'number' ? l.rateCents / 100 : undefined })),
+      parts: (Array.isArray(sv.parts) ? (sv.parts as Row[]) : []).map((p) => ({ id: p.id, name: p.name, partNumber: p.partNumber, quantity: p.quantity, retailDollars: typeof p.retailCostCents === 'number' ? p.retailCostCents / 100 : undefined })),
+      tires: (Array.isArray(sv.tires) ? (sv.tires as Row[]) : []).map((t) => ({ id: t.id, name: t.name, quantity: t.quantity })),
+      subtotalDollars: (Number(sv.calculatedLaborCents ?? 0) + Number(sv.calculatedPartsCents ?? 0) + Number(sv.calculatedTiresCents ?? 0) + Number(sv.calculatedFeeCents ?? 0)) / 100,
+    })),
+  };
+}
+
 export const handlers: ToolHandlerMap = {
+  async find_order_by_number(args) {
+    if (args.number === undefined || String(args.number).trim() === '') return err('number is required');
+    const o = await findOrderByNumber(String(args.number));
+    if (!o) return ok({ found: false, note: `No order #${String(args.number)} found. Check the number.` });
+    const sv = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(String(o.id))}/service`);
+    return ok({ found: true, ...orderSummary(o, Array.isArray(sv) ? sv : []) });
+  },
+
+  async add_services_to_order(args) {
+    if (!args.orderId) return err('orderId is required');
+    const services = Array.isArray(args.services) ? (args.services as Row[]) : [];
+    if (services.length === 0) return err('services must list at least one service');
+    for (const [i, x] of services.entries()) if (!x.cannedServiceId && !x.name) return err(`service #${i + 1} needs a cannedServiceId or a name`);
+    const orderId = String(args.orderId);
+    const order = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(orderId)}`);
+    const block = editBlock(order);
+    if (block) return ok({ added: false, reason: block }, true);
+    const overrides = await customerOverrides(String(order.customerId));
+    const { log, failed } = await buildServices(orderId, services, overrides);
+    let after: Row = order;
+    try { after = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(orderId)}`); } catch { /* keep */ }
+    const rebased = await rebaseline(orderId).catch(() => false);
+    return ok({
+      added: !failed, complete: !failed, orderId, number: after.number, status: after.status,
+      totalDollars: typeof after.totalCostCents === 'number' ? after.totalCostCents / 100 : undefined,
+      customerOverrides: overrideSummary(overrides), steps: log, libraryUpdated: rebased,
+    });
+  },
+
   async add_labor_to_service(args) {
     if (!args.orderId || !args.serviceId) return err('orderId and serviceId are required');
     const o = await overridesForOrder(String(args.orderId));
@@ -403,35 +536,7 @@ export const handlers: ToolHandlerMap = {
     const orderId = String(order.id ?? '');
     if (!orderId) return ok({ created: false, error: 'Shopmonkey did not return an order id', response: order }, true);
 
-    const log: Row[] = [];
-    let failed = false;
-    for (const [i, s] of services.entries()) {
-      const label = s.cannedServiceId ? `canned service ${String(s.cannedServiceId)}` : `"${String(s.name)}"`;
-      try {
-        const { serviceId } = await addService(orderId, s);
-        if (!serviceId) throw new Error('service was sent but its id could not be found afterwards');
-        const entry: Row = { service: i + 1, label, serviceId, labor: [], parts: [] };
-        if (s.cannedServiceId && s.note !== undefined) {
-          // A copied canned service brings its own note; set ours afterwards.
-          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { note: String(s.note) });
-        }
-        if (s.recommended === true) {
-          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { recommended: true });
-          entry.recommended = true;
-        }
-        for (const l of (Array.isArray(s.labor) ? s.labor : []) as Row[]) {
-          (entry.labor as unknown[]).push(await addLabor(orderId, serviceId, l, overrides));
-        }
-        for (const p of (Array.isArray(s.parts) ? s.parts : []) as Row[]) {
-          (entry.parts as unknown[]).push(await addPart(orderId, serviceId, p, overrides));
-        }
-        log.push(entry);
-      } catch (e) {
-        failed = true;
-        log.push({ service: i + 1, label, error: e instanceof Error ? e.message : String(e) });
-        break;
-      }
-    }
+    const { log, failed } = await buildServices(orderId, services, overrides);
 
     // Read the finished order back so totals reflect everything Shopmonkey applied.
     let finalOrder: unknown = order;

@@ -33,7 +33,7 @@ const toolModules = [
   { name: 'webhooks', mod: webhooks, expectedTools: 5 },
   { name: 'reports', mod: reports, expectedTools: 3 },
   { name: 'labels', mod: labels, expectedTools: 3 },
-  { name: 'estimates', mod: estimates, expectedTools: 6 },  // + calculate_labor_hours, update_part/labor_on_service
+  { name: 'estimates', mod: estimates, expectedTools: 8 },  // + calculate_labor_hours, update_part/labor_on_service
   { name: 'onboarding', mod: onboarding, expectedTools: 1 }, // add_new_customer
   { name: 'history', mod: history, expectedTools: 3 },       // find_past_jobs, job_history_status
   { name: 'labordata', mod: labordata, expectedTools: 3 },   // Open Labor Project lookups
@@ -42,9 +42,9 @@ const toolModules = [
 ];
 
 describe('Tool registration', () => {
-  it('has 96 total tool definitions', () => {
+  it('has 98 total tool definitions', () => {
     const total = toolModules.reduce((sum, m) => sum + m.mod.definitions.length, 0);
-    assert.equal(total, 96);
+    assert.equal(total, 98);
   });
 
   for (const { name, mod, expectedTools } of toolModules) {
