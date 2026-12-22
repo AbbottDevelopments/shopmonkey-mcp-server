@@ -65,7 +65,7 @@ Show part-by-part detail only if the advisor asks for it. Put the detail (book h
 SAVED FORMAT
 Saved #<number> in Shopmonkey
 PRICE
-Total with supplies & tax (exact, from Shopmonkey): $<Shopmonkey total>
+Total with fees & tax (from Shopmonkey): $<Shopmonkey total>
 - <at most 2 short things to check, only if something went wrong or is unverified>
 
 RATINGS: if the advisor rates or criticises an estimate in chat, call rate_estimate with rating 1-5, feedback, and changes = a clear rule for next time.
@@ -80,28 +80,29 @@ SAFETY: estimates only, never invoices. Never delete. Don't invent part numbers,
 
 /* ---------------- helpers ---------------- */
 const SUPPLIES_PCT = () => Number(process.env.SHOP_SUPPLIES_PCT ?? 5);
+const EPA_PCT = () => Number(process.env.SHOP_EPA_PCT ?? 2.4);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const usd = (n: number) => '$' + r2(n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /**
- * The shop's invoices: shop supplies are 5% of labour + parts (before discount); GST 5% and PST 7% on
- * labour, parts and supplies after the discount. Environmental fees on some parts are added by Shopmonkey,
- * so the with-tax total is close but not exact until the estimate is saved.
+ * The shop's rules (confirmed by the owner and its invoices): shop supplies 5% of labour + parts, EPA
+ * (environmental) fee 2.4% of parts, both before discount; GST 5% and PST 7% on all of it after the discount.
  */
 export function quoteTotals(i: Row): Row {
   const jobs = (Array.isArray(i.jobs) ? i.jobs : []) as Row[];
   const disc = Math.min(Math.max(Number(i.discountPercent ?? 0) || 0, 0), 100) / 100;
   const sum = (list: Row[]) => {
-    let base = 0, allIn = 0;
+    let base = 0, parts = 0, allIn = 0;
     for (const j of list) {
       const v = (Number(j.labourDollars) || 0) + (Number(j.partsDollars) || 0);
-      if (j.allIn === true) allIn += v; else base += v;
+      if (j.allIn === true) allIn += v; else { base += v; parts += Number(j.partsDollars) || 0; }
     }
     const discount = base * disc;
     const supplies = base * SUPPLIES_PCT() / 100;
-    const taxable = base - discount + supplies;
+    const epa = parts * EPA_PCT() / 100;
+    const taxable = base - discount + supplies + epa;
     const gst = i.gstExempt === true ? 0 : taxable * 0.05;
     const pst = i.pstExempt === true ? 0 : taxable * 0.07;
-    return { beforeTax: r2(base - discount + allIn), supplies: r2(supplies), gst: r2(gst), pst: r2(pst), withTax: r2(taxable + gst + pst + allIn), discount: r2(discount) };
+    return { beforeTax: r2(base - discount + allIn), supplies: r2(supplies), epa: r2(epa), gst: r2(gst), pst: r2(pst), withTax: r2(taxable + gst + pst + allIn), discount: r2(discount) };
   };
   const required = jobs.filter((j) => j.recommended !== true);
   const req = sum(required), all = sum(jobs);
@@ -115,11 +116,11 @@ export function quoteTotals(i: Row): Row {
   const pair = (a: number, b: number) => usd(a) + (hasRec ? ` (with recommended ${usd(b)})` : '');
   lines.push(`Total before tax: ${pair(req.beforeTax, all.beforeTax)}`);
   const taxWord = [i.gstExempt === true ? '' : 'GST', i.pstExempt === true ? '' : 'PST'].filter(Boolean).join(' + ') || 'no tax (exempt)';
-  lines.push(`Total with supplies & tax: ${pair(req.withTax, all.withTax)}`);
+  lines.push(`Total with fees & tax: ${pair(req.withTax, all.withTax)}`);
   return {
     priceBlock: lines.join('\n'),
     required: req, withRecommended: hasRec ? all : undefined,
-    note: `Shop supplies ${SUPPLIES_PCT()}% of labour and parts, ${taxWord}. Environmental fees on some parts are added by Shopmonkey, so the exact total shows after saving.`,
+    note: `Fees: shop supplies ${SUPPLIES_PCT()}% of labour and parts, EPA ${EPA_PCT()}% of parts; then ${taxWord}.`,
   };
 }
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
