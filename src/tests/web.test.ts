@@ -170,6 +170,12 @@ describe('web routes', () => {
     assert.equal(add.status, 200);
   });
 
+  it('reports running estimates without sign-in, and nothing else', async () => {
+    const r = await realFetch(base + '/api/busy');
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { activeChats: 0 });
+  });
+
   it('rejects non-JSON posts and locks out after repeated failures', async () => {
     const r = await realFetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' });
     assert.equal(r.status, 415);

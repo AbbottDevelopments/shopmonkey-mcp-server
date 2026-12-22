@@ -1,5 +1,6 @@
 // HTTP routes for the estimate website (/app page, /api/* JSON + a streamed chat).
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -13,6 +14,30 @@ const conversations = new Map<string, Conversation>();
 const approvals = new Map<string, { user: string; resolve: (ok: boolean) => void }>();
 const CONV_TTL = 8 * 60 * 60 * 1000;
 setInterval(() => { const now = Date.now(); for (const [k, c] of conversations) if (now - c.updated > CONV_TTL) conversations.delete(k); }, 30 * 60 * 1000).unref?.();
+let activeChats = 0;
+
+// Conversations are kept on the volume so a restart (e.g. an update) doesn't make the estimator forget the chat.
+const convFile = () => (process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'conversations.json') : '');
+try {
+  const f = convFile();
+  if (f) {
+    const saved = JSON.parse(readFileSync(f, 'utf8')) as Record<string, Conversation>;
+    const now = Date.now();
+    for (const [k, c] of Object.entries(saved)) if (c && Array.isArray(c.turns) && now - c.updated < CONV_TTL) conversations.set(k, c);
+  }
+} catch { /* no saved conversations yet */ }
+let convWrite: Promise<void> = Promise.resolve();
+function saveConversations(): void {
+  const f = convFile();
+  if (!f) return;
+  const snapshot = JSON.stringify(Object.fromEntries(conversations));
+  convWrite = convWrite.then(async () => {
+    await mkdir(path.dirname(f), { recursive: true });
+    const tmp = `${f}.tmp`;
+    await writeFile(tmp, snapshot);
+    await rename(tmp, f);
+  }).catch(() => {});
+}
 
 const CSP = [
   "default-src 'self'",
@@ -85,6 +110,8 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
   const secure = isSecure(req);
   try {
     /* ---- sign-in ---- */
+    // Public and harmless: how many estimates are running right now, so an update can wait for them.
+    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats }); return true; }
     if (p === '/api/login' && req.method === 'POST') {
       const ip = ipOf(req);
       if (lockedOut(ip)) { deny(res, 429, 'Too many attempts. Try again in 15 minutes.'); return true; }
@@ -134,11 +161,13 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
         approvals.set(id, { user: user.name, resolve: (ok) => { clearTimeout(timer); mine.delete(id); resolve(ok); } });
         send('approval', { id, title, summary });
       });
+      activeChats++;
       try {
         await runTurn(conv, message, send, approve, ctl.signal);
       } catch (e) {
         send('error', { message: ctl.signal.aborted ? 'Stopped.' : (e as Error).message });
       } finally {
+        activeChats--; saveConversations();
         clearInterval(ping); send('done', {}); res.end();
       }
       return true;
@@ -152,7 +181,7 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (p === '/api/new' && req.method === 'POST') {
       const b = await readBody(req, 5_000);
-      conversations.delete(`${user.name}:${String(b.conversationId ?? '')}`);
+      conversations.delete(`${user.name}:${String(b.conversationId ?? '')}`); saveConversations();
       json(res, 200, { ok: true }); return true;
     }
 
