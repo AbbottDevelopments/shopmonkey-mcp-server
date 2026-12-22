@@ -91,13 +91,17 @@ describe('estimate maker loop', () => {
 
   it('a declined approval never calls the write tool and tells Claude so', async () => {
     const seen = fakeClaude([
-      { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'create_estimate', input: { customerId: 'c1', vehicleId: 'v1', services: [{ name: 'Brakes' }] } }] },
+      { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'add_vehicle', input: { customerId: 'c1', year: 2006, make: 'Ford', model: 'F-350' } }] },
       { stop_reason: 'end_turn', content: [{ type: 'text', text: 'OK, what should I change?' }] },
     ]);
     let asked = '';
-    await runTurn(newConversation(), 'save it', () => {}, async (title) => { asked = title; return false; });
-    assert.match(asked, /Save this estimate/);
-    assert.match(JSON.stringify(seen[1].messages), /chose not to save/);
+    await runTurn(newConversation(), 'add it', () => {}, async (title) => { asked = title; return false; });
+    assert.match(asked, /Add this vehicle/);
+    assert.match(JSON.stringify(seen[1].messages), /chose not to add this vehicle/);
+  });
+
+  it('saving an estimate asks for no approval card', () => {
+    assert.match(RULES, /Saving needs no approval card/);
   });
 
   it('off-topic messages get one line; the estimate maker is stopped and its answer never used', async () => {

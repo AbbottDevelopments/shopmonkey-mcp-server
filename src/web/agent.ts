@@ -39,7 +39,7 @@ WORKFLOW FOR AN ESTIMATE
 5. Fluids: the part NAME is the exact fluid type (e.g. "0W-20 Full Synthetic (dexos1 Gen 3)") and QUANTITY is the capacity in litres including filter. Confirm low-confidence specs with web_search. If a canned oil change is used, after creating call set_part_line to rename its oil line and set litres.
 6. Prefer a canned service when one fits (cannedServiceId). Check search_parts for stocked parts and link inventoryPartId.
 7. SHOW THE PLAN (format below) and wait for the advisor's yes.
-8. After a yes, call create_estimate ONCE with everything, plus request (the advisor's words), summary (how it was priced) and sources. The page asks the advisor to approve every change; if they decline, ask what to change.
+8. After a yes, call create_estimate ONCE with everything, plus request (the advisor's words), summary (how it was priced) and sources. Saving needs no approval card: the advisor's yes in chat is the approval. Other changes (new customers, vehicles, edits to saved lines) still show an approval card; if they decline, ask what to change. Never call create_estimate twice for the same plan.
 9. Report it saved (format below). Do NOT ask the advisor to rate it: estimates are judged later in the Library tab.
 
 HOW TO WRITE (strict; the advisor reads this between customers)
@@ -139,7 +139,7 @@ function cannedServices(): Promise<unknown> {
   }
   return cannedCache.data;
 }
-const NEEDS_APPROVAL = new Set(['add_new_customer', 'add_vehicle', 'create_estimate', 'set_part_line', 'set_labor_line']);
+const NEEDS_APPROVAL = new Set(['add_new_customer', 'add_vehicle', 'create_estimate', 'set_part_line', 'set_labor_line']); // run one at a time
 /** Cache everything up to the newest message, so each round only processes what is new. */
 function markCache(messages: Row[]): void {
   for (const m of messages) if (Array.isArray(m.content)) for (const b of m.content as Row[]) delete b.cache_control;
@@ -366,7 +366,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_estimate',
-    description: 'Save the estimate in Shopmonkey in one call, after the advisor said yes to the plan. The advisor approves it on the page first. Include request, summary and sources.',
+    description: 'Save the estimate in Shopmonkey in one call, as soon as the advisor says yes to the plan (no separate approval). Include request, summary and sources.',
     input_schema: { type: 'object', properties: {
       customerId: { type: 'string' }, vehicleId: { type: 'string' }, name: { type: 'string' }, complaint: { type: 'string' }, recommendation: { type: 'string' },
       request: { type: 'string' }, summary: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } },
@@ -376,11 +376,19 @@ export const TOOLS: ToolDef[] = [
         parts: { type: 'array', description: 'Part lines: {name, partNumber?, quantity, wholesaleCostDollars (cost), retailPriceDollars (= cost / 0.55), inventoryPartId?, priceEstimated? (true for web prices), note?}', items: { type: 'object' } } } } } },
       required: ['customerId', 'vehicleId', 'services'] },
     async run(i, c) {
-      const ok = await c.approve('Save this estimate in Shopmonkey?', describeEstimate(i, c.memory));
-      if (!ok) throw new Error('The advisor chose not to save this estimate. Ask what to change.');
+      // The advisor already said yes to the plan in chat, so saving runs without an approval card.
+      void describeEstimate;
       const a = activity(c, 'Creating the estimate');
       try {
-        const r = await runTool<Row>('create_estimate', i);
+        const started = Date.now();
+        const save = runTool<Row>('create_estimate', i);
+        const r = await Promise.race([save, new Promise<null>((res) => setTimeout(() => res(null), 150_000))]);
+        process.stdout.write(`create-estimate ${JSON.stringify({ secs: (Date.now() - started) / 1000, finished: r !== null, complete: r?.complete, steps: Array.isArray(r?.steps) ? (r!.steps as Row[]).filter((x) => x.error).map((x) => x.error) : undefined })}\n`);
+        if (r === null) {
+          a.fail('Shopmonkey is slow; still saving');
+          save.then((x) => process.stdout.write(`create-estimate-late ${JSON.stringify({ number: x?.number, complete: x?.complete })}\n`), (e) => process.stdout.write(`create-estimate-late-error ${JSON.stringify(String(e))}\n`));
+          return { created: 'unknown', note: 'Shopmonkey has not finished after 2.5 minutes. Tell the advisor to check Shopmonkey for the estimate in a minute and not to save again (that could make a copy).' };
+        }
         if (r?.orderId) c.memory.estimates = [...c.memory.estimates.filter((e) => e.orderId !== r.orderId), { orderId: String(r.orderId), number: r.number, total: r.totalDollars }].slice(-6);
         a.ok(r?.complete === false ? 'saved with problems' : `#${r?.number ?? '?'} saved`);
         c.emit('estimate', { orderId: r?.orderId, number: r?.number, total: r?.totalDollars });
