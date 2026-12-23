@@ -34,7 +34,7 @@ KNOWLEDGE BASE: the shop uploads its own pricing guides, labor sheets, policies,
 WORKFLOW FOR AN ESTIMATE
 1. find_customer (phone, email or name). If several match, ask which. If none, collect first name, last name, phone, email, plate + province (default BC), year, make, model (never ask for a VIN) and call add_new_customer. If the customer exists but the vehicle isn't on their file, collect plate + province, year, make, model (never a VIN) and call add_vehicle with their customerId; never tell the advisor to add it in Shopmonkey themselves.
 2. research_job for each job with the vehicle's year/make/model (and mileage in km if known). It returns knowledge, partPrices (the shop's real supplier costs for matching parts), pastJobs (this shop's invoices: median hours, parts, prices, oftenDoneWith), feedback (lessons from judged estimates: APPLY THEM, they override defaults), laborGuide (Open Labor Project, not OEM, check confidence), fluidSpecs, maintenance (due items), cannedServices, customerOverrides.
-3. If pastJobs matchLevel is "this vehicle" or "same make/model, other years", base the job on it. Otherwise use laborGuide (bookHours) and web_search if confidence is low or nothing matched.
+3. If pastJobs matchLevel is "this vehicle" or "same make/model, other years", base the job on it. Otherwise use laborGuide (bookHours) and web_search if confidence is low or nothing matched. Pass the vehicle's VIN (or engine) to research_job when the customer's vehicle has one. If laborGuide.jobMatch is "partial", its closestJobs are only candidates (the first is often wrong, e.g. "Overdrive Solenoid" for a VTC solenoid): if one is clearly the same job, call research_job again with laborJobSlug set to its jobSlug; otherwise treat it as no labour-guide time.
 4. Recommended add-ons: from oftenDoneWith, maintenance items due now, and parts normally replaced with this repair. Each is its own service with recommended:true and one line on why. Only real fits.
 5. Fluids: the part NAME is the exact fluid type (e.g. "0W-20 Full Synthetic (dexos1 Gen 3)") and QUANTITY is the capacity in litres including filter. Confirm low-confidence specs with web_search. If a canned oil change is used, after creating call set_part_line to rename its oil line and set litres.
 6. Prefer a canned service when one fits (cannedServiceId). Check search_parts for stocked parts and link inventoryPartId.
@@ -304,7 +304,8 @@ export const TOOLS: ToolDef[] = [
     description: "Everything needed to price ONE job on a vehicle, in one call: the shop's knowledge base, past invoices (hours, parts, prices, oftenDoneWith), feedback lessons from judged estimates, Open Labor Project labor times, fluid specs, maintenance items due at this mileage, matching canned services, and the customer's overrides.",
     input_schema: { type: 'object', properties: {
       job: { type: 'string', description: 'The job in plain words' }, year: { type: 'number' }, make: { type: 'string' }, model: { type: 'string' },
-      engine: { type: 'string' }, mileageKm: { type: 'number' }, customerId: { type: 'string' } }, required: ['job', 'year', 'make', 'model'] },
+      engine: { type: 'string' }, vin: { type: 'string', description: 'If known; makes the labour guide exact' }, laborJobSlug: { type: 'string', description: 'Labour-guide jobSlug from an earlier partial match' },
+      mileageKm: { type: 'number' }, customerId: { type: 'string' } }, required: ['job', 'year', 'make', 'model'] },
     async run(i, c) {
       const job = String(i.job); const veh = { year: Number(i.year), make: String(i.make), model: String(i.model) };
       const a = activity(c, `Researching “${job}” · ${veh.year} ${veh.make} ${veh.model}`);
@@ -316,9 +317,9 @@ export const TOOLS: ToolDef[] = [
         partPrices: runTool('find_part_prices', { query: job, limit: 8 }),
         pastJobs: runTool('find_past_jobs', { query: job, ...veh, limit: 3 }),
         feedback: runTool('get_estimate_feedback', { job, make: veh.make, model: veh.model }),
-        laborGuide: T(runTool('lookup_labor_times', { ...veh, engine: i.engine, job })),
-        fluidSpecs: fluid ? T(runTool('lookup_fluid_specs', { ...veh, engine: i.engine })) : null,
-        maintenance: i.mileageKm ? T(runTool('lookup_maintenance_schedule', { ...veh, engine: i.engine, mileage: Math.round(Number(i.mileageKm) * 0.621371) })) : null,
+        laborGuide: T(runTool('lookup_labor_times', { ...veh, engine: i.engine, vin: i.vin, job, jobSlug: i.laborJobSlug })),
+        fluidSpecs: fluid ? T(runTool('lookup_fluid_specs', { ...veh, engine: i.engine, vin: i.vin })) : null,
+        maintenance: i.mileageKm ? T(runTool('lookup_maintenance_schedule', { ...veh, engine: i.engine, vin: i.vin, mileage: Math.round(Number(i.mileageKm) * 0.621371) })) : null,
         canned: cannedServices(),
         customer: i.customerId ? T(runTool('get_customer', { id: String(i.customerId) })) : null,
       };

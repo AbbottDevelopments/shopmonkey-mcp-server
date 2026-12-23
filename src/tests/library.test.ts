@@ -96,15 +96,38 @@ describe('Open Labor Project', () => {
     assert.equal(r.laborTimes[0].engine, '2.5L I4');
   });
 
-  it('falls back to the full list and filters by job words', async () => {
+  it('a partial job match returns candidates only, never a usable time', async () => {
     process.env.OLP_API_KEY = 'olp_test';
-    mock([
-      { status: 404, body: { data: null, error: { code: 'NOT_FOUND', message: 'no job' } } },
-      { body: { data: { engines: [{ engine: '2.5L', laborTimes: [{ job: 'Timing Belt Replace', hours: 3.5 }, { job: 'Oil Change', hours: 0.5 }] }] } } },
-    ]);
-    const r = parse(await labordata.handlers.lookup_labor_times({ year: 2010, make: 'Subaru', model: 'Forester', job: 'timing belt' }));
-    assert.equal(r.found, 1);
-    assert.equal(r.laborTimes[0].job, 'Timing Belt Replace');
+    labordata._clearOlpCache();
+    mock([{ body: { data: { laborTimes: [{ job: 'Overdrive Solenoid', jobSlug: 'overdrive-solenoid', hours: 1.2 }, { job: 'VVT Solenoid', jobSlug: 'vvt-solenoid', hours: 0.8 }] }, meta: { jobMatch: 'partial' } } }]);
+    const r = parse(await labordata.handlers.lookup_labor_times({ year: 2013, make: 'Honda', model: 'CR-V', job: 'VTC solenoid' }));
+    assert.equal(r.jobMatch, 'partial');
+    assert.equal(r.usable, false);
+    assert.equal(r.laborTimes, undefined);
+    assert.deepEqual(r.closestJobs.map((x: { jobSlug: string }) => x.jobSlug), ['overdrive-solenoid', 'vvt-solenoid']);
+  });
+
+  it('keeps the jobSlug of an exact match and sends it next time; sends the VIN instead of the engine', async () => {
+    process.env.OLP_API_KEY = 'olp_test';
+    labordata._clearOlpCache();
+    mock([{ body: { data: { laborTimes: [{ job: 'CV Axle - Front', jobSlug: 'cv-axle-front', hours: 1.5 }] }, meta: { jobMatch: 'exact' } } }]);
+    await labordata.handlers.lookup_labor_times({ year: 2017, make: 'Nissan', model: 'Rogue', job: 'front cv axle' });
+    mock([{ body: { data: { laborTimes: [{ job: 'CV Axle - Front', jobSlug: 'cv-axle-front', hours: 1.5 }] } } }]);
+    const r = parse(await labordata.handlers.lookup_labor_times({ year: 2017, make: 'Nissan', model: 'Rogue', job: 'front cv axle', vin: '5N1AT2MV0HC123456', engine: '2.5L' }));
+    const u = calls[0].url;
+    assert.equal(u.searchParams.get('job'), 'cv-axle-front');
+    assert.equal(u.searchParams.get('vin'), '5N1AT2MV0HC123456');
+    assert.equal(u.searchParams.get('engine'), null);
+    assert.equal(r.usable, true);
+  });
+
+  it('identical lookups at the same moment go out once', async () => {
+    process.env.OLP_API_KEY = 'olp_test';
+    labordata._clearOlpCache();
+    mock([{ body: { data: { oil: { capacity: 7.6 } } } }]);
+    const args = { year: 2006, make: 'Ford', model: 'F-350', engine: '6.0L V8' };
+    await Promise.all([labordata.handlers.lookup_fluid_specs(args), labordata.handlers.lookup_fluid_specs(args)]);
+    assert.equal(calls.length, 1);
   });
 });
 
