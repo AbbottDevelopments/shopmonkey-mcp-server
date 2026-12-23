@@ -15,10 +15,10 @@ import type { IncomingMessage } from 'node:http';
 import { currentUser, ipOf } from '../web/auth.js';
 import { shopmonkeyRequest } from '../client.js';
 
-export interface TechUser { name: string; role: 'tech' | 'advisor'; shopId?: string }
+export interface TechUser { name: string; role: 'tech' | 'advisor'; shopId?: string; mustChange?: boolean }
 export interface Member { id: string; name: string; email: string; tech: boolean; active: boolean }
 interface Account { email: string; name: string; salt: string; hash: string; version: string }
-interface Book { accounts: Record<string, Account>; invites: Record<string, { shopId: string; until: number }> }
+interface Book { started?: Record<string, true>; accounts: Record<string, Account>; invites: Record<string, { shopId: string; until: number }> }
 
 const scrypt = promisify(scryptCb) as (p: string, s: string, n: number) => Promise<Buffer>;
 const COOKIE = 'tt_session';
@@ -65,14 +65,38 @@ function save(): Promise<void> {
 }
 export function _resetAuth(): void { book = undefined; people = undefined; asking = undefined; fails.clear(); }
 
+/*
+ * First sign-in without a link: TECH_STARTER_IDS (Shopmonkey user ids) can sign in with TECH_STARTER_PASSWORD until
+ * TECH_STARTER_UNTIL. It opens nothing except "choose your own password", and works only until that is done.
+ */
+function starter(id: string, b: Book): string | undefined {
+  const pw = process.env.TECH_STARTER_PASSWORD, until = Date.parse(process.env.TECH_STARTER_UNTIL ?? '');
+  const ids = (process.env.TECH_STARTER_IDS ?? '').split(',').map((x) => x.trim());
+  return pw && Date.now() < until && ids.includes(id) && !b.accounts[id] && !b.started?.[id] ? pw : undefined;
+}
+async function setPassword(b: Book, m: Member, password: string): Promise<string> {
+  if (password.length < 6 || password.length > 200) throw err(400, 'Use at least 6 characters.');
+  if (/^(.)\1+$/.test(password) || '01234567890'.includes(password) || '09876543210'.includes(password) || /^(password|qwerty)/i.test(password)) throw err(400, 'That one is too easy to guess. Try another.');
+  const salt = randomBytes(16).toString('hex'), hash = (await scrypt(password, salt, 32)).toString('hex'), version = randomBytes(6).toString('hex');
+  b.accounts[m.id] = { email: m.email, name: m.name, salt, hash, version }; // a new version signs out old phones
+  (b.started ??= {})[m.id] = true;
+  return version;
+}
+export async function choosePassword(user: TechUser, password: string): Promise<{ user: TechUser; cookie: (secure: boolean) => string }> {
+  const b = await load(), m = (await team()).find((x) => x.id === user.shopId && x.active);
+  if (!user.mustChange || !m || !starter(m.id, b)) throw err(403, 'Sign in again.');
+  const version = await setPassword(b, m, password); await save();
+  return { user: { name: m.name, role: 'tech', shopId: m.id }, cookie: (s) => cookieFor(m.id, version, s) };
+}
+
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 // Signed with a "tech" prefix, so this cookie can never pass as an estimator session or the other way round.
 const sign = (payload: string): string => createHmac('sha256', secret).update(`tech:${payload}`).digest('base64url');
 
-export async function listTeam(): Promise<Array<{ id: string; name: string; email: string; state: 'ready' | 'invited' | 'none' }>> {
+export async function listTeam(): Promise<Array<{ id: string; name: string; email: string; state: string }>> {
   const b = await load(), now = Date.now();
-  return (await team()).filter((m) => m.active && m.tech).map((m) => ({ id: m.id, name: m.name, email: m.email, state: b.accounts[m.id] ? 'ready' : Object.values(b.invites).some((i) => i.shopId === m.id && i.until > now) ? 'invited' : 'none' }));
+  return (await team()).filter((m) => m.active && m.tech).map((m) => ({ id: m.id, name: m.name, email: m.email, state: b.accounts[m.id] ? 'ready' : starter(m.id, b) ? 'starter' : Object.values(b.invites).some((i) => i.shopId === m.id && i.until > now) ? 'invited' : 'none' }));
 }
 /** A one-time link. Making a new one cancels the last one; an existing password keeps working until the link is used. */
 export async function invite(shopId: string): Promise<string> {
@@ -85,7 +109,7 @@ export async function invite(shopId: string): Promise<string> {
   await save(); return token;
 }
 export async function removeAccount(shopId: string): Promise<void> {
-  const b = await load(); delete b.accounts[shopId];
+  const b = await load(); delete b.accounts[shopId]; (b.started ??= {})[shopId] = true;
   for (const [k, i] of Object.entries(b.invites)) if (i.shopId === shopId) delete b.invites[k];
   await save();
 }
@@ -98,14 +122,13 @@ async function invited(token: string): Promise<Member> {
 }
 export const checkInvite = async (token: string): Promise<{ name: string; email: string }> => { const m = await invited(token); return { name: m.name, email: m.email }; };
 export async function acceptInvite(token: string, password: string): Promise<{ user: TechUser; cookie: (secure: boolean) => string }> {
-  if (password.length < 8 || password.length > 200) throw err(400, 'Use at least 8 characters.');
-  const m = await invited(token), b = await load(), salt = randomBytes(16).toString('hex');
-  const hash = (await scrypt(password, salt, 32)).toString('hex');
-  if (!b.invites[sha(token)]) throw err(410, 'This link was already used. Ask for a new one.');
+  const m = await invited(token), b = await load(), used = b.invites[sha(token)];
+  if (!used) throw err(410, 'This link was already used. Ask for a new one.');
   delete b.invites[sha(token)];
-  b.accounts[m.id] = { email: m.email, name: m.name, salt, hash, version: randomBytes(6).toString('hex') }; // a new version signs out old phones
+  let version: string;
+  try { version = await setPassword(b, m, password); } catch (e) { b.invites[sha(token)] = used; throw e; }
   await save();
-  return { user: { name: m.name, role: 'tech', shopId: m.id }, cookie: (s) => cookieFor(m.id, b.accounts[m.id].version, s) };
+  return { user: { name: m.name, role: 'tech', shopId: m.id }, cookie: (s) => cookieFor(m.id, version, s) };
 }
 
 /* The whole shop shares one internet address, so failed sign-ins are counted per person, not only per address. */
@@ -121,6 +144,10 @@ export async function techLogin(req: IncomingMessage, email: string, password: s
   const e = email.trim().toLowerCase().slice(0, 200), here = `${ipOf(req)}|${e}`, all = `*|${e}`;
   if (count(here) >= 8 || count(all) >= 30) throw err(429, 'Too many attempts. Try again in 15 minutes.');
   const b = await load();
+  if ((process.env.TECH_STARTER_IDS ?? '') && !Object.entries(b.accounts).some(([id, a]) => emailNow(id, a) === e)) {
+    const m = (await team()).find((x) => x.email && x.email === e && x.active && x.tech), pw = m && starter(m.id, b);
+    if (m && pw && same(pw, password)) { fails.delete(here); return { user: { name: m.name, role: 'tech', shopId: m.id, mustChange: true }, cookie: (s) => cookieFor(m.id, 'starter', s) }; }
+  }
   const hit = Object.entries(b.accounts).find(([id, a]) => emailNow(id, a) === e);
   const hash = (await scrypt(password.slice(0, 200), hit?.[1].salt ?? 'none', 32)).toString('hex');
   if (!hit || !same(hash, hit[1].hash)) { bump(here); bump(all); throw err(401, 'Wrong email or password.'); }
@@ -142,10 +169,12 @@ export async function techUser(req: IncomingMessage): Promise<TechUser | null> {
     if (payload && sig && same(sig, sign(payload))) {
       let p: { i?: string; v?: string; e?: number } = {};
       try { p = JSON.parse(Buffer.from(payload, 'base64url').toString()) as typeof p; } catch { /* not ours */ }
+      if (p.i && p.v === 'starter' && Date.now() < Number(p.e) && starter(p.i, await load()) && !turnedOff(p.i)) return { name: knownTeam()?.find((m) => m.id === p.i)?.name ?? '', role: 'tech', shopId: p.i, mustChange: true };
       const a = p.i && Date.now() < Number(p.e) ? (await load()).accounts[p.i] : undefined;
       if (a && a.version === p.v && !turnedOff(p.i!)) return { name: a.name, role: 'tech', shopId: p.i };
     }
   }
   const u = currentUser(req);
-  return u ? { name: u.name, role: 'advisor' } : null;
+  // The office clocks on as the shop's own Shopmonkey account (TECH_OFFICE_ID), when one is set.
+  return u ? { name: u.name, role: 'advisor', shopId: process.env.TECH_OFFICE_ID || undefined } : null;
 }

@@ -4,10 +4,13 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 export type FindingState = 'waiting' | 'pricing' | 'added' | 'already' | 'blocked' | 'failed';
+export interface Job { serviceId: string; name: string; dollars?: number; hidden?: boolean; partial?: boolean }
 export interface Finding {
   key: string; orderId: string; number: string; vehicle: string; inspectionId: string; itemId: string; item: string;
   status: 'Yellow' | 'Red'; note: string; tech: string; at: number; runAt: number; state: FindingState;
-  detail?: string; job?: string; serviceId?: string; dollars?: number; hidden?: boolean; done?: boolean;
+  detail?: string; done?: boolean;
+  jobs?: Job[];        // what has been added to the estimate for this item, over time
+  reverted?: boolean;  // a tech marked it OK after its job was added
 }
 export interface Photo { id: string; orderId: string; itemId: string; by: string; at: number; size: number }
 interface State { findings: Record<string, Finding>; photos: Record<string, Photo>; preset: Record<string, true> }
@@ -27,6 +30,11 @@ export function load(): Promise<State> {
     let s: State = { findings: {}, photos: {}, preset: {} };
     try { s = { ...s, ...(JSON.parse(await fs.readFile(file(), 'utf8')) as State) }; }
     catch (e) { if ((e as { code?: string }).code !== 'ENOENT') { await fs.rename(file(), `${file()}.bad-${Date.now()}`).catch(() => {}); } }
+    // Findings saved by the first version held one job directly.
+    for (const f of Object.values(s.findings) as Array<Finding & { serviceId?: string; job?: string; dollars?: number; hidden?: boolean }>) {
+      if (f.serviceId && !f.jobs) f.jobs = [{ serviceId: f.serviceId, name: f.job ?? f.item, dollars: f.dollars, hidden: f.hidden, ...(f.state === 'failed' ? { partial: true } : {}) }];
+      delete f.serviceId; delete f.job; delete f.dollars; delete f.hidden;
+    }
     cache = s; return s;
   })().finally(() => { loading = undefined; });
   return loading;
