@@ -176,6 +176,7 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
     <a href="#chat" id="t-chat" aria-current="page">Chat</a>
     <a href="#library" id="t-lib">Library</a>
     <a href="#knowledge" id="t-kb" hidden>Knowledge</a>
+    <a href="/tech/bay" id="t-bay">From the bay</a>
   </nav>
   <div class="status" aria-live="polite">
     <span class="st" id="c-hist"></span>
@@ -696,6 +697,17 @@ $("kb-q").addEventListener("input", () => {
   catch { showLogin(); }
 })();
 }
+</script>
+<script>
+/* Tech tool alert: how many jobs have new findings. Separate on purpose, so it can never hold up the estimator. */
+(() => {
+  const link = document.getElementById("t-bay"), shell = document.getElementById("shell");
+  const check = async () => {
+    if (document.hidden || shell.hidden) return;
+    try { const r = await fetch("/tech/api/bay/count"); if (!r.ok) return; const { count } = await r.json(); link.textContent = count ? `From the bay (${count} new)` : "From the bay"; link.style.color = count ? "var(--ink)" : ""; } catch { /* try again later */ }
+  };
+  setTimeout(check, 2500); setInterval(check, 60000);
+})();
 </script>
 </body>
 </html>

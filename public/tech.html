@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="TJ Tech">
+<title>TJ Auto tech tool</title>
+<link rel="manifest" href="/tech/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/tech/icon.png">
+<link rel="icon" href="/tech/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--s2:#1d1f24;--line:#24262b;--edge:#5d616a;--ink:#ecedef;--soft:#a3a7b0;--ok:#6fd3a5;--soon:#f2c14e;--bad:#ff8a8f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(110px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;min-height:100dvh}
+h1{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.2;margin:0;overflow-wrap:anywhere}
+h2{font-size:15px;font-weight:500;color:var(--soft);margin:0 0 2px}
+p{margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button,.btn{min-height:48px;border-radius:12px;border:1px solid var(--edge);background:transparent;padding:0 16px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);touch-action:manipulation}
+button:disabled{opacity:.5;cursor:default}
+.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.text{border-color:transparent;color:var(--soft);font-weight:500;padding:0 8px}
+input,textarea{width:100%;min-height:52px;background:var(--s1);border:1px solid var(--edge);border-radius:12px;padding:12px 14px;font-size:16px}
+textarea{resize:vertical;min-height:110px}
+::placeholder{color:var(--soft)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+label{display:block;font-size:14px;color:var(--soft);margin-bottom:6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.soft{color:var(--soft)}.small{font-size:15px}.b{font-weight:600}
+.err{color:var(--bad)}
+.num{font-variant-numeric:tabular-nums}
+.job{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.job .when{width:76px;flex-shrink:0;white-space:nowrap;font-size:15px;color:var(--soft)}
+.grow{flex:1}
+.box{background:var(--s1);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.warn{border:1px solid var(--soon);border-radius:12px;padding:12px 14px}
+.line{padding:12px 0;border-bottom:1px solid var(--line)}
+.back{min-height:44px;display:inline-flex;align-items:center;color:var(--soft);text-decoration:none}
+.item{padding:10px 0;border-bottom:1px solid var(--line)}
+.name{border:0;background:none;padding:0;min-height:46px;text-align:left;display:block;font-weight:600;flex:1;overflow-wrap:anywhere;border-radius:6px}
+.name small{display:block;font-size:14px;font-weight:400;color:var(--soft)}
+.opts{display:flex;gap:6px;flex-shrink:0}
+.opts button{width:52px;min-height:46px;padding:0;border-radius:10px;font-size:14px}
+.opts [data-s=Green][aria-pressed=true],.tag.Green{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.opts [data-s=Yellow][aria-pressed=true],.tag.Yellow{background:var(--soon);border-color:var(--soon);color:var(--bg)}
+.opts [data-s=Red][aria-pressed=true],.tag.Red{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+.tag{min-width:52px;text-align:center;border-radius:8px;padding:6px 8px;font-weight:600;font-size:14px;background:var(--s2);flex-shrink:0}
+.more{display:flex;flex-direction:column;gap:10px;padding:8px 0 10px}
+.pics{display:flex;gap:8px;flex-wrap:wrap}
+.pic{position:relative;width:84px;height:84px;padding:0;border-radius:10px;overflow:hidden;background:var(--s2)}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic span{position:absolute;inset:auto 0 0;background:#0c0d0fcc;font-size:12px;font-weight:500;padding:2px}
+.foot{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:12px 20px calc(14px + env(safe-area-inset-bottom));z-index:3}
+.foot>div{max-width:520px;margin:0 auto;display:flex;gap:10px}
+.foot button,.foot .btn{flex:1;min-height:54px}
+#note{position:fixed;inset:auto 12px calc(92px + env(safe-area-inset-bottom));max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;z-index:9;font-weight:500}
+dialog{width:min(100% - 24px,560px);max-height:92dvh;background:var(--s1);color:var(--ink);border:1px solid var(--edge);border-radius:14px;padding:12px}
+dialog::backdrop{background:#000c}
+dialog img{width:100%;max-height:68dvh;object-fit:contain;display:block;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main id="app" aria-live="off"><p class="soft">Loading…</p></main>
+<div id="note" role="status" hidden></div>
+<dialog id="viewer" aria-label="Photo"></dialog>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s), app = $("#app");
+let me = null, view = 0;
+const state = { job: null, insp: null, open: null, heard: null, draft: "" };
+
+/* ---- small helpers: all text goes in as text, never as HTML ---- */
+function h(tag, attrs, ...kids) {
+  const [name, ...cls] = tag.split("."), el = document.createElement(name || "div");
+  if (cls.length) el.className = cls.join(" ");
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else if (k in el && k !== "list" && typeof v !== "string") el[k] = v; else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k);
+  return el;
+}
+const show = (...kids) => { app.replaceChildren(...kids.flat().filter(Boolean)); };
+let noteT; function say(text, ms = 4000) { const n = $("#note"); n.textContent = text; n.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { n.hidden = true; }, ms); }
+const money = (n) => "$" + Number(n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+const hours = (n) => (Math.round(n * 10) / 10) + " h";
+const LABEL = { Green: "OK", Yellow: "Soon", Red: "Fail", NotApplicable: "N/A" };
+
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch("/tech/api/" + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw Object.assign(new Error("No signal. Try again in a moment."), { offline: true }); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "login") { me = null; login(); throw Object.assign(new Error("Please sign in again."), { status: 401 }); }
+  if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong. Try again."), { status: r.status });
+  return d;
+}
+
+/* ---- outbox: changes wait on the phone until the server has them ---- */
+let dbp; const mem = new Map();
+function db() {
+  return dbp ??= new Promise((ok) => {
+    try {
+      const r = indexedDB.open("tj-tech", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("out", { keyPath: "key" });
+      r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
+    } catch { ok(null); }
+  });
+}
+async function box(mode, fn) {
+  const d = await db(); if (!d) return fn(null);
+  return new Promise((ok, no) => { const t = d.transaction("out", mode), q = fn(t.objectStore("out")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
+}
+const outAll = async () => ((await box("readonly", (s) => s ? s.getAll() : null)) || [...mem.values()]).sort((a, b) => a.at - b.at);
+const outPut = async (x) => { try { await box("readwrite", (s) => s ? s.put(x) : void mem.set(x.key, x)); } catch { mem.set(x.key, x); } };
+const outGet = async (key) => (await outAll()).find((x) => x.key === key);
+const outDel = async (key) => { mem.delete(key); await box("readwrite", (s) => s && s.delete(key)); };
+let sending = null, pending = 0;
+async function count() { pending = (await outAll()).length; const el = $("#pending"); if (el) el.textContent = pending ? `Saving ${pending}…` : "Saved"; }
+function flush() {
+  sending ??= (async () => {
+    for (;;) {
+      const next = (await outAll())[0]; if (!next || !me) break;
+      try {
+        const r = await api(next.path, next.body);
+        const now = await outGet(next.key);
+        if (now && now.v === next.v) await outDel(next.key); // changed again while sending: send the newer one too
+        if (next.path === "item") merged(r);
+        if (next.path === "photo") photoSaved(next.body);
+      } catch (e) {
+        if (e.offline || !e.status || e.status >= 500 && e.status !== 507 || e.status === 429 || e.status === 401) { const el = $("#pending"); if (el) el.textContent = `${(await outAll()).length} waiting to save`; if (!e.offline && e.status !== 401) say("Shopmonkey is slow to answer. Your work is kept on this phone."); break; }
+        await outDel(next.key); say(`${next.label} wasn't saved: ${e.message}`, 9000);
+      }
+      await count();
+    }
+  })().catch(() => {}).finally(() => { sending = null; });
+  return sending;
+}
+async function queue(key, path, body, label) { const had = await outGet(key); await outPut({ key, path, body, label, at: had ? had.at : Date.now(), v: Math.random() }); await count(); void (sending ? sending.then(flush) : flush()); }
+addEventListener("online", flush); setInterval(async () => { if ((await outAll()).length) flush(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) flush(); });
+
+/* ---- sign in ---- */
+function login() {
+  view++;
+  const err = h("p.err.small", { role: "alert" });
+  show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
+    try { me = await api("login", { username: f.u.value, password: f.p.value }); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+  } }, h("h1", {}, "TJ Auto tech tool"),
+  h("div", {}, h("label", { for: "u" }, "Name"), h("input", { id: "u", name: "u", autocomplete: "username", autocapitalize: "none", required: true })),
+  h("div", {}, h("label", { for: "p" }, "Password"), h("input", { id: "p", name: "p", type: "password", autocomplete: "current-password", required: true })),
+  h("button.main", { type: "submit" }, "Sign in"), err));
+}
+
+/* ---- today ---- */
+function jobRow(j) {
+  const insp = j.inspection === "Completed" ? "Inspection done" : j.inspection === "NotCompleted" ? "Inspection started" : "";
+  return h("a.job", { href: "#/job/" + j.id }, h("span.when.num", {}, j.start ? clock(j.start) : "In shop"),
+    h("span.grow", {}, h("span.b", { style: "display:block" }, j.vehicle), h("span.soft.small", { style: "display:block;overflow-wrap:anywhere" }, [j.first, j.title].filter(Boolean).join(", ")), insp && h("span.soft.small", { style: "display:block" }, insp)),
+    h("span.soft.small.num", { style: "text-align:right" }, "RO " + j.number, j.hours ? h("span", { style: "display:block" }, hours(j.hours)) : ""));
+}
+async function today() {
+  const v = ++view, list = h("div", { style: "display:flex;flex-direction:column;gap:22px" }, h("p.soft", {}, "Loading today's jobs…")), err = h("p.err.small", { role: "alert" });
+  const go = async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); err.textContent = ""; b.disabled = true; b.textContent = "Looking…";
+    try { const r = await api("find?q=" + encodeURIComponent(f.q.value)); location.hash = "#/job/" + r.id; } catch (x) { err.textContent = x.message; } b.disabled = false; b.textContent = "Open";
+  };
+  show(h("div.row", {}, h("h1", {}, "Today"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
+    h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", inputmode: "numeric", "aria-label": "RO number", placeholder: "RO number", required: true }), h("button.main", { type: "submit" }, "Open")), err, list);
+  const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setHours(23, 59, 59, 999);
+  try {
+    const d = await api(`today?from=${encodeURIComponent(a.toISOString())}&to=${encodeURIComponent(b.toISOString())}`); if (v !== view) return;
+    const part = (t, xs) => xs.length && h("section", {}, h("h2", {}, t), xs.map(jobRow));
+    const parts = [me.linked && part("Your jobs", d.mine), part("No tech assigned", d.open), part(me.linked ? "Other techs" : "All assigned jobs", d.others)].filter(Boolean);
+    list.replaceChildren(...d.problems.map((x) => h("p.err.small", {}, x)), ...(parts.length ? parts : [h("p.soft", {}, "Nothing booked or in progress today. Open a job by its RO number.")]));
+  } catch (e) { if (v === view) list.replaceChildren(h("p.err", {}, e.message), h("button", { onclick: today }, "Try again")); }
+}
+
+/* ---- one job ---- */
+async function loadJob(id) {
+  const j = await api("job?id=" + id);
+  for (const o of await outAll()) { // put unsaved changes from this phone back on top
+    if (o.body.orderId !== id) continue;
+    if (o.path === "item") for (const i of j.inspections) for (const it of i.items) if (it.id === o.body.itemId) { if (o.body.status) it.status = o.body.status; it.note = o.body.note; }
+    if (o.path === "photo" && !j.photos.some((p) => p.id === o.body.id)) j.photos.push({ id: o.body.id, itemId: o.body.itemId, mine: true, local: "data:image/jpeg;base64," + o.body.data });
+  }
+  state.job = j; return j;
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+async function jobView(id) {
+  const v = ++view; show(h("a.back", { href: "#/" }, "Back to today"), h("p.soft", {}, "Opening the job…"));
+  let j; try { j = await loadJob(id); } catch (e) { if (v === view) show(h("a.back", { href: "#/" }, "Back to today"), h("p.err", {}, e.message), h("button", { onclick: () => jobView(id) }, "Try again")); return; }
+  if (v !== view) return;
+  const err = h("p.err.small", { role: "alert" });
+  const insp = j.inspections.map((i) => {
+    const n = i.items.filter((x) => x.status).length;
+    return h("a.btn.main", { href: `#/insp/${j.id}/${i.id}`, style: "min-height:60px;justify-content:space-between" }, h("span", {}, i.name), h("span.num", { style: "font-weight:500" }, i.completed ? "Done" : `${n} of ${i.items.length}`));
+  });
+  const real = j.services.filter((s) => !s.recommended && !s.declined), rec = j.services.filter((s) => s.recommended && !s.declined);
+  const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
+    h("div.soft.small.num", {}, hours(s.hours) + " quoted"), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
+    s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")));
+  show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
+    h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
+    j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
+    insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
+    j.inspectionProblem && h("p.err.small", {}, j.inspectionProblem), err,
+    h("section", {}, h("h2", {}, "Work on this job"), real.length ? real.map(line) : h("p.soft", {}, "Nothing added yet.")),
+    rec.length > 0 && h("section", {}, h("h2", {}, "Recommended"), rec.map(line)),
+    j.total != null && h("div.row.b", {}, h("span", {}, "Total with tax"), h("span.num", {}, money(j.total))),
+    h("button", { style: "min-height:54px", onclick: () => {
+      window.open("https://my.alldata.com", "_blank", "noopener");
+      if (j.vin) copy(j.vin).then((ok) => say(ok ? "VIN copied" : "VIN: " + j.vin, 9000)); else say("No VIN on this vehicle in Shopmonkey.");
+    } }, j.vin ? "Copy VIN and open ALLDATA" : "Open ALLDATA"));
+  scrollTo(0, 0);
+}
+async function pick(j) {
+  const v = ++view; const back = h("button.text", { style: "align-self:flex-start", onclick: () => jobView(j.id) }, "Back to job"), err = h("p.err.small", { role: "alert" });
+  show(back, h("h1", {}, "Which inspection?"), h("p.soft", {}, "Loading your templates…"));
+  let list = []; try { list = (await api("templates")).templates; } catch { err.textContent = "Shopmonkey's templates didn't load. You can use the basic check."; }
+  if (v !== view) return;
+  const go = async (t, b) => { app.querySelectorAll("button").forEach((x) => { x.disabled = true; }); b.textContent = "Starting…";
+    try { const i = await api("start", { orderId: j.id, templateId: t }); state.job = null; location.hash = `#/insp/${j.id}/${i.id}`; } catch (e) { await pick(j); app.append(h("p.err", { role: "alert" }, e.message)); } };
+  show(back, h("h1", {}, "Which inspection?"), h("div", { style: "display:flex;flex-direction:column;gap:10px" },
+    list.map((t) => h("button", { style: "min-height:60px;justify-content:space-between;text-align:left", onclick: (e) => go(t.id, e.currentTarget) }, h("span", {}, t.name), t.items ? h("span.soft.num", { style: "font-weight:400" }, t.items + " items") : "")),
+    h("button", { style: "min-height:60px;justify-content:space-between", onclick: (e) => go(undefined, e.currentTarget) }, h("span", {}, "Basic check"), h("span.soft.num", { style: "font-weight:400" }, "8 items"))), err);
+}
+
+/* ---- inspection ---- */
+const cur = () => state.job && state.job.inspections.find((i) => i.id === state.insp);
+function merged(r) { // server's answer: keep anything changed on this phone since
+  const i = cur(); if (!i || i.id !== r.id) return;
+  const was = i.completed; i.completed = r.completed;
+  if (!was && r.completed) { say("All checked. Marked complete in Shopmonkey."); }
+  if (location.hash.startsWith("#/insp/")) head();
+}
+function photoSaved(b) { if (state.job && state.job.id === b.orderId) { const p = state.job.photos.find((x) => x.id === b.id); if (p) p.saved = true; } }
+function save(it) { return queue("item:" + it.id, "item", { orderId: state.job.id, inspectionId: state.insp, itemId: it.id, status: it.status, note: it.note }, it.name); }
+function head() {
+  const i = cur(), done = i.items.filter((x) => x.status).length, bad = i.items.filter((x) => x.status === "Yellow" || x.status === "Red");
+  const c = $("#prog"); if (c) c.textContent = i.completed ? "Done" : `${done} of ${i.items.length}`;
+  const f = $("#sum"); if (!f) return;
+  const nopic = bad.filter((x) => !state.job.photos.some((p) => p.itemId === x.id)).length;
+  f.replaceChildren(...[h("p.soft.small", {}, i.completed ? (bad.length ? "Marked complete. Failed and Soon items are priced onto the estimate about a minute after your last change." : "Marked complete. Nothing to add to the estimate.") : bad.length ? "Failed and Soon items go to the estimate when every item is checked." : "Saves as you go. It's marked complete when every item is checked."),
+    nopic > 0 && h("p.small", { style: "margin-top:6px" }, `${nopic} ${nopic === 1 ? "item needs" : "items need"} a photo.`),
+    !i.completed && bad.length > 0 && state.job.canEdit && h("button.text", { style: "padding:0;margin-top:4px", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; await flush(); if ((await outAll()).length) { say("Wait for your changes to save first."); b.disabled = false; return; } try { await api("send", { orderId: state.job.id, inspectionId: i.id }); say("Sent. They'll be priced in about a minute."); } catch (x) { say(x.message); b.disabled = false; } } }, "Can't finish? Send these now")].filter(Boolean));
+}
+function itemEl(it) {
+  const j = state.job, el = h("div.item", { "data-i": it.id });
+  const draw = () => {
+    const pics = j.photos.filter((p) => p.itemId === it.id), open = state.open === it.id;
+    const sub = [it.status === "NotApplicable" && "N/A", it.note, pics.length && `${pics.length} photo${pics.length > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    const set = (s) => { it.status = s; if (s === "Yellow" || s === "Red") state.open = it.id; save(it); redraw(); head(); };
+    el.replaceChildren(...[h("div.row", {}, h("button.name", { "aria-expanded": String(open), onclick: () => { state.open = open ? null : it.id; redraw(); } }, it.name, h("small", {}, sub || (it.status ? "Add a note or photo" : "Not checked"))),
+      h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button", { "data-s": s, "aria-pressed": String(it.status === s), "aria-label": `${it.name}: ${LABEL[s]}`, disabled: !j.canEdit, onclick: () => set(s) }, LABEL[s])))),
+      open && h("div.more", {}, h("div", {}, h("label", { for: "n" + it.id }, "Note"), h("textarea", { id: "n" + it.id, value: null, disabled: !j.canEdit, placeholder: "What did you find?", style: "min-height:76px", oninput: (e) => { it.note = e.target.value; clearTimeout(el.t); el.t = setTimeout(() => save(it), 900); }, onchange: (e) => { it.note = e.target.value; clearTimeout(el.t); save(it); } }, it.note)),
+        pics.length > 0 && h("div.pics", {}, pics.map((p) => h("button.pic", { "aria-label": "Open photo", onclick: () => see(p) }, h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Photo of " + it.name })))),
+        j.canEdit && h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => shoot(it) }, "Take photo"), h("button", { style: "flex:1", onclick: () => set("NotApplicable"), disabled: it.status === "NotApplicable" }, "Doesn't apply")))].filter(Boolean));
+  };
+  const redraw = () => { app.querySelectorAll(".item").forEach((x) => x.draw()); };
+  el.draw = draw; draw(); return el;
+}
+function see(p) {
+  const d = $("#viewer"), j = state.job;
+  d.replaceChildren(h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Inspection photo" }), h("div", { style: "display:flex;gap:10px" },
+    (p.mine || me.role === "advisor") && j.canEdit && h("button", { style: "flex:1", onclick: async () => { try { await outDel("photo:" + p.id); await api("photo/delete", { id: p.id }); j.photos = j.photos.filter((x) => x.id !== p.id); d.close(); app.querySelectorAll(".item").forEach((x) => x.draw()); head(); count(); } catch (e) { say(e.message); } } }, "Delete photo"),
+    h("button.main", { style: "flex:1", onclick: () => d.close() }, "Close")));
+  d.showModal();
+}
+async function shrink(file) {
+  let bmp; const url = URL.createObjectURL(file);
+  try { bmp = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("That photo couldn't be opened.")); i.src = url; }); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+  const k = Math.min(1, 1400 / Math.max(bmp.naturalWidth, bmp.naturalHeight)), c = document.createElement("canvas");
+  c.width = Math.round(bmp.naturalWidth * k); c.height = Math.round(bmp.naturalHeight * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.72);
+}
+const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+function shoot(it) {
+  const j = state.job;
+  const inp = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: async () => {
+    const f = inp.files[0]; inp.remove(); if (!f) return;
+    try {
+      const url = await shrink(f), id = uuid();
+      j.photos.push({ id, itemId: it.id, mine: true, local: url });
+      await queue("photo:" + id, "photo", { id, orderId: j.id, itemId: it.id, data: url.split(",")[1] }, "A photo of " + it.name);
+      app.querySelectorAll(".item").forEach((x) => x.draw()); head();
+    } catch (e) { say(e.message); }
+  } });
+  document.body.append(inp); inp.click();
+}
+async function inspView(id, iid) {
+  const v = ++view; state.insp = iid; state.open = null;
+  if (!state.job || state.job.id !== id || !cur()) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.soft", {}, "Opening the inspection…")); }
+  try { await loadJob(id); } catch (e) { if (v !== view) return; if (!state.job || state.job.id !== id) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, e.message), h("button", { onclick: () => inspView(id, iid) }, "Try again")); return; } say(e.message); }
+  if (v !== view) return; const i = cur();
+  if (!i) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, "That inspection is gone from Shopmonkey.")); return; }
+  const j = state.job;
+  show(h("div.row", {}, h("a.back", { href: "#/job/" + id }, "Back to job"), h("span.soft.small", { id: "pending", role: "status" })),
+    h("div", {}, h("div.row", { style: "align-items:baseline" }, h("h1", {}, i.name), h("span.soft.num", { id: "prog", style: "flex-shrink:0" })), h("p.soft", {}, j.vehicle)),
+    j.blocked && h("p.warn", {}, j.blocked), h("div", {}, i.items.map(itemEl)), h("div", { id: "sum" }),
+    j.canEdit && h("div.foot", {}, h("div", {}, h("a.btn.main", { href: `#/talk/${id}/${iid}` }, "Talk through it"))));
+  head(); count();
+}
+
+/* ---- talk through it ---- */
+async function talkView(id, iid) {
+  const v = ++view; state.insp = iid;
+  if (!state.job || state.job.id !== id || !cur()) { show(h("p.soft", {}, "Opening…")); try { await loadJob(id); } catch (e) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, e.message)); return; } if (v !== view) return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, err = h("p.err.small", { role: "alert" });
+  const box = h("textarea", { id: "said", style: "min-height:200px", placeholder: "Front brakes 7 mm, rears are metal on metal, battery's good…", oninput: () => { state.draft = box.value; } }, state.draft);
+  let rec = null, on = false;
+  const mic = SR && h("button", { onclick: () => {
+    if (on) { on = false; rec.stop(); return; }
+    rec = new SR(); rec.lang = "en-CA"; rec.continuous = true; rec.interimResults = true;
+    let base = box.value ? box.value.trimEnd() + " " : "";
+    rec.onresult = (e) => { let fin = "", tmp = ""; for (let n = e.resultIndex; n < e.results.length; n++) (e.results[n].isFinal ? (fin += e.results[n][0].transcript) : (tmp += e.results[n][0].transcript)); base += fin; box.value = base + tmp; state.draft = box.value; };
+    rec.onerror = (e) => { if (e.error === "no-speech") return; on = false; err.textContent = e.error === "not-allowed" ? "The microphone is blocked. Allow it for this site, or use the mic on your keyboard." : "Listening stopped. Tap to go on, or use the mic on your keyboard."; };
+    rec.onend = () => { if (on && v === view) { base = box.value.trimEnd() + " "; try { rec.start(); return; } catch { on = false; } } mic.textContent = "Start talking"; mic.setAttribute("aria-pressed", "false"); };
+    err.textContent = ""; on = true; mic.textContent = "Stop"; mic.setAttribute("aria-pressed", "true"); try { rec.start(); } catch { on = false; mic.textContent = "Start talking"; }
+  } }, "Start talking");
+  stopMic = () => { on = false; if (rec) rec.stop(); };
+  const go = h("button.main", { onclick: async () => {
+    stopMic(); if (!box.value.trim()) { err.textContent = "Say or type what you found first."; return; }
+    go.disabled = true; go.textContent = "Sorting…"; err.textContent = "";
+    try { state.heard = await api("sort", { orderId: id, inspectionId: iid, text: box.value }); if (v === view) heardView(id, iid); } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = "Sort it"; }
+  } }, "Sort it");
+  show(h("a.back", { href: `#/insp/${id}/${iid}` }, "Back to inspection"), h("h1", {}, "Talk through it"), h("p.soft", {}, "Say what you checked and what you found, in any order. You check it before it saves."),
+    h("div", {}, h("label", { for: "said" }, "What you found"), box), !SR && h("p.soft.small", {}, "Tap the box and use the mic on your keyboard."), err, h("div.foot", {}, h("div", {}, mic, go)));
+}
+let stopMic = () => {};
+function heardView(id, iid) {
+  view++; const r = state.heard, i = cur();
+  const lines = r.results.map((x) => {
+    const old = i.items.find((n) => n.id === x.itemId), order = ["Green", "Yellow", "Red", "NotApplicable"];
+    const tag = h("button.tag." + x.status, { style: "min-height:44px", "aria-label": `${x.name}: ${LABEL[x.status]}. Tap to change`, onclick: () => { x.status = order[(order.indexOf(x.status) + 1) % 4]; heardView(id, iid); } }, LABEL[x.status]);
+    return h("div.line", { style: "display:flex;gap:12px;align-items:flex-start" }, tag, h("div.grow", {}, h("div.b", {}, x.name), h("textarea", { "aria-label": "Note for " + x.name, rows: "2", style: "min-height:64px;margin-top:4px;padding:8px 10px", oninput: (e) => { x.note = e.target.value; } }),
+      old && old.status && old.status !== x.status && h("div.soft.small", { style: "margin-top:4px" }, "Was " + LABEL[old.status])), h("button.text", { "aria-label": "Leave out " + x.name, onclick: () => { r.results = r.results.filter((n) => n !== x); heardView(id, iid); } }, "Skip"));
+  });
+  lines.forEach((l, n) => { l.querySelector("textarea").value = r.results[n].note; });
+  show(h("button.text", { style: "align-self:flex-start;padding:0", onclick: () => talkView(id, iid) }, "Back to what you said"), h("h1", {}, "Check what I heard"),
+    lines.length ? h("div", {}, h("p.soft", {}, "Tap a result to change it."), lines) : h("p.soft", {}, "Nothing matched this inspection. Go back and add more detail."),
+    r.unmatched.length > 0 && h("div.warn", {}, h("div.b", {}, "Not on this inspection"), r.unmatched.map((u) => h("div.soft", {}, u)), h("div.soft.small", {}, "These won't be saved. Tell the advisor, or add them to an item's note.")),
+    h("div.foot", {}, h("div", {}, h("button.main", { disabled: !lines.length, onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      for (const x of r.results) { const it = i.items.find((n) => n.id === x.itemId); it.status = x.status; it.note = it.note && x.note && it.note !== x.note ? `${it.note}. ${x.note}` : x.note || it.note; await save(it); }
+      state.draft = ""; state.heard = null; const need = r.results.filter((x) => x.status === "Red" || x.status === "Yellow").length;
+      location.hash = `#/insp/${id}/${iid}`; if (need) say("Saved. Add photos of anything that failed.");
+    } }, "Save to inspection"))));
+  scrollTo(0, 0);
+}
+
+/* ---- pages ---- */
+function route() {
+  stopMic(); stopMic = () => {};
+  if (!me) return login();
+  const [, page, a, b] = location.hash.split("/");
+  if (page === "job" && a) jobView(a); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
+}
+addEventListener("hashchange", route);
+(async () => { try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();
+</script>
+</body>
+</html>

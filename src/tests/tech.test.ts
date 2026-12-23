@@ -1,0 +1,131 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fakeWorld, ID } from './tech-fake.js';
+import { handleTech } from '../tech/routes.js';
+import { handleWeb } from '../web/routes.js';
+import { techUsers } from '../tech/auth.js';
+import { _reset, load, save } from '../tech/store.js';
+import { _clear } from '../tech/shop.js';
+import { tick, startQueue, checkJob, pricingRules } from '../tech/price.js';
+import { _setHistory } from '../tools/history.js';
+import { _resetKnowledge } from '../tools/knowledge.js';
+import { _resetLibrary } from '../tools/library.js';
+
+type Row = Record<string, any>;
+describe('technician tool', () => {
+  let f: ReturnType<typeof fakeWorld>, server: Server, base: string, kamal: string, advisor: string;
+  const send = async (p: string, body?: unknown, cookie = kamal) => { const r = await f.real(base + p, body === undefined ? { headers: { cookie } } : { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }); return { status: r.status, body: (await r.json().catch(() => ({}))) as Row, headers: r.headers }; };
+  const day = () => { const a = new Date(Date.now() - 6 * 3600e3), b = new Date(Date.now() + 6 * 3600e3); return `from=${a.toISOString()}&to=${b.toISOString()}`; };
+  const start = async (order = ID.open) => (await send('/tech/api/start', { orderId: order, templateId: ID.tpl })).body;
+  const set = (i: Row, n: number, status: string, note = '') => send('/tech/api/item', { orderId: ID.open, inspectionId: i.id, itemId: i.items[n].id, status, note });
+
+  beforeEach(async () => {
+    Object.assign(process.env, { SHOPMONKEY_API_KEY: 'k', ANTHROPIC_API_KEY: 'a', TECH_PRICE_DELAY_MS: '0', DATA_DIR: mkdtempSync(path.join(tmpdir(), 'tech-')), APP_USERS: 'sam:pw1,tj:pw2:admin', TECH_USERS: `kamal:pa:ss:${ID.kamal},mike:other,dylan:third` });
+    delete process.env.TECH_HIDE_NEW_JOBS;
+    f = fakeWorld(); _reset(); _clear(); _setHistory([]); _resetKnowledge([]); _resetLibrary([]);
+    server = createServer(async (q, s) => { if (await handleTech(q, s)) return; if (!(await handleWeb(q, s))) { s.writeHead(404); s.end(); } });
+    await new Promise<void>((r) => server.listen(0, r)); base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    kamal = (await send('/tech/api/login', { username: 'Kamal', password: 'pa:ss' }, '')).headers.get('set-cookie')!.split(';')[0];
+    advisor = (await send('/api/login', { username: 'sam', password: 'pw1' }, '')).headers.get('set-cookie')!.split(';')[0];
+  });
+  afterEach(async () => { f.restore(); await new Promise((r) => server.close(r)); for (const k of ['SHOPMONKEY_API_KEY', 'ANTHROPIC_API_KEY', 'TECH_PRICE_DELAY_MS', 'DATA_DIR', 'APP_USERS', 'TECH_USERS']) delete process.env[k]; });
+
+  it('reads technician accounts, with colons in passwords and an optional Shopmonkey id', () => {
+    assert.deepEqual(techUsers().get('kamal'), { password: 'pa:ss', shopId: ID.kamal }); assert.deepEqual(techUsers().get('mike'), { password: 'other', shopId: undefined });
+  });
+  it('keeps the two sign-ins apart', async () => {
+    assert.equal((await send('/tech/api/me', undefined, '')).status, 401);
+    for (const p of ['/api/me', '/api/estimates', '/api/kb', '/tech/api/bay', '/tech/api/bay/count']) assert.equal((await send(p)).status, 401, `${p} must refuse a technician`);
+    assert.equal((await send('/api/me', undefined, kamal.replace('tt_session', 'ed_session'))).status, 401, 'a renamed technician cookie is not an estimator session');
+    assert.equal((await send('/tech/api/me', undefined, advisor.replace('ed_session', 'tt_session'))).status, 401);
+    assert.equal((await send('/tech/api/me', undefined, advisor)).body.role, 'advisor');
+    process.env.TECH_USERS = 'mike:other'; assert.equal((await send('/tech/api/me')).status, 401, 'removed technicians are signed out');
+  });
+  it('locks one person out after 8 wrong passwords, not the whole shop', async () => {
+    for (let i = 0; i < 8; i++) await send('/tech/api/login', { username: 'mike', password: 'x' }, '');
+    assert.equal((await send('/tech/api/login', { username: 'mike', password: 'other' }, '')).status, 429);
+    assert.equal((await send('/tech/api/login', { username: 'kamal', password: 'pa:ss' }, '')).status, 200);
+  });
+  it('lists today, split by technician, with no private customer details', async () => {
+    const r = await send('/tech/api/today?' + day()); const t = JSON.stringify(r.body);
+    assert.deepEqual(r.body.mine.map((x: Row) => x.number), ['1042']); assert.deepEqual(r.body.open.map((x: Row) => x.number), ['1050']); assert.equal(r.body.open[0].title, 'Tire swap');
+    const j = JSON.stringify((await send('/tech/api/job?id=' + ID.open)).body);
+    for (const x of [t, j]) { assert.ok(!/Secretname|6045550199|secret\.test/.test(x), 'no last name, phone or email'); }
+    assert.match(j, /Priya/);
+  });
+  it('starts one inspection even on a double tap, and does not count template defaults as checked', async () => {
+    const [a, b] = await Promise.all([start(), start()]); assert.equal(a.id, b.id); assert.equal(f.inspections.length, 1);
+    assert.deepEqual(a.items.map((x: Row) => x.status), [null, null, null, null]);
+  });
+  it('never starts a second inspection when Shopmonkey hides the first', async () => {
+    await start(); _clear(); f.w.ignoreWhere = true;
+    assert.equal((await send('/tech/api/start', { orderId: ID.open })).status, 502); assert.equal(f.inspections.length, 1);
+    const j = await send('/tech/api/job?id=' + ID.open); assert.equal(j.status, 200); assert.match(j.body.inspectionProblem, /didn't return it/);
+  });
+  it('completes only when every item was checked, then adds hidden recommended jobs once', async () => {
+    const i = await start();
+    await set(i, 0, 'Green'); await set(i, 1, 'Red', 'Metal on metal'); const three = await set(i, 2, 'Yellow', 'Link loose');
+    assert.equal(three.body.completed, false); await tick(); assert.equal(f.services[ID.open].length, 1, 'nothing priced before it is finished');
+    f.w.jobs = (m) => m.findings.map((x: Row) => x.item === 'Rear brakes' ? { itemIds: [x.itemId], alreadyOnJob: true } : { itemIds: [x.itemId], alreadyOnJob: false, name: 'Sway bar link', note: 'Loose', labor: [{ name: 'Replace link', hours: 1, rateDollars: 180 }], parts: [{ name: 'Link', quantity: 1, retailPriceDollars: 80.18 }] });
+    assert.equal((await set(i, 3, 'Green')).body.completed, true); assert.equal(f.inspections[0].completed, true);
+    await tick(); await tick();
+    const s = f.services[ID.open]; assert.equal(s.length, 2); assert.equal(s[1].recommended, true); assert.equal(s[1].hidden, true); assert.equal(s[1].labors.length, 1); assert.equal(s[1].parts.length, 1);
+    const bay = (await send('/tech/api/bay', undefined, advisor)).body.findings as Row[];
+    assert.deepEqual(bay.map((x) => x.state).sort(), ['added', 'already']); assert.equal(bay.find((x) => x.state === 'added')!.dollars, 260.18);
+    assert.equal((await send('/tech/api/bay/count', undefined, advisor)).body.count, 1);
+    const key = bay.find((x) => x.state === 'added')!.key;
+    assert.equal((await send('/tech/api/bay/show', { key })).status, 401, 'a technician cannot show it to the customer'); assert.equal(s[1].hidden, true);
+    assert.equal((await send('/tech/api/bay/show', { key }, advisor)).status, 200); assert.equal(s[1].hidden, false);
+    await send('/tech/api/bay/done', { orderId: ID.open }, advisor); assert.equal((await send('/tech/api/bay/count', undefined, advisor)).body.count, 0);
+  });
+  it('a corrected tap cancels its recommended job', async () => {
+    process.env.TECH_PRICE_DELAY_MS = '100000'; const i = await start();
+    await set(i, 0, 'Red'); for (const n of [1, 2, 3]) await set(i, n, 'Green'); assert.equal(Object.keys((await load()).findings).length, 1);
+    await set(i, 0, 'Green'); assert.equal(Object.keys((await load()).findings).length, 0);
+  });
+  it('can send findings from an unfinished inspection', async () => {
+    const i = await start(); await set(i, 0, 'Red', 'Worn'); await send('/tech/api/send', { orderId: ID.open, inspectionId: i.id }); await tick(); assert.equal(f.services[ID.open].length, 2);
+  });
+  it('changes nothing on a paid invoice', async () => {
+    const r = await send('/tech/api/start', { orderId: ID.paid }); assert.equal(r.status, 409); assert.match(r.body.error, /payments/); assert.deepEqual(f.writes(), []);
+  });
+  it('reports a job that gets paid before pricing, and leaves it alone', async () => {
+    const i = await start(); for (const n of [0, 1, 2]) await set(i, n, 'Green'); process.env.TECH_PRICE_DELAY_MS = '100000'; await set(i, 3, 'Red');
+    Object.assign(f.orders[0], { status: 'Invoice', paid: true }); for (const x of Object.values((await load()).findings)) x.runAt = 0; await tick();
+    assert.equal(Object.values((await load()).findings)[0].state, 'blocked'); assert.equal(f.services[ID.open].length, 1);
+  });
+  it('refuses incomplete or silly prices', () => {
+    const good = { name: 'Job', labor: [{ name: 'x', hours: 1 }], parts: [] }; assert.ok(checkJob(good));
+    for (const bad of [{ ...good, labor: [] }, { ...good, labor: [{ name: 'x', hours: 900 }] }, { ...good, labor: [{ name: 'x' }] }, { ...good, parts: [{ name: 'p', quantity: 1, retailPriceDollars: 0 }] }, { ...good, name: ' ' }]) assert.throws(() => checkJob(bad));
+    assert.match(pricingRules(), /\$180/); assert.doesNotMatch(pricingRules(), /WORKFLOW FOR AN ESTIMATE/);
+  });
+  it('does not price twice after a restart in the middle', async () => {
+    const i = await start(); await set(i, 0, 'Red'); await send('/tech/api/send', { orderId: ID.open, inspectionId: i.id });
+    for (const x of Object.values((await load()).findings)) x.state = 'pricing'; await save(); _reset(); await startQueue(); await tick();
+    assert.equal(Object.values((await load()).findings)[0].state, 'failed'); assert.equal(f.services[ID.open].length, 1);
+  });
+  it('sorts speech without saving, and drops anything not on the inspection', async () => {
+    const i = await start(), before = f.writes().length;
+    f.w.sort = { results: [{ itemId: i.items[3].id, status: 'Green', note: 'Good' }, { itemId: 'made-up', status: 'Red', note: '' }, { itemId: i.items[0].id, status: 'Exploded', note: '' }], unmatched: ['Horn is weak'] };
+    const r = await send('/tech/api/sort', { orderId: ID.open, inspectionId: i.id, text: "battery's good" });
+    assert.deepEqual(r.body.results.map((x: Row) => x.name), ['Battery']); assert.deepEqual(r.body.unmatched, ['Horn is weak']); assert.equal(f.writes().length, before);
+  });
+  it('stores photos once, only real JPEGs, only for signed-in people', async () => {
+    const i = await start(), id = randomUUID(), data = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(400)]).toString('base64'), b = { id, orderId: ID.open, itemId: i.items[0].id, data };
+    assert.equal((await send('/tech/api/photo', b)).status, 200); assert.equal((await send('/tech/api/photo', b)).status, 200); assert.equal(Object.keys((await load()).photos).length, 1);
+    assert.equal((await send('/tech/api/photo', { ...b, id: randomUUID(), data: Buffer.alloc(400).toString('base64') })).status, 400);
+    assert.equal((await send('/tech/api/photo', { ...b, id: '../../x' })).status, 400);
+    const get = (cookie: string) => f.real(`${base}/tech/api/photo/${id}`, { headers: { cookie } }); assert.equal((await get('')).status, 401); assert.equal((await get(kamal)).headers.get('content-type'), 'image/jpeg');
+    const mike = (await send('/tech/api/login', { username: 'dylan', password: 'third' }, '')).headers.get('set-cookie')!.split(';')[0];
+    assert.equal((await send('/tech/api/photo/delete', { id }, mike)).status, 403); assert.equal((await send('/tech/api/photo/delete', { id })).status, 200);
+  });
+  it('serves the pages with security headers', async () => {
+    const cwd = process.cwd(), d = mkdtempSync(path.join(tmpdir(), 'techp-')); mkdirSync(path.join(d, 'public')); writeFileSync(path.join(d, 'public', 'tech.html'), '<!DOCTYPE html>'); process.chdir(d);
+    try { const r = await f.real(base + '/tech'); assert.equal(r.status, 200); assert.match(r.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/); } finally { process.chdir(cwd); }
+  });
+});

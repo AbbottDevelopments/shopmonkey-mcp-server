@@ -19,3 +19,21 @@ knowledge base as the Claude connector, and runs Claude on the shop's own Anthro
 - The knowledge base routes are admin-only on the server.
 - Anything that changes Shopmonkey (new customer, estimate, line edits) waits for the advisor's Approve click.
 - The Claude connector endpoint at `/` keeps its own bearer-token auth; the website does not use it.
+
+## Technician tool (`/tech`) and the advisor's list (`/tech/bay`)
+
+A phone page for technicians: today's jobs, a job by RO number, and inspections by tapping or talking.
+Code is in `src/tech/`, pages are `public/tech.html` and `public/bay.html`.
+
+| Variable | Example | What it does |
+|---|---|---|
+| `TECH_USERS` | `kamal:Long-Pass:<Shopmonkey user id>,mike:...` | Technician accounts. The id links a login to that person's Shopmonkey account. |
+| `TECH_HIDE_NEW_JOBS` | `off` | By default new recommended jobs are added hidden, and an advisor shows them to the customer from `/tech/bay`. `off` adds them visible. |
+| `TECH_PRICE_DELAY_MS` | `60000` (default) | How long after the last change findings are priced. |
+
+- Technician sign-ins only work under `/tech`; the estimator's `/api` routes refuse them. Estimator accounts can open both.
+- Phones never receive a customer's last name, phone number or email.
+- An inspection is marked complete when every item has a status. Yellow and Red items are then priced with the estimator's own PRICING rules (`RULES` in `src/web/agent.ts`) and added as recommended jobs. Keep the `PRICING` and `WORKFLOW FOR AN ESTIMATE` headings there: `pricingRules()` reads between them.
+- Paid and locked invoices are never changed.
+- Photos are stored in `DATA_DIR/tech/photos` (250 MB limit), because Shopmonkey's `POST /blob` only accepts approved website addresses.
+- `/api/busy` also counts findings being priced.

@@ -6,6 +6,8 @@ import { createServer } from './server.js';
 import { startHistoryIndex } from './tools/history.js';
 import { startLearning } from './tools/library.js';
 import { handleWeb } from './web/routes.js';
+import { handleTech } from './tech/routes.js';
+import { startQueue } from './tech/price.js';
 
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
@@ -36,6 +38,11 @@ async function main(): Promise<void> {
         if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Internal error' })); }
         return;
       }
+    }
+
+    // Technician tool: its own page, sign-in and /tech/api routes.
+    if (req.url === '/tech' || req.url?.startsWith('/tech/') || req.url?.startsWith('/tech?')) {
+      if (await handleTech(req, res)) return;
     }
 
     // D3: Health check — Railway / load balancer probes
@@ -89,7 +96,7 @@ async function main(): Promise<void> {
     const actualPort = typeof addr === 'object' && addr ? addr.port : PORT;
     process.stderr.write(`Shopmonkey MCP HTTP server listening on :${actualPort}\n`);
     // Build the past-invoice index in the background (find_past_jobs). HISTORY_INDEX=off disables it.
-    if (process.env.SHOPMONKEY_API_KEY) { startHistoryIndex(); startLearning(); }
+    if (process.env.SHOPMONKEY_API_KEY) { startHistoryIndex(); startLearning(); startQueue().catch(() => {}); }
   });
 
   // D2: Graceful shutdown with force-kill timeout
