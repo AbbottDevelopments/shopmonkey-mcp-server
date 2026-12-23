@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TJ Auto Group · From the bay</title>
+<link rel="icon" href="/tech/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--line:#24262b;--edge:#5d616a;--ink:#ecedef;--soft:#a3a7b0;--soon:#f2c14e;--bad:#ff8a8f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 20px 60px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:26px;font-weight:600;letter-spacing:-.02em;margin:0}
+h2{font-size:18px;font-weight:600;margin:0}
+p{margin:0}
+a{color:var(--ink)}
+button{min-height:44px;border-radius:10px;border:1px solid var(--edge);background:transparent;color:var(--ink);padding:0 14px;font:600 15px Inter,sans-serif;cursor:pointer}
+button:disabled{opacity:.5}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.soft{color:var(--soft)}.err{color:var(--bad)}
+.order{border:1px solid #3a3d45;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:6px}
+.order.done{opacity:.65}
+.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.f{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 14px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.tag{text-align:center;border-radius:8px;padding:4px 0;font-weight:600;font-size:14px;color:var(--bg);background:var(--bad)}.tag.Yellow{background:var(--soon)}
+.f .act{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-variant-numeric:tabular-nums}
+.pics{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.pics img{width:92px;height:92px;object-fit:cover;border-radius:10px;display:block}
+@media(max-width:560px){.f{grid-template-columns:56px minmax(0,1fr)}.f .act{grid-column:2;align-items:flex-start}}
+</style>
+</head>
+<body>
+<main><div class="top"><h1>From the bay</h1><a href="/app">Back to estimator</a></div><div id="list" style="display:flex;flex-direction:column;gap:18px"><p class="soft">Loading…</p></div></main>
+<script>
+"use strict";
+const list = document.getElementById("list");
+function h(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter((k) => k != null && k !== false && k !== "")); return e; }
+async function api(path, body) {
+  const r = await fetch("/tech/api/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const d = await r.json().catch(() => ({})); if (r.status === 401) { location.href = "/app"; throw new Error("Please sign in."); } if (!r.ok) throw new Error(d.error || "Something went wrong."); return d;
+}
+const money = (n) => "$" + Number(n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function act(label, main, fn) { const b = h("button", main ? "main" : "", label); b.onclick = async () => { b.disabled = true; try { await fn(b); await draw(true); } catch (e) { if (e.message) { b.parentNode.append(h("div", "err", e.message)); } b.disabled = false; } }; return b; }
+let asking = false;
+async function draw(force) {
+  if (asking && !force) return; asking = false;
+  let d; try { d = await api("bay"); } catch (e) { if (force) list.replaceChildren(h("p", "err", e.message)); return; }
+  const groups = new Map(); for (const f of d.findings) { if (!groups.has(f.orderId)) groups.set(f.orderId, []); groups.get(f.orderId).push(f); }
+  const els = [...groups.values()].sort((a, b) => a.every((f) => f.done) - b.every((f) => f.done)).map((fs) => {
+    const done = fs.every((f) => f.done), o = fs[0], shown = new Set();
+    const box = h("section", "order" + (done ? " done" : ""), h("div", "top", h("div", "", h("h2", "", `RO ${o.number}, ${o.vehicle}`), h("div", "soft", `${o.tech}, ${new Date(o.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`)),
+      done || fs.some((f) => f.state === "waiting" || f.state === "pricing") ? "" : act("Mark done", false, () => api("bay/done", { orderId: o.orderId }))));
+    for (const f of fs) {
+      const right = h("div", "act"), again = f.serviceId && shown.has(f.serviceId); if (f.serviceId) shown.add(f.serviceId);
+      if (f.state === "added" && !again) {
+        right.append(money(f.dollars));
+        if (f.hidden) { const ask = h("button", "", "Show to customer"); ask.onclick = () => { asking = true; right.replaceChildren(money(f.dollars), h("div", "soft", "The customer will see this on their estimate."), act("Yes, show it", true, () => api("bay/show", { key: f.key })), act("Not yet", false, async () => {})); }; right.append(ask); }
+      }
+      if (f.state === "failed" && !f.serviceId) right.append(act("Try again", false, () => api("bay/retry", { key: f.key })));
+      const st = { waiting: "Pricing soon", pricing: "Pricing now", added: again ? `Included in ${f.job}` : `Added as ${f.job}${f.hidden ? ". Hidden from the customer." : ". On the customer's estimate."}`, already: "Already on this job", blocked: `Not added. ${f.detail}`, failed: f.detail }[f.state];
+      const pics = h("div", "pics", f.photos.map((id) => { const a = h("a"); a.href = "/tech/api/photo/" + id; a.target = "_blank"; const i = h("img"); i.src = a.href; i.alt = "Photo of " + f.item; i.loading = "lazy"; a.append(i); return a; }));
+      box.append(h("div", "f", h("span", "tag " + f.status, f.status === "Red" ? "Fail" : "Soon"), h("div", "", h("div", "", h("b", "", f.item), f.note ? ": " + f.note : ""), h("div", f.state === "failed" || f.state === "blocked" ? "err" : "soft", st), f.photos.length ? pics : ""), right));
+    }
+    return box;
+  });
+  list.replaceChildren(...(els.length ? els : [h("p", "soft", "Nothing yet. Failed and needs-attention items show up here when a tech finishes an inspection.")]));
+}
+draw(true); setInterval(() => { if (!document.hidden) draw(); }, 20000);
+</script>
+</body>
+</html>

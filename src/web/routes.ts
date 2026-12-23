@@ -7,6 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { checkLogin, clearCookie, currentUser, deny, ipOf, isSecure, lockedOut, sessionCookie, users, type User } from './auth.js';
 import { apiConfigured, newConversation, runTurn, type Conversation } from './agent.js';
 import { runTool } from '../registry.js';
+import { pricingNow } from '../tech/price.js';
 
 type Row = Record<string, unknown>;
 
@@ -119,7 +120,7 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
   try {
     /* ---- sign-in ---- */
     // Public and harmless: how many estimates are running right now, so an update can wait for them.
-    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats }); return true; }
+    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats: activeChats + pricingNow() }); return true; }
     if (p === '/api/login' && req.method === 'POST') {
       const ip = ipOf(req);
       if (lockedOut(ip)) { deny(res, 429, 'Too many attempts. Try again in 15 minutes.'); return true; }
