@@ -49,6 +49,7 @@ export function fakeWorld() {
     if (path === '/inspection' && method === 'GET') { const id = q.get('where') ? JSON.parse(q.get('where')!).orderId : q.get('orderId'); return w.ignoreWhere ? [{ id: 'x', orderId: 'someone-else', items: [] }] : w.inspections.filter((i) => i.orderId === id).map(({ items: _i, ...r }) => r); }
     if (path === '/inspection' && method === 'POST') return mk(b);
     if ((m = path.match(/^\/inspection\/([^/]+)$/))) { const i = w.inspections.find((x) => x.id === m![1])!; if (method === 'PUT') { Object.assign(i, b); if (b.completed) w.orders.find((o) => o.id === i.orderId)!.inspectionStatus = 'Completed'; } return i; }
+    if ((m = path.match(/^\/inspection\/([^/]+)\/item$/)) && method === 'POST') { const it = { id: randomUUID(), inspectionId: m[1], files: [], ...b }; w.inspections.find((x) => x.id === m![1])!.items.push(it); return it; }
     if ((m = path.match(/^\/inspection\/([^/]+)\/item\/([^/]+)$/)) && method === 'PUT') { const it = w.inspections.find((x) => x.id === m![1])!.items.find((x: Row) => x.id === m![2]); Object.assign(it, b); return it; }
     if (path.startsWith('/customer/')) return { id: 'c1', firstName: 'Priya', gstExempt: false, pstExempt: false };
     return undefined;
@@ -61,7 +62,7 @@ export function fakeWorld() {
     if (url.hostname === 'api.anthropic.com') {
       const b = JSON.parse(String(init?.body)); w.models.push(b);
       if (['tool', 'any'].includes(b.tool_choice?.type)) return ok({ type: 'error', error: { message: 'tool_choice: type "tool" and "any" are not supported for this model.' } }, 400); // like the real one
-      if (b.output_config) return ok({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(w.sort ?? { results: [], unmatched: [] }) }] });
+      if (b.output_config) return ok({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(w.sort ?? { results: [], extras: [] }) }] });
       const msg = JSON.parse(b.messages[0].content);
       return ok({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'submit_jobs', input: { jobs: w.jobs ? w.jobs(msg) : msg.findings.map((f: Row) => ({ itemIds: [f.itemId], alreadyOnJob: false, name: `${f.item} repair`, note: f.technicianNote, labor: [{ name: 'Replace', hours: 1, rateDollars: 180 }], parts: [{ name: 'Part', quantity: 1, retailPriceDollars: 80.18, wholesaleCostDollars: 44.1 }] })) } }] });
     }

@@ -203,6 +203,27 @@ export const startInspection = (orderId: string, templateId?: string): Promise<R
   return inspectionOut(full);
 });
 
+/** Something the inspection has no line for: add one. A name that is already there is updated instead (phones may send twice). */
+export async function addItem(user: TechUser, orderId: string, inspectionId: string, nameIn: string, status: string, note: string): Promise<{ inspection: Row; order: Row }> {
+  const name = nameIn.trim().slice(0, 80);
+  if (!name) throw fail(400, 'Give it a name.');
+  if (!STATUSES.includes(status as never)) throw fail(400, 'Bad status');
+  const itemId = await inOrder(orderId, async () => {
+    const o = await editable(orderId), find = async () => {
+      const ins = (await getInspections(o, true)).find((i) => i.id === inspectionId);
+      if (!ins) throw fail(404, 'That inspection is gone from Shopmonkey.');
+      return { items: rows(ins.items), hit: rows(ins.items).find((i) => str(i.name).trim().toLowerCase() === name.toLowerCase()) };
+    };
+    const { items, hit } = await find();
+    if (hit) { const old = str(hit.message).trim(); if (old && note && !old.includes(note)) note = `${old}. ${note}`; else note ||= old; return str(hit.id); }
+    await shopmonkeyRequest('POST', `/inspection/${sp(inspectionId)}/item`, { name, status, message: note.slice(0, 2000), ordinal: Math.max(-1, ...items.map((i) => Number(i.ordinal ?? 0))) + 1, ...(user.shopId ? { inspectorUserId: user.shopId } : {}) });
+    const made = (await find()).hit;
+    if (!made) throw new Error('Shopmonkey did not add that item. Try again.');
+    return str(made.id);
+  });
+  return saveItem(user, orderId, inspectionId, itemId, status, note); // also marks the inspection complete when it is
+}
+
 /** Save one item. When every item has a status, the inspection is marked complete. */
 export const saveItem = (user: TechUser, orderId: string, inspectionId: string, itemId: string, status: string | null, note: string): Promise<{ inspection: Row; order: Row }> => inOrder(orderId, async () => {
   if (status !== null && !STATUSES.includes(status as never)) throw fail(400, 'Bad status');

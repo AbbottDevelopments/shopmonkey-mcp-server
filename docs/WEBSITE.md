@@ -28,6 +28,8 @@ Code is in `src/tech/`, pages are `public/tech.html` and `public/bay.html`.
 | Variable | Example | What it does |
 |---|---|---|
 | `TECH_HIDE_NEW_JOBS` | `off` | By default new recommended jobs are added hidden, and an advisor shows them to the customer from `/tech/bay`. `off` adds them visible. |
+| `TECH_STARTER_IDS`, `TECH_STARTER_PASSWORD`, `TECH_STARTER_UNTIL` | ids, password, date | Named Shopmonkey users can sign in once with this password until the date, only to choose their own. |
+| `TECH_OFFICE_ID` | Shopmonkey user id | Who estimator logins count as when they clock on from the tech tool. |
 | `TECH_PRICE_DELAY_MS` | `60000` (default) | How long after the last change findings are priced. |
 
 - Logins: an admin opens `/tech/bay`, picks a technician from Shopmonkey's user list and sends them a one-time link. They sign in with their Shopmonkey email and a password for this tool. Kept (hashed) in `DATA_DIR/tech/accounts.json`. Shopmonkey's API can't sign its users in to other sites, so Shopmonkey passwords are never asked for.
@@ -36,7 +38,7 @@ Code is in `src/tech/`, pages are `public/tech.html` and `public/bay.html`.
 - Claude calls never force a tool (`tool_choice`): Sonnet 5.5 and newer answer 400.
 - Technician sign-ins only work under `/tech`; the estimator's `/api` routes refuse them. Estimator accounts can open both.
 - Phones never receive a customer's last name, phone number or email.
-- An inspection is marked complete when every item has a status. Yellow and Red items are then priced with the estimator's own PRICING rules (`RULES` in `src/web/agent.ts`) and added as recommended jobs. Keep the `PRICING` and `WORKFLOW FOR AN ESTIMATE` headings there: `pricingRules()` reads between them.
+- An inspection is marked complete when every item has a status. Yellow and Red items are priced about a minute after the last change, finished or not (and again when more is added) with the estimator's own PRICING rules (`RULES` in `src/web/agent.ts`) and added as recommended jobs. Keep the `PRICING` and `WORKFLOW FOR AN ESTIMATE` headings there: `pricingRules()` reads between them.
 - Paid and locked invoices are never changed.
 - Photos are stored in `DATA_DIR/tech/photos` (250 MB limit), because Shopmonkey's `POST /blob` only accepts approved website addresses.
 - `/api/busy` also counts findings being priced.

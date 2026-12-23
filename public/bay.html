@@ -49,21 +49,23 @@ async function draw(force) {
   if (asking && !force) return; asking = false;
   let d; try { d = await api("bay"); } catch (e) { if (force) list.replaceChildren(h("p", "err", e.message)); return; }
   if (d.admin && !teamShown) { teamShown = true; drawTeam(); }
+  if (!d.admin && !document.getElementById("noadm")) { const n = h("p", "soft", "Technician logins are managed by an admin login."); n.id = "noadm"; document.querySelector("main").append(n); }
   const groups = new Map(); for (const f of d.findings) { if (!groups.has(f.orderId)) groups.set(f.orderId, []); groups.get(f.orderId).push(f); }
   const els = [...groups.values()].sort((a, b) => a.every((f) => f.done) - b.every((f) => f.done)).map((fs) => {
     const done = fs.every((f) => f.done), o = fs[0], shown = new Set();
     const box = h("section", "order" + (done ? " done" : ""), h("div", "top", h("div", "", h("h2", "", `RO ${o.number}, ${o.vehicle}`), h("div", "soft", `${o.tech}, ${new Date(o.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`)),
       done || fs.some((f) => f.state === "waiting" || f.state === "pricing") ? "" : act("Mark done", false, () => api("bay/done", { orderId: o.orderId }))));
     for (const f of fs) {
-      const right = h("div", "act"), again = f.serviceId && shown.has(f.serviceId); if (f.serviceId) shown.add(f.serviceId);
-      if (f.state === "added" && !again) {
-        right.append(money(f.dollars));
-        if (f.hidden) { const ask = h("button", "", "Show to customer"); ask.onclick = () => { asking = true; right.replaceChildren(money(f.dollars), h("div", "soft", "The customer will see this on their estimate."), act("Yes, show it", true, () => api("bay/show", { key: f.key })), act("Not yet", false, async () => {})); }; right.append(ask); }
+      const right = h("div", "act"), jobs = f.jobs || [], what = h("div", "");
+      for (const j of jobs) {
+        if (shown.has(j.serviceId)) { what.append(h("div", "soft", `Included in ${j.name}`)); continue; } shown.add(j.serviceId);
+        const line = h("div", "soft", `${j.name}${j.dollars != null ? ", " + money(j.dollars) : ""}. ${j.partial ? "Only partly added." : j.hidden ? "Hidden from the customer." : "On the customer's estimate."}`); line.style.marginTop = "4px"; what.append(line);
+        if (j.hidden && !j.partial) { const ask = h("button", "", jobs.length > 1 ? "Show " + j.name : "Show to customer"); ask.style.marginTop = "6px"; const slot = h("div", "", ask); ask.onclick = () => { asking = true; slot.replaceChildren(h("div", "", "The customer will see this on their estimate."), act("Yes, show it", true, () => api("bay/show", { serviceId: j.serviceId })), " ", act("Not yet", false, async () => {})); }; what.append(slot); }
       }
-      if (f.state === "failed" && !f.serviceId) right.append(act("Try again", false, () => api("bay/retry", { key: f.key })));
-      const st = { waiting: "Pricing soon", pricing: "Pricing now", added: again ? `Included in ${f.job}` : `Added as ${f.job}${f.hidden ? ". Hidden from the customer." : ". On the customer's estimate."}`, already: "Already on this job", blocked: `Not added. ${f.detail}`, failed: f.detail }[f.state];
+      if (f.state === "failed" && !jobs.some((j) => j.partial)) right.append(act("Try again", false, () => api("bay/retry", { key: f.key })));
+      const st = f.reverted ? "The tech has since marked this OK. Check whether the job should stay." : { waiting: "Pricing soon", pricing: "Pricing now", added: "Added to the estimate", already: "Already on this job", blocked: `Not added. ${f.detail}`, failed: f.detail }[f.state];
       const pics = h("div", "pics", f.photos.map((id) => { const a = h("a"); a.href = "/tech/api/photo/" + id; a.target = "_blank"; const i = h("img"); i.src = a.href; i.alt = "Photo of " + f.item; i.loading = "lazy"; a.append(i); return a; }));
-      box.append(h("div", "f", h("span", "tag " + f.status, f.status === "Red" ? "Fail" : "Soon"), h("div", "", h("div", "", h("b", "", f.item), f.note ? ": " + f.note : ""), h("div", f.state === "failed" || f.state === "blocked" ? "err" : "soft", st), f.photos.length ? pics : ""), right));
+      box.append(h("div", "f", h("span", "tag " + f.status, f.status === "Red" ? "Fail" : "Soon"), h("div", "", h("div", "", h("b", "", f.item), f.note ? ": " + f.note : ""), h("div", f.reverted || f.state === "failed" || f.state === "blocked" ? "err" : "soft", st), what, f.photos.length ? pics : ""), right));
     }
     return box;
   });
@@ -74,7 +76,7 @@ async function drawTeam() {
   const sec = document.getElementById("team"), box = document.getElementById("people"); sec.hidden = false; sec.style.display = "flex"; box.replaceChildren(h("p", "soft", "Loading…"));
   let t; try { t = (await api("bay/team")).team; } catch (e) { const b = h("button", "", "Try again"); b.onclick = drawTeam; box.replaceChildren(h("p", "err", e.message), b); return; }
   box.replaceChildren(...t.map((m) => {
-    const right = h("div", "act"), msg = h("div", "soft", { ready: "Has a login", invited: "Link sent, not used yet", none: "No login yet" }[m.state]);
+    const right = h("div", "act"), msg = h("div", "soft", { ready: "Has a login", starter: "Can sign in with the starter password", invited: "Link sent, not used yet", none: "No login yet" }[m.state]);
     const link = h("button", m.state === "none" ? "main" : "", m.state === "ready" ? "Reset password" : m.state === "invited" ? "New link" : "Get link");
     link.onclick = async () => {
       link.disabled = true;

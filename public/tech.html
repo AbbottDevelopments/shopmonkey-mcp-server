@@ -129,12 +129,12 @@ async function count() { pending = (await outAll()).length; const el = $("#pendi
 function flush() {
   sending ??= (async () => {
     for (;;) {
-      const next = (await outAll())[0]; if (!next || !me) break;
+      const next = (await outAll())[0]; if (!next || !me || me.mustChange) break;
       try {
         const r = await api(next.path, next.body);
         const now = await outGet(next.key);
         if (now && now.v === next.v) await outDel(next.key); // changed again while sending: send the newer one too
-        if (next.path === "item") merged(r);
+        if (next.path === "item" || next.path === "item/new") merged(r);
         if (next.path === "photo") photoSaved(next.body);
       } catch (e) {
         if (e.offline || !e.status || e.status >= 500 && e.status !== 507 || e.status === 429 || e.status === 401) { const el = $("#pending"); if (el) el.textContent = `${(await outAll()).length} waiting to save`; if (!e.offline && e.status !== 401) say("Shopmonkey is slow to answer. Your work is kept on this phone."); break; }
@@ -170,7 +170,17 @@ async function setup(token) {
     try { me = await api("setup", { token, password: f.p.value }); history.replaceState(null, "", "/tech#/"); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
   } }, h("h1", {}, "Hi " + who.name.split(" ")[0]), h("p.soft", {}, "Choose a password for the tech tool. Don't reuse your Shopmonkey one."),
   h("div", {}, h("label", { for: "u" }, "Shopmonkey email"), h("input", { id: "u", name: "u", type: "email", autocomplete: "username", value: who.email, readonly: true })),
-  h("div", {}, h("label", { for: "p" }, "New password, 8 characters or more"), h("input", { id: "p", name: "p", type: "password", autocomplete: "new-password", minlength: "8", required: true })),
+  h("div", {}, h("label", { for: "p" }, "New password, 6 characters or more"), h("input", { id: "p", name: "p", type: "password", autocomplete: "new-password", minlength: "6", required: true })),
+  h("button.main", { type: "submit" }, "Save and open"), err));
+}
+
+function newPassword() {
+  view++; const err = h("p.err.small", { role: "alert" });
+  show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
+    try { me = await api("password", { password: f.p.value }); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+  } }, h("h1", {}, "Hi " + (me.name.split(" ")[0] || "there")), h("p.soft", {}, "Choose your own password. You only do this once, and this phone stays signed in."),
+  h("div", {}, h("label", { for: "p" }, "New password, 6 characters or more"), h("input", { id: "p", name: "p", type: "password", autocomplete: "new-password", minlength: "6", required: true })),
   h("button.main", { type: "submit" }, "Save and open"), err));
 }
 
@@ -216,7 +226,7 @@ async function today() {
     e.preventDefault(); const f = e.target, b = f.querySelector("button"); err.textContent = ""; b.disabled = true; b.textContent = "Looking…";
     try { const r = await api("find?q=" + encodeURIComponent(f.q.value)); location.hash = "#/job/" + r.id; } catch (x) { err.textContent = x.message; } b.disabled = false; b.textContent = "Open";
   };
-  show(h("div.row", {}, h("h1", {}, "Today"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
+  show(h("div.row", {}, h("h1", {}, "Today"), me.role === "advisor" && h("button.text", { style: "margin-left:auto", onclick: login }, "Tech sign-in"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
     h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", inputmode: "numeric", "aria-label": "RO number", placeholder: "RO number", required: true }), h("button.main", { type: "submit" }, "Open")), err, h("div", { id: "clk" }), list);
   const drawClock = () => { const c = $("#clk"); if (c && v === view) { c.replaceChildren(...[clockCard(drawClock)].filter(Boolean)); c.hidden = !clk; } };
   drawClock(); if (me.linked) api("clock").then((r) => { clk = r.clock; drawClock(); }).catch(() => {});
@@ -235,6 +245,7 @@ async function loadJob(id) {
   for (const o of await outAll()) { // put unsaved changes from this phone back on top
     if (o.body.orderId !== id) continue;
     if (o.path === "item") for (const i of j.inspections) for (const it of i.items) if (it.id === o.body.itemId) { if (o.body.status) it.status = o.body.status; it.note = o.body.note; }
+    if (o.path === "item/new") for (const i of j.inspections) if (i.id === o.body.inspectionId && !i.items.some((x) => x.name.toLowerCase() === o.body.name.toLowerCase())) i.items.push({ id: o.key, name: o.body.name, status: o.body.status, note: o.body.note, pending: true });
     if (o.path === "photo" && !j.photos.some((p) => p.id === o.body.id)) j.photos.push({ id: o.body.id, itemId: o.body.itemId, mine: true, local: "data:image/jpeg;base64," + o.body.data });
   }
   state.job = j; return j;
@@ -255,10 +266,14 @@ async function jobView(id) {
   const real = j.services.filter((s) => !s.recommended && !s.declined), rec = j.services.filter((s) => s.recommended && !s.declined);
   const onIt = (s) => clk && clk.orderId === j.id && (clk.serviceId === s.id || s.laborIds.includes(clk.laborId));
   const press = (label, main, fn) => h(main ? "button.main" : "button", { style: "min-width:116px", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await fn()) jobView(id); else b.disabled = false; } }, label);
-  const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
+  const tapJob = async (s) => {
+    if (!me.linked) { const x = await choose("Sign in as a tech to clock on. You're using the office login, which has no Shopmonkey name attached.", ["Sign in as a tech", true]); if (x) login(); return; }
+    if (onIt(s) ? (await choose(`Clock off ${s.name}?`, ["Clock off", true])) && (await clockOff()) : (await choose(`Clock on to ${s.name}?`, ["Clock on", true])) && (await clockOn(j.id, s.id))) jobView(id);
+  };
+  const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, j.canEdit && !s.recommended ? h("button.name", { style: "min-height:0", onclick: () => tapJob(s) }, s.name) : h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
     h("div.soft.small.num", {}, [hours(s.hours) + " quoted", s.techs.join(" and ")].filter(Boolean).join(", ")), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
     s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")),
-    me.linked && j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => clockOn(j.id, s.id))));
+    j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => me.linked ? clockOn(j.id, s.id) : tapJob(s).then(() => false))));
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
     j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
@@ -291,19 +306,36 @@ const cur = () => state.job && state.job.inspections.find((i) => i.id === state.
 function merged(r) { // server's answer: keep anything changed on this phone since
   const i = cur(); if (!i || i.id !== r.id) return;
   const was = i.completed; i.completed = r.completed;
+  const known = new Set(i.items.map((x) => x.id)), names = new Set(r.items.map((x) => x.name.toLowerCase()));
+  const fresh = r.items.filter((x) => !known.has(x.id));
+  if (fresh.length || i.items.some((x) => x.pending && names.has(x.name.toLowerCase()))) { i.items = i.items.filter((x) => !(x.pending && names.has(x.name.toLowerCase()))).concat(fresh); const l = $("#items"); if (l) l.replaceChildren(...i.items.map(itemEl)); }
   if (!was && r.completed) { say("All checked. Marked complete in Shopmonkey."); }
   if (location.hash.startsWith("#/insp/")) head();
 }
 function photoSaved(b) { if (state.job && state.job.id === b.orderId) { const p = state.job.photos.find((x) => x.id === b.id); if (p) p.saved = true; } }
 function save(it) { return queue("item:" + it.id, "item", { orderId: state.job.id, inspectionId: state.insp, itemId: it.id, status: it.status, note: it.note }, it.name); }
+function addNew(name, status, note) { return queue("new:" + uuid(), "item/new", { orderId: state.job.id, inspectionId: state.insp, name, status, note }, name); }
+async function addAsk() {
+  const d = $("#viewer"), n = h("input", { id: "nn", placeholder: "Oil pan, front brakes…", maxlength: "80" }), t = h("textarea", { id: "nt", placeholder: "What did you find?", style: "min-height:76px" }), err = h("p.err.small", { role: "alert" });
+  const go = async (s) => {
+    const name = n.value.trim(); if (!name) { err.textContent = "Give it a name first."; n.focus(); return; }
+    const i = cur(); d.close();
+    if (!i.items.some((x) => x.name.toLowerCase() === name.toLowerCase())) i.items.push({ id: "new:" + name, name, status: s, note: t.value.trim(), pending: true });
+    $("#items").replaceChildren(...i.items.map(itemEl)); head(); await addNew(name, s, t.value.trim());
+  };
+  d.onclose = null; d.setAttribute("aria-label", "Add something else");
+  d.replaceChildren(h("div", { style: "display:flex;flex-direction:column;gap:12px;padding:6px" }, h("div", {}, h("label", { for: "nn" }, "What is it?"), n), h("div", {}, h("label", { for: "nt" }, "Note"), t), err,
+    h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button.tag." + s, { style: "flex:1;width:auto;min-height:52px", onclick: () => go(s) }, LABEL[s]))), h("button.text", { onclick: () => d.close() }, "Cancel")));
+  d.showModal();
+}
 function head() {
   const i = cur(), done = i.items.filter((x) => x.status).length, bad = i.items.filter((x) => x.status === "Yellow" || x.status === "Red");
   const c = $("#prog"); if (c) c.textContent = i.completed ? "Done" : `${done} of ${i.items.length}`;
   const f = $("#sum"); if (!f) return;
   const nopic = bad.filter((x) => !state.job.photos.some((p) => p.itemId === x.id)).length;
-  f.replaceChildren(...[h("p.soft.small", {}, i.completed ? (bad.length ? "Marked complete. Failed and Soon items are priced onto the estimate about a minute after your last change." : "Marked complete. Nothing to add to the estimate.") : bad.length ? "Failed and Soon items go to the estimate when every item is checked." : "Saves as you go. It's marked complete when every item is checked."),
-    nopic > 0 && h("p.small", { style: "margin-top:6px" }, `${nopic} ${nopic === 1 ? "item needs" : "items need"} a photo.`),
-    !i.completed && bad.length > 0 && state.job.canEdit && h("button.text", { style: "padding:0;margin-top:4px", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; await flush(); if ((await outAll()).length) { say("Wait for your changes to save first."); b.disabled = false; return; } try { await api("send", { orderId: state.job.id, inspectionId: i.id }); say("Sent. They'll be priced in about a minute."); } catch (x) { say(x.message); b.disabled = false; } } }, "Can't finish? Send these now")].filter(Boolean));
+  f.replaceChildren(...[state.job.canEdit && h("button", { style: "width:100%;margin-bottom:14px", onclick: addAsk }, "Add something else"),
+    h("p.soft.small", {}, (i.completed ? "Marked complete. " : "Marked complete when every item is checked. ") + (bad.length ? "Fail and Soon items are priced onto the estimate about a minute after your last change." : "Saves as you go.")),
+    nopic > 0 && h("p.small", { style: "margin-top:6px" }, `${nopic} ${nopic === 1 ? "item needs" : "items need"} a photo.`)].filter(Boolean));
 }
 function itemEl(it) {
   const j = state.job, el = h("div.item", { "data-i": it.id });
@@ -311,8 +343,8 @@ function itemEl(it) {
     const pics = j.photos.filter((p) => p.itemId === it.id), open = state.open === it.id;
     const sub = [it.status === "NotApplicable" && "N/A", it.note, pics.length && `${pics.length} photo${pics.length > 1 ? "s" : ""}`].filter(Boolean).join(", ");
     const set = (s) => { it.status = s; if (s === "Yellow" || s === "Red") state.open = it.id; save(it); redraw(); head(); };
-    el.replaceChildren(...[h("div.row", {}, h("button.name", { "aria-expanded": String(open), onclick: () => { state.open = open ? null : it.id; redraw(); } }, it.name, h("small", {}, sub || (it.status ? "Add a note or photo" : "Not checked"))),
-      h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button", { "data-s": s, "aria-pressed": String(it.status === s), "aria-label": `${it.name}: ${LABEL[s]}`, disabled: !j.canEdit, onclick: () => set(s) }, LABEL[s])))),
+    el.replaceChildren(...[h("div.row", {}, h("button.name", { "aria-expanded": String(open), onclick: () => { if (it.pending) return; state.open = open ? null : it.id; redraw(); } }, it.name, h("small", {}, it.pending ? "Saving…" : sub || (it.status ? "Add a note or photo" : "Not checked"))),
+      h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button", { "data-s": s, "aria-pressed": String(it.status === s), "aria-label": `${it.name}: ${LABEL[s]}`, disabled: !j.canEdit || it.pending, onclick: () => set(s) }, LABEL[s])))),
       open && h("div.more", {}, h("div", {}, h("label", { for: "n" + it.id }, "Note"), h("textarea", { id: "n" + it.id, value: null, disabled: !j.canEdit, placeholder: "What did you find?", style: "min-height:76px", oninput: (e) => { it.note = e.target.value; clearTimeout(el.t); el.t = setTimeout(() => save(it), 900); }, onchange: (e) => { it.note = e.target.value; clearTimeout(el.t); save(it); } }, it.note)),
         pics.length > 0 && h("div.pics", {}, pics.map((p) => h("button.pic", { "aria-label": "Open photo", onclick: () => see(p) }, h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Photo of " + it.name })))),
         j.canEdit && h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => shoot(it) }, "Take photo"), h("button", { style: "flex:1", onclick: () => set("NotApplicable"), disabled: it.status === "NotApplicable" }, "Doesn't apply")))].filter(Boolean));
@@ -358,7 +390,7 @@ async function inspView(id, iid) {
   const j = state.job;
   show(h("div.row", {}, h("a.back", { href: "#/job/" + id }, "Back to job"), h("span.soft.small", { id: "pending", role: "status" })),
     h("div", {}, h("div.row", { style: "align-items:baseline" }, h("h1", {}, i.name), h("span.soft.num", { id: "prog", style: "flex-shrink:0" })), h("p.soft", {}, j.vehicle)),
-    j.blocked && h("p.warn", {}, j.blocked), h("div", {}, i.items.map(itemEl)), h("div", { id: "sum" }),
+    j.blocked && h("p.warn", {}, j.blocked), h("div", { id: "items" }, i.items.map(itemEl)), h("div", { id: "sum" }),
     j.canEdit && h("div.foot", {}, h("div", {}, h("a.btn.main", { href: `#/talk/${id}/${iid}` }, "Talk through it"))));
   head(); count();
 }
@@ -394,16 +426,15 @@ function heardView(id, iid) {
   const lines = r.results.map((x) => {
     const old = i.items.find((n) => n.id === x.itemId), order = ["Green", "Yellow", "Red", "NotApplicable"];
     const tag = h("button.tag." + x.status, { style: "min-height:44px", "aria-label": `${x.name}: ${LABEL[x.status]}. Tap to change`, onclick: () => { x.status = order[(order.indexOf(x.status) + 1) % 4]; heardView(id, iid); } }, LABEL[x.status]);
-    return h("div.line", { style: "display:flex;gap:12px;align-items:flex-start" }, tag, h("div.grow", {}, h("div.b", {}, x.name), h("textarea", { "aria-label": "Note for " + x.name, rows: "2", style: "min-height:64px;margin-top:4px;padding:8px 10px", oninput: (e) => { x.note = e.target.value; } }),
+    return h("div.line", { style: "display:flex;gap:12px;align-items:flex-start" }, tag, h("div.grow", {}, x.itemId ? h("div.b", {}, x.name) : h("div", {}, h("input", { class: "nm", "aria-label": "Name", maxlength: "80", style: "min-height:44px;padding:8px 10px;font-weight:600", oninput: (e) => { x.name = e.target.value; } }), h("div.soft.small", { style: "margin-top:4px" }, "New line on this inspection")), h("textarea", { "aria-label": "Note for " + x.name, rows: "2", style: "min-height:64px;margin-top:4px;padding:8px 10px", oninput: (e) => { x.note = e.target.value; } }),
       old && old.status && old.status !== x.status && h("div.soft.small", { style: "margin-top:4px" }, "Was " + LABEL[old.status])), h("button.text", { "aria-label": "Leave out " + x.name, onclick: () => { r.results = r.results.filter((n) => n !== x); heardView(id, iid); } }, "Skip"));
   });
-  lines.forEach((l, n) => { l.querySelector("textarea").value = r.results[n].note; });
+  lines.forEach((l, n) => { l.querySelector("textarea").value = r.results[n].note; const nm = l.querySelector(".nm"); if (nm) nm.value = r.results[n].name; });
   show(h("button.text", { style: "align-self:flex-start;padding:0", onclick: () => talkView(id, iid) }, "Back to what you said"), h("h1", {}, "Check what I heard"),
-    lines.length ? h("div", {}, h("p.soft", {}, "Tap a result to change it."), lines) : h("p.soft", {}, "Nothing matched this inspection. Go back and add more detail."),
-    r.unmatched.length > 0 && h("div.warn", {}, h("div.b", {}, "Not on this inspection"), r.unmatched.map((u) => h("div.soft", {}, u)), h("div.soft.small", {}, "These won't be saved. Tell the advisor, or add them to an item's note.")),
+    lines.length ? h("div", {}, h("p.soft", {}, "Tap a result to change it. Fail and Soon become recommended jobs."), lines) : h("p.soft", {}, "I didn't catch anything about the car. Go back and add more detail."),
     h("div.foot", {}, h("div", {}, h("button.main", { disabled: !lines.length, onclick: async (e) => {
       e.currentTarget.disabled = true;
-      for (const x of r.results) { const it = i.items.find((n) => n.id === x.itemId); it.status = x.status; it.note = it.note && x.note && it.note !== x.note ? `${it.note}. ${x.note}` : x.note || it.note; await save(it); }
+      for (const x of r.results) { if (!x.itemId) { if (x.name.trim()) await addNew(x.name.trim(), x.status, x.note); continue; } const it = i.items.find((n) => n.id === x.itemId); it.status = x.status; it.note = it.note && x.note && it.note !== x.note ? `${it.note}. ${x.note}` : x.note || it.note; await save(it); }
       state.draft = ""; state.heard = null; const need = r.results.filter((x) => x.status === "Red" || x.status === "Yellow").length;
       location.hash = `#/insp/${id}/${iid}`; if (need) say("Saved. Add photos of anything that failed.");
     } }, "Save to inspection"))));
@@ -415,6 +446,7 @@ function route() {
   stopMic(); stopMic = () => {};
   if (location.hash.startsWith("#/setup/")) return setup(location.hash.slice(8));
   if (!me) return login();
+  if (me.mustChange) return newPassword();
   const [, page, a, b] = location.hash.split("/");
   if (page === "job" && a) jobView(a); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
 }

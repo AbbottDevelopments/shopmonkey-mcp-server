@@ -3,10 +3,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentUser, isSecure } from '../web/auth.js';
-import { acceptInvite, checkInvite, clearTechCookie, invite, listTeam, removeAccount, techLogin, techUser, type TechUser } from './auth.js';
+import { acceptInvite, checkInvite, choosePassword, clearTechCookie, invite, listTeam, removeAccount, techLogin, techUser, type TechUser } from './auth.js';
 import * as clock from './clock.js';
 import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
-import { editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
+import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,7 +27,7 @@ async function body(req: IncomingMessage, limit = 50_000): Promise<Row> {
   try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown; if (v && typeof v === 'object' && !Array.isArray(v)) return v as Row; } catch { /* below */ }
   throw fail(400, 'Bad JSON');
 }
-const who = (u: TechUser): Row => ({ name: u.name, role: u.role, linked: !!u.shopId });
+const who = (u: TechUser): Row => ({ name: u.name, role: u.role, linked: !!u.shopId, mustChange: u.mustChange });
 const id = (x: unknown): string => { if (typeof x !== 'string' || !UUID.test(x)) throw fail(400, 'Bad id'); return x.toLowerCase(); };
 
 export async function handleTech(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
@@ -77,7 +77,7 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
         return json(res, 200, { admin: boss.admin, findings: recent.map((f) => ({ ...f, photos: photos.filter((x) => x.itemId === f.itemId).map((x) => x.id) })) });
       }
       const b = await body(req);
-      if (route === 'bay/show' && post) { await showJob(String(b.key)); return json(res, 200, { ok: true }); }
+      if (route === 'bay/show' && post) { await showJob(id(b.serviceId)); return json(res, 200, { ok: true }); }
       if (route === 'bay/retry' && post) { await retry(String(b.key)); return json(res, 200, { ok: true }); }
       if (route === 'bay/done' && post) { const o = id(b.orderId); for (const f of all) if (f.orderId === o && !['waiting', 'pricing'].includes(f.state)) f.done = true; await save(); return json(res, 200, { ok: true }); }
       throw fail(404, 'Not found');
@@ -86,6 +86,11 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     const user = await techUser(req);
     if (!user) throw fail(401, 'Please sign in.');
     if (route === 'me' && get) return json(res, 200, who(user));
+    if (user.mustChange) { // the starter password opens nothing else
+      if (route !== 'password' || !post) throw fail(403, 'Choose your own password first.');
+      const r = await choosePassword(user, String((await body(req)).password ?? ''));
+      return json(res, 200, who(r.user), { 'Set-Cookie': r.cookie(secure) });
+    }
     if (route === 'today' && get) return json(res, 200, await today(user, url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''));
     if (route === 'clock' && get) return json(res, 200, { clock: await clock.status(user) });
     if (route === 'clock/on' && post) { const b = await body(req); return json(res, 200, await clock.on(user, id(b.orderId), id(b.serviceId), { mode: b.mode ? String(b.mode) : undefined, swap: b.swap === true })); }
@@ -112,12 +117,11 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       await syncFindings(r.order, r.inspection, user.name);
       return json(res, 200, r.inspection);
     }
-    if (route === 'send' && post) {
-      const b = await body(req), o = await editable(id(b.orderId));
-      const ins = (await getInspections(o, true)).find((i) => i.id === b.inspectionId);
-      if (!ins) throw fail(404, 'That inspection is gone.');
-      await syncFindings(o, await inspectionOut(ins), user.name, true);
-      return json(res, 200, { ok: true });
+    if (route === 'item/new' && post) {
+      const b = await body(req);
+      const r = await addItem(user, id(b.orderId), id(b.inspectionId), String(b.name ?? ''), String(b.status ?? ''), String(b.note ?? ''));
+      await syncFindings(r.order, r.inspection, user.name);
+      return json(res, 200, r.inspection);
     }
     if (route === 'sort' && post) {
       const b = await body(req), text = String(b.text ?? '').trim();

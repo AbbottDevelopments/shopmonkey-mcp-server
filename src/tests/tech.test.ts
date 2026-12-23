@@ -98,17 +98,17 @@ describe('technician tool', () => {
   it('completes only when every item was checked, then adds hidden recommended jobs once', async () => {
     const i = await start();
     await set(i, 0, 'Green'); await set(i, 1, 'Red', 'Metal on metal'); const three = await set(i, 2, 'Yellow', 'Link loose');
-    assert.equal(three.body.completed, false); await tick(); assert.equal(f.services[ID.open].length, 1, 'nothing priced before it is finished');
+    assert.equal(three.body.completed, false);
     f.w.jobs = (m) => m.findings.map((x: Row) => x.item === 'Rear brakes' ? { itemIds: [x.itemId], alreadyOnJob: true } : { itemIds: [x.itemId], alreadyOnJob: false, name: 'Sway bar link', note: 'Loose', labor: [{ name: 'Replace link', hours: 1, rateDollars: 180 }], parts: [{ name: 'Link', quantity: 1, retailPriceDollars: 80.18 }] });
     assert.equal((await set(i, 3, 'Green')).body.completed, true); assert.equal(f.inspections[0].completed, true);
     await tick(); await tick();
     const s = f.services[ID.open]; assert.equal(s.length, 2); assert.equal(s[1].recommended, true); assert.equal(s[1].hidden, true); assert.equal(s[1].labors.length, 1); assert.equal(s[1].parts.length, 1);
     const bay = (await send('/tech/api/bay', undefined, advisor)).body.findings as Row[];
-    assert.deepEqual(bay.map((x) => x.state).sort(), ['added', 'already']); assert.equal(bay.find((x) => x.state === 'added')!.dollars, 260.18);
+    assert.deepEqual(bay.map((x) => x.state).sort(), ['added', 'already']); assert.equal(bay.find((x) => x.state === 'added')!.jobs[0].dollars, 260.18);
     assert.equal((await send('/tech/api/bay/count', undefined, advisor)).body.count, 1);
-    const key = bay.find((x) => x.state === 'added')!.key;
-    assert.equal((await send('/tech/api/bay/show', { key })).status, 401, 'a technician cannot show it to the customer'); assert.equal(s[1].hidden, true);
-    assert.equal((await send('/tech/api/bay/show', { key }, advisor)).status, 200); assert.equal(s[1].hidden, false);
+    const serviceId = bay.find((x) => x.state === 'added')!.jobs[0].serviceId;
+    assert.equal((await send('/tech/api/bay/show', { serviceId })).status, 401, 'a technician cannot show it to the customer'); assert.equal(s[1].hidden, true);
+    assert.equal((await send('/tech/api/bay/show', { serviceId }, advisor)).status, 200); assert.equal(s[1].hidden, false);
     await send('/tech/api/bay/done', { orderId: ID.open }, advisor); assert.equal((await send('/tech/api/bay/count', undefined, advisor)).body.count, 0);
   });
   it('a corrected tap cancels its recommended job', async () => {
@@ -116,8 +116,35 @@ describe('technician tool', () => {
     await set(i, 0, 'Red'); for (const n of [1, 2, 3]) await set(i, n, 'Green'); assert.equal(Object.keys((await load()).findings).length, 1);
     await set(i, 0, 'Green'); assert.equal(Object.keys((await load()).findings).length, 0);
   });
-  it('can send findings from an unfinished inspection', async () => {
-    const i = await start(); await set(i, 0, 'Red', 'Worn'); await send('/tech/api/send', { orderId: ID.open, inspectionId: i.id }); await tick(); assert.equal(f.services[ID.open].length, 2);
+  it('prices from an unfinished inspection, and prices again when the tech adds more', async () => {
+    const i = await start(); f.w.jobs = (m) => m.findings.flatMap((x: Row) => x.technicianNote.split(' and ').map((n: string) => m.alreadyOnOrder.includes(n) ? { itemIds: [x.itemId], alreadyOnJob: true } : { itemIds: [x.itemId], alreadyOnJob: false, name: n, labor: [{ name: n, hours: 1, rateDollars: 180 }] }));
+    const names = () => f.services[ID.open].slice(1).map((s) => s.name);
+    await set(i, 0, 'Red', 'Pads and Rotors'); await tick(); assert.deepEqual(names(), ['Pads', 'Rotors'], 'two problems in one note are two jobs');
+    await set(i, 0, 'Red', 'Pads and Rotors'); await tick(); assert.equal(names().length, 2, 'saving the same thing again adds nothing');
+    await set(i, 0, 'Red', 'Pads and Rotors and Caliper'); await tick(); assert.deepEqual(names(), ['Pads', 'Rotors', 'Caliper']);
+    const x = Object.values((await load()).findings)[0]; assert.equal(x.state, 'added'); assert.equal(x.jobs!.length, 3);
+    await set(i, 0, 'Green', 'Fine after all'); await tick(); assert.equal(Object.values((await load()).findings)[0].reverted, true); assert.equal(names().length, 3, 'the advisor decides what to remove');
+  });
+  it('turns findings that are not on the inspection into new lines and recommended jobs', async () => {
+    const i = await start(); f.w.sort = { results: [], extras: [{ name: 'Oil pan', status: 'Red', note: 'Leaking' }, { name: 'Horn', status: 'Exploded', note: '' }] };
+    assert.deepEqual((await send('/tech/api/sort', { orderId: ID.open, inspectionId: i.id, text: 'oil pan leaking' })).body.results, [{ itemId: null, name: 'Oil pan', status: 'Red', note: 'Leaking' }]);
+    const add = (name: string, note: string) => send('/tech/api/item/new', { orderId: ID.open, inspectionId: i.id, name, status: 'Red', note });
+    assert.equal((await add('Oil pan', 'Leaking')).body.items.length, 5); assert.equal((await add('oil pan ', 'Leaking')).body.items.length, 5, 'sent twice is still one line');
+    await tick(); assert.deepEqual(f.services[ID.open].slice(1).map((s) => [s.name, s.recommended, s.hidden]), [['Oil pan repair', true, true]]);
+    assert.equal((await send('/tech/api/item/new', { orderId: ID.paid, inspectionId: i.id, name: 'x', status: 'Red', note: '' })).status, 409);
+  });
+  it('lets named technicians in once with the starter password, only to choose their own', async () => {
+    Object.assign(process.env, { TECH_STARTER_IDS: ID.mike, TECH_STARTER_PASSWORD: '1234', TECH_STARTER_UNTIL: new Date(Date.now() + 3600e3).toISOString() });
+    try {
+      const login = (email: string, password: string) => send('/tech/api/login', { email, password }, ''), cookie = (r: { headers: Headers }) => r.headers.get('set-cookie')!.split(';')[0];
+      assert.equal((await login('kamal@shop.test', '1234')).status, 401, 'not for someone who has a password');
+      const r = await login('mike@shop.test', '1234'); assert.equal(r.body.mustChange, true); const c = cookie(r);
+      for (const p of ['today?' + day(), 'job?id=' + ID.open, 'clock']) assert.equal((await send('/tech/api/' + p, undefined, c)).status, 403, 'opens nothing');
+      for (const bad of ['1234', '123456', '111111', 'password1']) assert.equal((await send('/tech/api/password', { password: bad }, c)).status, 400);
+      const own = await send('/tech/api/password', { password: 'torque-88' }, c); assert.equal(own.status, 200); assert.equal((await send('/tech/api/clock', undefined, cookie(own))).status, 200);
+      assert.equal((await login('mike@shop.test', '1234')).status, 401, 'the starter password is spent'); assert.equal((await send('/tech/api/me', undefined, c)).status, 401);
+      await send('/tech/api/bay/team/remove', { id: ID.mike }, admin); assert.equal((await login('mike@shop.test', '1234')).status, 401, 'removing someone does not bring it back');
+    } finally { for (const k of ['TECH_STARTER_IDS', 'TECH_STARTER_PASSWORD', 'TECH_STARTER_UNTIL']) delete process.env[k]; }
   });
   it('changes nothing on a paid invoice', async () => {
     const r = await send('/tech/api/start', { orderId: ID.paid }); assert.equal(r.status, 409); assert.match(r.body.error, /payments/); assert.deepEqual(f.writes(), []);
@@ -133,15 +160,15 @@ describe('technician tool', () => {
     assert.match(pricingRules(), /\$180/); assert.doesNotMatch(pricingRules(), /WORKFLOW FOR AN ESTIMATE/);
   });
   it('does not price twice after a restart in the middle', async () => {
-    const i = await start(); await set(i, 0, 'Red'); await send('/tech/api/send', { orderId: ID.open, inspectionId: i.id });
+    const i = await start(); await set(i, 0, 'Red');
     for (const x of Object.values((await load()).findings)) x.state = 'pricing'; await save(); _reset(); await startQueue(); await tick();
     assert.equal(Object.values((await load()).findings)[0].state, 'failed'); assert.equal(f.services[ID.open].length, 1);
   });
   it('sorts speech without saving, and drops anything not on the inspection', async () => {
     const i = await start(), before = f.writes().length;
-    f.w.sort = { results: [{ itemId: i.items[3].id, status: 'Green', note: 'Good' }, { itemId: 'made-up', status: 'Red', note: '' }, { itemId: i.items[0].id, status: 'Exploded', note: '' }], unmatched: ['Horn is weak'] };
+    f.w.sort = { results: [{ itemId: i.items[3].id, status: 'Green', note: 'Good' }, { itemId: 'made-up', status: 'Red', note: '' }, { itemId: i.items[0].id, status: 'Exploded', note: '' }], extras: [] };
     const r = await send('/tech/api/sort', { orderId: ID.open, inspectionId: i.id, text: "battery's good" });
-    assert.deepEqual(r.body.results.map((x: Row) => x.name), ['Battery']); assert.deepEqual(r.body.unmatched, ['Horn is weak']); assert.equal(f.writes().length, before);
+    assert.deepEqual(r.body.results.map((x: Row) => x.name), ['Battery']); assert.equal(f.writes().length, before);
   });
   it('stores photos once, only real JPEGs, only for signed-in people', async () => {
     const i = await start(), id = randomUUID(), data = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(400)]).toString('base64'), b = { id, orderId: ID.open, itemId: i.items[0].id, data };
