@@ -27,10 +27,13 @@ Code is in `src/tech/`, pages are `public/tech.html` and `public/bay.html`.
 
 | Variable | Example | What it does |
 |---|---|---|
-| `TECH_USERS` | `kamal:Long-Pass:<Shopmonkey user id>,mike:...` | Technician accounts. The id links a login to that person's Shopmonkey account. |
 | `TECH_HIDE_NEW_JOBS` | `off` | By default new recommended jobs are added hidden, and an advisor shows them to the customer from `/tech/bay`. `off` adds them visible. |
 | `TECH_PRICE_DELAY_MS` | `60000` (default) | How long after the last change findings are priced. |
 
+- Logins: an admin opens `/tech/bay`, picks a technician from Shopmonkey's user list and sends them a one-time link. They sign in with their Shopmonkey email and a password for this tool. Kept (hashed) in `DATA_DIR/tech/accounts.json`. Shopmonkey's API can't sign its users in to other sites, so Shopmonkey passwords are never asked for.
+- Today shows the calendar (`POST /appointment/search`) and nothing else.
+- Clock on/off uses Shopmonkey's time clock per labour line, and assigns the technician to unassigned lines.
+- Claude calls never force a tool (`tool_choice`): Sonnet 5.5 and newer answer 400.
 - Technician sign-ins only work under `/tech`; the estimator's `/api` routes refuse them. Estimator accounts can open both.
 - Phones never receive a customer's last name, phone number or email.
 - An inspection is marked complete when every item has a status. Yellow and Red items are then priced with the estimator's own PRICING rules (`RULES` in `src/web/agent.ts`) and added as recommended jobs. Keep the `PRICING` and `WORKFLOW FOR AN ESTIMATE` headings there: `pricingRules()` reads between them.

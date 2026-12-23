@@ -3,7 +3,7 @@
 import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from '../client.js';
 import { editBlock, findOrderByNumber } from '../tools/estimates.js';
 import { load, save } from './store.js';
-import type { TechUser } from './auth.js';
+import { knownTeam, type TechUser } from './auth.js';
 
 export type Row = Record<string, unknown>;
 export const STATUSES = ['Green', 'Yellow', 'Red', 'NotApplicable'] as const;
@@ -27,8 +27,8 @@ function cached<T>(ttl: number) {
     clear: () => m.clear(),
   };
 }
-const orders = cached<Row>(60_000), inspections = cached<Row[]>(20_000), todays = cached<Row[]>(120_000), templates = cached<Row[]>(600_000), columns = cached<string>(3_600_000);
-export function _clear(): void { for (const c of [orders, inspections, todays, templates, columns]) c.clear(); notFound.clear(); }
+const orders = cached<Row>(60_000), inspections = cached<Row[]>(20_000), todays = cached<Row[]>(120_000), templates = cached<Row[]>(600_000);
+export function _clear(): void { for (const c of [orders, inspections, todays, templates]) c.clear(); notFound.clear(); }
 
 export const getOrder = (id: string): Promise<Row> => orders.get(id, () => shopmonkeyRequest<Row>('GET', `/order/${sp(id)}`));
 export const freshOrder = (id: string): Promise<Row> => { orders.drop(id); return getOrder(id); };
@@ -57,57 +57,45 @@ async function inPool<T, R>(list: T[], n: number, fn: (x: T) => Promise<R>): Pro
   return out;
 }
 
-async function inProgress(): Promise<Row[]> {
-  const id = await columns.get('progress', async () => {
-    const list = await shopmonkeyRequest<Row[]>('GET', '/workflow_status');
-    const hit = rows(list).find((s) => /in progress/i.test(str(s.name)));
-    if (!hit) throw new Error('No "In Progress" column in Shopmonkey');
-    return str(hit.id);
-  });
-  const r = await shopmonkeyRequest<unknown>('GET', `/workflow/list/${sp(id)}`, undefined, { limit: '100' });
-  const list = Array.isArray(r) ? rows(r) : rows((r as Row)?.orders);
-  // Shopmonkey ignores some filters, so check the column here too.
-  return list.filter((o) => o.archived !== true && o.deleted !== true && (o.workflowStatusId == null || o.workflowStatusId === id));
-}
-
-/** Today's appointments plus everything in the In Progress column. The phone sends its own start and end of day. */
+/** Today's calendar, and nothing else. One request: each booking carries its work order, car, customer and technicians. */
 export async function today(user: TechUser, from: string, to: string): Promise<Row> {
   const a = Date.parse(from), b = Date.parse(to);
   if (!(b > a) || b - a > 26 * 3600_000) throw fail(400, 'Bad day');
-  const problems: string[] = [];
-  const list = await todays.get(`${from}|${to}`, async () => {
+  const jobs = await todays.get(`${from}|${to}`, async () => {
     const loc = getDefaultLocationId();
-    const [ap, pr] = await Promise.allSettled([
-      shopmonkeyRequest<Row[]>('POST', '/appointment/search', { where: { startDate: { gte: new Date(a).toISOString(), lte: new Date(b).toISOString() }, ...(loc ? { locationId: loc } : {}) }, limit: 60 }),
-      inProgress(),
-    ]);
-    if (ap.status === 'rejected' && pr.status === 'rejected') throw ap.reason as Error;
-    const byId = new Map<string, Row>();
-    const working = pr.status === 'fulfilled' ? pr.value : [];
-    const known = new Map(working.map((o) => [str(o.id), o]));
-    const appts = (ap.status === 'fulfilled' ? rows(ap.value) : [])
-      .filter((x) => x.orderId && !/cancel|declin/i.test(str(x.confirmationStatus)) && !x.cancellationNote)
-      .filter((x) => { const t = Date.parse(str(x.startDate)); return t >= a && t <= b; })
-      .sort((x, y) => str(x.startDate).localeCompare(str(y.startDate)));
-    await inPool(appts.slice(0, 40), 2, async (x) => {
-      const id = str(x.orderId);
-      try { const o = known.get(id) ?? (await getOrder(id)); if (o.deleted !== true && !byId.has(id)) byId.set(id, card(o, str(x.startDate))); } catch { /* skip one bad order */ }
+    const found = await shopmonkeyRequest<Row[]>('POST', '/appointment/search', {
+      // A week back, so a booking that runs over several days still shows on each of them.
+      where: { startDate: { gte: new Date(a - 7 * 86400_000).toISOString(), lte: new Date(b).toISOString() }, endDate: { gte: new Date(a).toISOString() }, ...(loc ? { locationId: loc } : {}) },
+      orderBy: { startDate: 'desc' }, limit: 100,
     });
-    for (const o of working) if (!byId.has(str(o.id))) byId.set(str(o.id), card(o));
-    const out = [...byId.values()].sort((x, y) => str(x.start ?? '9').localeCompare(str(y.start ?? '9')));
-    if (ap.status === 'rejected') out.push({ problem: "Today's appointments didn't load." });
-    if (pr.status === 'rejected') out.push({ problem: "The In Progress list didn't load." });
-    return out;
+    const byId = new Map<string, Row>();
+    const list = rows(found)
+      .filter((x) => { const s = Date.parse(str(x.startDate)), e = Date.parse(str(x.endDate)) || s; return s <= b && (s >= a || e > a); })
+      .filter((x) => !/cancel|declin/i.test(str(x.confirmationStatus)) && !x.cancellationNote)
+      .sort((x, y) => str(x.startDate).localeCompare(str(y.startDate)));
+    for (const x of list) {
+      if (!x.orderId && !x.customerId) continue; // lunch and other blocks
+      const id = str(x.orderId) || `booking:${str(x.id)}`;
+      const o = { ...((x.order ?? {}) as Row), customer: x.customer };
+      if ((o as Row).deleted === true || byId.has(id)) continue;
+      const v = (x.vehicle ?? {}) as Row;
+      byId.set(id, {
+        ...card(o, str(x.startDate)), id: x.orderId ?? null,
+        vehicle: str((o as Row).generatedVehicleName) || [v.year, v.make, v.model].filter(Boolean).join(' ') || 'Vehicle not set',
+        earlier: Date.parse(str(x.startDate)) < a,
+        techs: [...new Set([...((o as Row).assignedTechnicianIds as string[] ?? []), ...rows(x.technicians).map((t) => str(t.id))])],
+      });
+    }
+    return [...byId.values()];
   });
-  const jobs = list.filter((x) => { if (x.problem) { problems.push(str(x.problem)); return false; } return true; });
-  const strip = ({ techs: _t, ...rest }: Row): Row => rest;
+  const who = knownTeam();
+  const out = (j: Row): Row => { const { techs, ...rest } = j; return { ...rest, techs: (techs as string[]).map((t) => who?.find((m) => m.id === t)?.name.split(' ')[0]).filter(Boolean) }; };
   const has = (j: Row) => (j.techs as string[]).length > 0;
   const mine = user.shopId ? jobs.filter((j) => (j.techs as string[]).includes(user.shopId!)) : [];
-  return {
-    mine: mine.map(strip), open: jobs.filter((j) => !has(j)).map(strip),
-    others: jobs.filter((j) => has(j) && !mine.includes(j)).map(strip), problems,
-  };
+  return { mine: mine.map(out), open: jobs.filter((j) => !has(j)).map(out), others: jobs.filter((j) => has(j) && !mine.includes(j)).map(out) };
 }
+/** Something about this order changed: read it again next time. */
+export function changed(orderId: string): void { orders.drop(orderId); todays.clear(); }
 
 const notFound = new Map<string, number>();
 const finding = new Map<string, Promise<string>>();
@@ -149,7 +137,7 @@ export function getInspections(o: Row, fresh = false): Promise<Row[]> {
   });
 }
 
-export async function job(id: string): Promise<Row> {
+export async function job(id: string, user?: TechUser): Promise<Row> {
   const o = await freshOrder(id);
   if (o.deleted === true) throw fail(404, 'That job was deleted.');
   const services = rows(await shopmonkeyRequest<Row[]>('GET', `/order/${sp(id)}/service`));
@@ -163,6 +151,8 @@ export async function job(id: string): Promise<Row> {
     total: typeof o.totalCostCents === 'number' ? o.totalCostCents / 100 : null, canEdit: !editBlock(o), blocked: editBlock(o),
     services: services.map((s) => ({
       id: s.id, name: str(s.name), note: str(s.note), recommended: s.recommended === true, declined: s.authorizationStatus === 'Declined',
+      techs: [...new Set(rows(s.labors).map((l) => str(l.technicianId)).filter(Boolean))].map((t) => (t === user?.shopId ? 'You' : knownTeam()?.find((m) => m.id === t)?.name.split(' ')[0] ?? 'Another tech')),
+      waiting: rows(s.labors).some((l) => !l.technicianId), laborIds: rows(s.labors).map((l) => l.id),
       hours: rows(s.labors).reduce((n, l) => n + Number(l.hours ?? 0), 0),
       dollars: (Number(s.calculatedLaborCents ?? 0) + Number(s.calculatedPartsCents ?? 0) + Number(s.calculatedTiresCents ?? 0) + Number(s.calculatedFeeCents ?? 0)) / 100,
       parts: [...rows(s.parts), ...rows(s.tires)].map((p) => ({ name: str(p.name), number: str(p.partNumber), qty: Number(p.quantity ?? 1) })),

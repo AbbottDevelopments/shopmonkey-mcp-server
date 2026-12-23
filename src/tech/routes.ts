@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentUser, isSecure } from '../web/auth.js';
-import { clearTechCookie, techCookie, techLogin, techUser } from './auth.js';
+import { acceptInvite, checkInvite, clearTechCookie, invite, listTeam, removeAccount, techLogin, techUser, type TechUser } from './auth.js';
+import * as clock from './clock.js';
 import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
 import { editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
@@ -26,6 +27,7 @@ async function body(req: IncomingMessage, limit = 50_000): Promise<Row> {
   try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown; if (v && typeof v === 'object' && !Array.isArray(v)) return v as Row; } catch { /* below */ }
   throw fail(400, 'Bad JSON');
 }
+const who = (u: TechUser): Row => ({ name: u.name, role: u.role, linked: !!u.shopId });
 const id = (x: unknown): string => { if (typeof x !== 'string' || !UUID.test(x)) throw fail(400, 'Bad id'); return x.toLowerCase(); };
 
 export async function handleTech(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
@@ -45,22 +47,34 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
 
     if (route === 'login' && post) {
       const b = await body(req, 10_000);
-      const u = techLogin(req, String(b.username ?? ''), String(b.password ?? ''));
-      if (u === 'locked') throw fail(429, 'Too many attempts. Try again in 15 minutes.');
-      if (!u) throw fail(401, 'Wrong name or password.');
-      return json(res, 200, { name: u.name, role: u.role, linked: !!u.shopId }, { 'Set-Cookie': techCookie(u, secure) });
+      const r = await techLogin(req, String(b.email ?? ''), String(b.password ?? ''));
+      return json(res, 200, who(r.user), { 'Set-Cookie': r.cookie(secure) });
+    }
+    if (route === 'setup/check' && post) return json(res, 200, await checkInvite(String((await body(req)).token ?? '')));
+    if (route === 'setup' && post) {
+      const b = await body(req), r = await acceptInvite(String(b.token ?? ''), String(b.password ?? ''));
+      return json(res, 200, who(r.user), { 'Set-Cookie': r.cookie(secure) });
     }
     if (route === 'logout' && post) return json(res, 200, { ok: true }, { 'Set-Cookie': clearTechCookie(secure) });
 
     /* ---- advisors only: uses the estimator's own sign-in ---- */
     if (route === 'bay' || route.startsWith('bay/')) {
-      if (!currentUser(req)) throw fail(401, 'Sign in to the estimator first.');
+      const boss = currentUser(req);
+      if (!boss) throw fail(401, 'Sign in to the estimator first.');
+      if (route.startsWith('bay/team')) {
+        if (!boss.admin) throw fail(403, 'Only admins can manage technician logins.');
+        if (route === 'bay/team' && get) return json(res, 200, { team: await listTeam() });
+        const shopId = id((await body(req)).id);
+        if (route === 'bay/team/invite' && post) return json(res, 200, { path: `/tech#/setup/${await invite(shopId)}` });
+        if (route === 'bay/team/remove' && post) { await removeAccount(shopId); return json(res, 200, { ok: true }); }
+        throw fail(404, 'Not found');
+      }
       const s = await load(), all = Object.values(s.findings);
       if (route === 'bay/count' && get) return json(res, 200, { count: new Set(all.filter((f) => !f.done && !['waiting', 'pricing', 'already'].includes(f.state)).map((f) => f.orderId)).size });
       if (route === 'bay' && get) {
         const photos = Object.values(s.photos);
         const recent = all.filter((f) => !f.done || Date.now() - f.at < 14 * 86400_000).sort((a, b) => b.at - a.at).slice(0, 300);
-        return json(res, 200, { findings: recent.map((f) => ({ ...f, photos: photos.filter((x) => x.itemId === f.itemId).map((x) => x.id) })) });
+        return json(res, 200, { admin: boss.admin, findings: recent.map((f) => ({ ...f, photos: photos.filter((x) => x.itemId === f.itemId).map((x) => x.id) })) });
       }
       const b = await body(req);
       if (route === 'bay/show' && post) { await showJob(String(b.key)); return json(res, 200, { ok: true }); }
@@ -69,15 +83,19 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       throw fail(404, 'Not found');
     }
 
-    const user = techUser(req);
+    const user = await techUser(req);
     if (!user) throw fail(401, 'Please sign in.');
-    if (route === 'me' && get) return json(res, 200, { name: user.name, role: user.role, linked: !!user.shopId });
+    if (route === 'me' && get) return json(res, 200, who(user));
     if (route === 'today' && get) return json(res, 200, await today(user, url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''));
+    if (route === 'clock' && get) return json(res, 200, { clock: await clock.status(user) });
+    if (route === 'clock/on' && post) { const b = await body(req); return json(res, 200, await clock.on(user, id(b.orderId), id(b.serviceId), { mode: b.mode ? String(b.mode) : undefined, swap: b.swap === true })); }
+    if (route === 'clock/off' && post) { await body(req); return json(res, 200, { clock: await clock.off(user) }); }
+    if (route === 'assign' && post) return json(res, 200, await clock.assign(user, id((await body(req)).orderId)));
     if (route === 'find' && get) return json(res, 200, { id: await findJob(url.searchParams.get('q') ?? '') });
     if (route === 'templates' && get) return json(res, 200, { templates: await listTemplates() });
     if (route === 'job' && get) {
       const o = id(url.searchParams.get('id'));
-      const [j, ph, s] = [await job(o), await photosFor(o), await load()];
+      const [j, ph, s] = [await job(o, user), await photosFor(o), await load()];
       return json(res, 200, { ...j, photos: ph.map((x) => ({ id: x.id, itemId: x.itemId, mine: x.by === user.name })), findings: Object.values(s.findings).filter((f) => f.orderId === o).map((f) => ({ itemId: f.itemId, state: f.state })) });
     }
     if (route.startsWith('photo/') && get) {
@@ -126,7 +144,7 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     throw fail(404, 'Not found');
   } catch (e) {
     const status = (e as { status?: number }).status ?? 502;
-    if (!res.headersSent) json(res, status, { error: (e as Error).message }); else res.end();
+    if (!res.headersSent) json(res, status, { error: (e as Error).message, code: (e as { code?: unknown }).code }); else res.end();
     return true;
   }
 }

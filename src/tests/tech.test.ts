@@ -5,10 +5,10 @@ import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fakeWorld, ID } from './tech-fake.js';
+import { fakeWorld, ID, SVC, SVC1 } from './tech-fake.js';
 import { handleTech } from '../tech/routes.js';
 import { handleWeb } from '../web/routes.js';
-import { techUsers } from '../tech/auth.js';
+import { _resetAuth, team } from '../tech/auth.js';
 import { _reset, load, save } from '../tech/store.js';
 import { _clear } from '../tech/shop.js';
 import { tick, startQueue, checkJob, pricingRules } from '../tech/price.js';
@@ -18,42 +18,70 @@ import { _resetLibrary } from '../tools/library.js';
 
 type Row = Record<string, any>;
 describe('technician tool', () => {
-  let f: ReturnType<typeof fakeWorld>, server: Server, base: string, kamal: string, advisor: string;
+  let f: ReturnType<typeof fakeWorld>, server: Server, base: string, kamal: string, advisor: string, admin: string;
   const send = async (p: string, body?: unknown, cookie = kamal) => { const r = await f.real(base + p, body === undefined ? { headers: { cookie } } : { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }); return { status: r.status, body: (await r.json().catch(() => ({}))) as Row, headers: r.headers }; };
+  const link = async (id: string) => (await send('/tech/api/bay/team/invite', { id }, admin)).body.path.split('/setup/')[1] as string;
+  const join = async (id: string) => (await send('/tech/api/setup', { token: await link(id), password: 'good-pass' }, '')).headers.get('set-cookie')!.split(';')[0];
   const day = () => { const a = new Date(Date.now() - 6 * 3600e3), b = new Date(Date.now() + 6 * 3600e3); return `from=${a.toISOString()}&to=${b.toISOString()}`; };
   const start = async (order = ID.open) => (await send('/tech/api/start', { orderId: order, templateId: ID.tpl })).body;
   const set = (i: Row, n: number, status: string, note = '') => send('/tech/api/item', { orderId: ID.open, inspectionId: i.id, itemId: i.items[n].id, status, note });
 
   beforeEach(async () => {
-    Object.assign(process.env, { SHOPMONKEY_API_KEY: 'k', ANTHROPIC_API_KEY: 'a', TECH_PRICE_DELAY_MS: '0', DATA_DIR: mkdtempSync(path.join(tmpdir(), 'tech-')), APP_USERS: 'sam:pw1,tj:pw2:admin', TECH_USERS: `kamal:pa:ss:${ID.kamal},mike:other,dylan:third` });
+    Object.assign(process.env, { SHOPMONKEY_API_KEY: 'k', ANTHROPIC_API_KEY: 'a', TECH_PRICE_DELAY_MS: '0', DATA_DIR: mkdtempSync(path.join(tmpdir(), 'tech-')), APP_USERS: 'sam:pw1,tj:pw2:admin' });
     delete process.env.TECH_HIDE_NEW_JOBS;
-    f = fakeWorld(); _reset(); _clear(); _setHistory([]); _resetKnowledge([]); _resetLibrary([]);
+    f = fakeWorld(); _reset(); _resetAuth(); _clear(); _setHistory([]); _resetKnowledge([]); _resetLibrary([]);
     server = createServer(async (q, s) => { if (await handleTech(q, s)) return; if (!(await handleWeb(q, s))) { s.writeHead(404); s.end(); } });
     await new Promise<void>((r) => server.listen(0, r)); base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-    kamal = (await send('/tech/api/login', { username: 'Kamal', password: 'pa:ss' }, '')).headers.get('set-cookie')!.split(';')[0];
     advisor = (await send('/api/login', { username: 'sam', password: 'pw1' }, '')).headers.get('set-cookie')!.split(';')[0];
+    admin = (await send('/api/login', { username: 'tj', password: 'pw2' }, '')).headers.get('set-cookie')!.split(';')[0];
+    kamal = await join(ID.kamal);
   });
-  afterEach(async () => { f.restore(); await new Promise((r) => server.close(r)); for (const k of ['SHOPMONKEY_API_KEY', 'ANTHROPIC_API_KEY', 'TECH_PRICE_DELAY_MS', 'DATA_DIR', 'APP_USERS', 'TECH_USERS']) delete process.env[k]; });
+  afterEach(async () => { f.restore(); await new Promise((r) => server.close(r)); for (const k of ['SHOPMONKEY_API_KEY', 'ANTHROPIC_API_KEY', 'TECH_PRICE_DELAY_MS', 'DATA_DIR', 'APP_USERS']) delete process.env[k]; });
 
-  it('reads technician accounts, with colons in passwords and an optional Shopmonkey id', () => {
-    assert.deepEqual(techUsers().get('kamal'), { password: 'pa:ss', shopId: ID.kamal }); assert.deepEqual(techUsers().get('mike'), { password: 'other', shopId: undefined });
+  it('makes logins only for active Shopmonkey technicians, only by admins, with links that work once', async () => {
+    assert.equal((await send('/tech/api/bay/team', undefined, advisor)).status, 403); assert.equal((await send('/tech/api/bay/team/invite', { id: ID.mike }, kamal)).status, 401);
+    const t = (await send('/tech/api/bay/team', undefined, admin)).body.team as Row[]; assert.deepEqual(t.map((x) => [x.name, x.state]), [['Kamal Rana', 'ready'], ['Mike M', 'none']]);
+    assert.equal((await send('/tech/api/bay/team/invite', { id: '30000000-0000-4000-8000-000000000009' }, admin)).status, 404);
+    const old = await link(ID.mike), token = await link(ID.mike);
+    assert.equal((await send('/tech/api/setup/check', { token: old }, '')).status, 410, 'a new link cancels the old one');
+    assert.deepEqual((await send('/tech/api/setup/check', { token }, '')).body, { name: 'Mike M', email: 'mike@shop.test' });
+    assert.equal((await send('/tech/api/setup', { token, password: 'short' }, '')).status, 400); assert.equal((await send('/tech/api/setup', { token, password: 'long-enough' }, '')).status, 200); assert.equal((await send('/tech/api/setup', { token, password: 'long-enough' }, '')).status, 410);
+    assert.equal((await send('/tech/api/login', { email: 'Mike@shop.test', password: 'long-enough' }, '')).body.linked, true);
   });
-  it('keeps the two sign-ins apart', async () => {
-    assert.equal((await send('/tech/api/me', undefined, '')).status, 401);
-    for (const p of ['/api/me', '/api/estimates', '/api/kb', '/tech/api/bay', '/tech/api/bay/count']) assert.equal((await send(p)).status, 401, `${p} must refuse a technician`);
-    assert.equal((await send('/api/me', undefined, kamal.replace('tt_session', 'ed_session'))).status, 401, 'a renamed technician cookie is not an estimator session');
-    assert.equal((await send('/tech/api/me', undefined, advisor.replace('ed_session', 'tt_session'))).status, 401);
+  it('keeps the two sign-ins apart, and follows Shopmonkey when someone is turned off', async () => {
+    assert.equal((await send('/tech/api/me', undefined, '')).status, 401); assert.equal((await send('/tech/api/me')).status, 200);
+    for (const p of ['/api/me', '/api/estimates', '/api/kb', '/tech/api/bay', '/tech/api/bay/team']) assert.equal((await send(p)).status, 401, `${p} must refuse a technician`);
+    assert.equal((await send('/api/me', undefined, kamal.replace('tt_session', 'ed_session'))).status, 401); assert.equal((await send('/tech/api/me', undefined, advisor.replace('ed_session', 'tt_session'))).status, 401);
     assert.equal((await send('/tech/api/me', undefined, advisor)).body.role, 'advisor');
-    process.env.TECH_USERS = 'mike:other'; assert.equal((await send('/tech/api/me')).status, 401, 'removed technicians are signed out');
+    const again = await join(ID.kamal); assert.equal((await send('/tech/api/me')).status, 401, 'a new password signs out the old phone'); assert.equal((await send('/tech/api/me', undefined, again)).status, 200);
+    f.users.find((u) => u.id === ID.kamal)!.active = false; _resetAuth(); await team();
+    assert.equal((await send('/tech/api/me', undefined, again)).status, 401); assert.equal((await send('/tech/api/login', { email: 'kamal@shop.test', password: 'good-pass' }, '')).status, 403);
   });
   it('locks one person out after 8 wrong passwords, not the whole shop', async () => {
-    for (let i = 0; i < 8; i++) await send('/tech/api/login', { username: 'mike', password: 'x' }, '');
-    assert.equal((await send('/tech/api/login', { username: 'mike', password: 'other' }, '')).status, 429);
-    assert.equal((await send('/tech/api/login', { username: 'kamal', password: 'pa:ss' }, '')).status, 200);
+    await join(ID.mike); for (let i = 0; i < 8; i++) await send('/tech/api/login', { email: 'mike@shop.test', password: 'x' }, '');
+    assert.equal((await send('/tech/api/login', { email: 'mike@shop.test', password: 'good-pass' }, '')).status, 429);
+    assert.equal((await send('/tech/api/login', { email: 'kamal@shop.test', password: 'good-pass' }, '')).status, 200);
+  });
+  it('clocks on to one repair, assigns it, and only ever runs one clock', async () => {
+    const mike = await join(ID.mike), on = (orderId: string, serviceId: string, extra = {}, who = mike) => send('/tech/api/clock/on', { orderId, serviceId, ...extra }, who);
+    assert.equal((await on(ID.other, SVC, {}, advisor)).status, 403);
+    const [a, b] = await Promise.all([on(ID.other, SVC), on(ID.other, SVC)]); assert.equal(a.status, 200); assert.equal(b.status, 200); assert.equal(f.clock.length, 1, 'a double tap is one entry');
+    assert.deepEqual([f.clock[0].activity, f.clock[0].laborId, f.clock[0].technicianId], ['Labor', 'l2', ID.mike]); assert.equal(f.services[ID.other][0].labors[0].technicianId, ID.mike);
+    assert.equal((await on(ID.open, SVC1)).body.code, 'assigned'); assert.equal((await on(ID.open, SVC1, { mode: 'help' })).body.code, 'active'); assert.equal(f.clock.filter((t) => t.inProgress).length, 1);
+    assert.equal((await on(ID.open, SVC1, { mode: 'help', swap: true })).status, 200); assert.equal(f.clock.filter((t) => t.inProgress).length, 1); assert.equal(f.services[ID.open][0].labors[0].technicianId, ID.kamal, 'helping leaves the assignment alone');
+    assert.equal((await send('/tech/api/clock', undefined, mike)).body.clock.number, '1042');
+    await send('/tech/api/clock/off', {}, mike); assert.equal((await send('/tech/api/clock', undefined, mike)).body.clock, null);
+    assert.equal((await on(ID.paid, SVC)).status, 409, 'nothing on a paid invoice');
+  });
+  it('falls back to the whole job if Shopmonkey refuses the detailed entry', async () => {
+    f.w.noService = true; assert.equal((await send('/tech/api/clock/on', { orderId: ID.open, serviceId: SVC1 })).status, 200); assert.equal(f.clock[0].activity, 'Order'); assert.equal(f.clock[0].orderId, ID.open);
+  });
+  it('assigns only what nobody has', async () => {
+    assert.equal((await send('/tech/api/assign', { orderId: ID.other })).body.assigned, 1); assert.equal(f.services[ID.other][0].labors[0].technicianId, ID.kamal); assert.equal((await send('/tech/api/assign', { orderId: ID.other })).status, 409);
   });
   it('lists today, split by technician, with no private customer details', async () => {
     const r = await send('/tech/api/today?' + day()); const t = JSON.stringify(r.body);
-    assert.deepEqual(r.body.mine.map((x: Row) => x.number), ['1042']); assert.deepEqual(r.body.open.map((x: Row) => x.number), ['1050']); assert.equal(r.body.open[0].title, 'Tire swap');
+    assert.deepEqual(r.body.mine.map((x: Row) => x.number), ['1042']); assert.deepEqual(r.body.open.map((x: Row) => x.number), ['1050', '']); assert.equal(r.body.open[1].vehicle, '2015 Ford Focus'); assert.deepEqual(f.w.log.filter((x) => /order|workflow/.test(x)), [], 'the calendar is the only thing read'); assert.equal(r.body.open[0].title, 'Tire swap');
     const j = JSON.stringify((await send('/tech/api/job?id=' + ID.open)).body);
     for (const x of [t, j]) { assert.ok(!/Secretname|6045550199|secret\.test/.test(x), 'no last name, phone or email'); }
     assert.match(j, /Priya/);
@@ -121,7 +149,7 @@ describe('technician tool', () => {
     assert.equal((await send('/tech/api/photo', { ...b, id: randomUUID(), data: Buffer.alloc(400).toString('base64') })).status, 400);
     assert.equal((await send('/tech/api/photo', { ...b, id: '../../x' })).status, 400);
     const get = (cookie: string) => f.real(`${base}/tech/api/photo/${id}`, { headers: { cookie } }); assert.equal((await get('')).status, 401); assert.equal((await get(kamal)).headers.get('content-type'), 'image/jpeg');
-    const mike = (await send('/tech/api/login', { username: 'dylan', password: 'third' }, '')).headers.get('set-cookie')!.split(';')[0];
+    const mike = await join(ID.mike);
     assert.equal((await send('/tech/api/photo/delete', { id }, mike)).status, 403); assert.equal((await send('/tech/api/photo/delete', { id })).status, 200);
   });
   it('serves the pages with security headers', async () => {
