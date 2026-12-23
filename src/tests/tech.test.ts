@@ -11,7 +11,7 @@ import { handleWeb } from '../web/routes.js';
 import { _resetAuth, team } from '../tech/auth.js';
 import { _reset, load, save } from '../tech/store.js';
 import { _clear } from '../tech/shop.js';
-import { tick, startQueue, checkJob, pricingRules } from '../tech/price.js';
+import { tick, startQueue, checkJob, plainJob, pricingRules } from '../tech/price.js';
 import { _setHistory } from '../tools/history.js';
 import { _resetKnowledge } from '../tools/knowledge.js';
 import { _resetLibrary } from '../tools/library.js';
@@ -158,6 +158,11 @@ describe('technician tool', () => {
     const good = { name: 'Job', labor: [{ name: 'x', hours: 1 }], parts: [] }; assert.ok(checkJob(good));
     for (const bad of [{ ...good, labor: [] }, { ...good, labor: [{ name: 'x', hours: 900 }] }, { ...good, labor: [{ name: 'x' }] }, { ...good, parts: [{ name: 'p', quantity: 1, retailPriceDollars: 0 }] }, { ...good, name: ' ' }]) assert.throws(() => checkJob(bad));
     assert.match(pricingRules(), /\$180/); assert.doesNotMatch(pricingRules(), /WORKFLOW FOR AN ESTIMATE/);
+  });
+  it('puts the shop\'s own invoices first, and searches them without the side', async () => {
+    assert.equal(plainJob('Front CV axle replacement (driver side)'), 'Front CV axle replacement'); assert.equal(plainJob("Replace driver's side rear wheel bearing"), 'Replace rear wheel bearing'); assert.equal(plainJob('Left front sway bar link'), 'front sway bar link'); assert.equal(plainJob('Power steering pump'), 'Power steering pump');
+    const i = await start(); f.w.jobs = (m) => [{ itemIds: [m.findings[0].itemId], alreadyOnJob: false, name: 'Axle', basis: 'Invoice 4016', labor: [{ name: 'x', hours: 3, rateDollars: 180 }] }];
+    await set(i, 0, 'Red', 'Axle'); await tick(); assert.match(String(f.models.at(-1)!.system), /PAST INVOICES COME FIRST/); assert.equal((await send('/tech/api/bay', undefined, advisor)).body.findings[0].jobs[0].basis, 'Invoice 4016');
   });
   it('does not price twice after a restart in the middle', async () => {
     const i = await start(); await set(i, 0, 'Red');

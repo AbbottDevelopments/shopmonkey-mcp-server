@@ -59,7 +59,7 @@ async function draw(force) {
       const right = h("div", "act"), jobs = f.jobs || [], what = h("div", "");
       for (const j of jobs) {
         if (shown.has(j.serviceId)) { what.append(h("div", "soft", `Included in ${j.name}`)); continue; } shown.add(j.serviceId);
-        const line = h("div", "soft", `${j.name}${j.dollars != null ? ", " + money(j.dollars) : ""}. ${j.partial ? "Only partly added." : j.hidden ? "Hidden from the customer." : "On the customer's estimate."}`); line.style.marginTop = "4px"; what.append(line);
+        const line = h("div", "soft", `${j.name}${j.dollars != null ? ", " + money(j.dollars) : ""}. ${j.partial ? "Only partly added." : j.hidden ? "Hidden from the customer." : "On the customer's estimate."}`); line.style.marginTop = "4px"; what.append(line); if (j.basis) what.append(h("div", "soft", "Based on: " + j.basis));
         if (j.hidden && !j.partial) { const ask = h("button", "", jobs.length > 1 ? "Show " + j.name : "Show to customer"); ask.style.marginTop = "6px"; const slot = h("div", "", ask); ask.onclick = () => { asking = true; slot.replaceChildren(h("div", "", "The customer will see this on their estimate."), act("Yes, show it", true, () => api("bay/show", { serviceId: j.serviceId })), " ", act("Not yet", false, async () => {})); }; what.append(slot); }
       }
       if (f.state === "failed" && !jobs.some((j) => j.partial)) right.append(act("Try again", false, () => api("bay/retry", { key: f.key })));
