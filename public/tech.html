@@ -100,8 +100,8 @@ async function api(path, body) {
     r = await fetch("/tech/api/" + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch { throw Object.assign(new Error("No signal. Try again in a moment."), { offline: true }); }
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== "login") { me = null; login(); throw Object.assign(new Error("Please sign in again."), { status: 401 }); }
-  if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong. Try again."), { status: r.status });
+  if (r.status === 401 && path !== "login" && !path.startsWith("setup")) { me = null; login(); throw Object.assign(new Error("Please sign in again."), { status: 401 }); }
+  if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong. Try again."), { status: r.status, code: d.code });
   return d;
 }
 
@@ -155,19 +155,60 @@ function login() {
   const err = h("p.err.small", { role: "alert" });
   show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
     e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
-    try { me = await api("login", { username: f.u.value, password: f.p.value }); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+    try { me = await api("login", { email: f.u.value, password: f.p.value }); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
   } }, h("h1", {}, "TJ Auto tech tool"),
-  h("div", {}, h("label", { for: "u" }, "Name"), h("input", { id: "u", name: "u", autocomplete: "username", autocapitalize: "none", required: true })),
+  h("div", {}, h("label", { for: "u" }, "Shopmonkey email"), h("input", { id: "u", name: "u", type: "email", autocomplete: "username", autocapitalize: "none", required: true })),
   h("div", {}, h("label", { for: "p" }, "Password"), h("input", { id: "p", name: "p", type: "password", autocomplete: "current-password", required: true })),
-  h("button.main", { type: "submit" }, "Sign in"), err));
+  h("button.main", { type: "submit" }, "Sign in"), err, h("p.soft.small", {}, "First time, or forgot your password? Ask the office for a sign-in link.")));
+}
+async function setup(token) {
+  const v = ++view, err = h("p.err.small", { role: "alert" }); show(h("p.soft", {}, "Checking your link…"));
+  let who; try { who = await api("setup/check", { token }); } catch (e) { if (v === view) show(h("h1", { style: "margin-top:14vh" }, "This link doesn't work"), h("p", {}, e.message), h("button", { onclick: () => { location.hash = "#/"; } }, "Go to sign in")); return; }
+  if (v !== view) return;
+  show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
+    try { me = await api("setup", { token, password: f.p.value }); history.replaceState(null, "", "/tech#/"); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+  } }, h("h1", {}, "Hi " + who.name.split(" ")[0]), h("p.soft", {}, "Choose a password for the tech tool. Don't reuse your Shopmonkey one."),
+  h("div", {}, h("label", { for: "u" }, "Shopmonkey email"), h("input", { id: "u", name: "u", type: "email", autocomplete: "username", value: who.email, readonly: true })),
+  h("div", {}, h("label", { for: "p" }, "New password, 8 characters or more"), h("input", { id: "p", name: "p", type: "password", autocomplete: "new-password", minlength: "8", required: true })),
+  h("button.main", { type: "submit" }, "Save and open"), err));
+}
+
+/* ---- time clock ---- */
+let clk = null;
+const ran = () => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(clk.since)) / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
+setInterval(() => { if (clk) document.querySelectorAll(".ran").forEach((x) => { x.textContent = ran(); }); }, 10000);
+function choose(text, ...opts) {
+  return new Promise((ok) => {
+    const d = $("#viewer"), end = (x) => { d.onclose = null; d.close(); ok(x); }; d.onclose = () => ok(null);
+    d.setAttribute("aria-label", "Clock on"); d.replaceChildren(h("p", { style: "padding:8px 6px 16px;font-weight:600" }, text), h("div", { style: "display:flex;flex-direction:column;gap:10px" }, opts.map(([label, val], n) => h(n ? "button" : "button.main", { onclick: () => end(val) }, label)), h("button.text", { onclick: () => end(null) }, "Cancel")));
+    d.showModal();
+  });
+}
+async function clockOn(id, serviceId, opt = {}) {
+  try { const r = await api("clock/on", { orderId: id, serviceId, ...opt }); clk = r.clock; say(r.warning || "Clocked on"); return true; }
+  catch (e) {
+    if (e.code === "assigned") { const mode = await choose(e.message, ["Take it over", "take"], ["Help out, leave it with them", "help"]); return mode ? clockOn(id, serviceId, { ...opt, mode }) : false; }
+    if (e.code === "active") return (await choose(e.message + " Switch to this one?", ["Switch", true])) ? clockOn(id, serviceId, { ...opt, swap: true }) : false;
+    say(e.message, 8000); return false;
+  }
+}
+async function clockOff() { try { await api("clock/off", {}); clk = null; say("Clocked off"); return true; } catch (e) { say(e.message, 8000); return false; } }
+function clockCard(done) {
+  if (!clk) return null;
+  return h("div", { style: "background:var(--ink);color:var(--bg);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px" },
+    h("div.row", { style: "align-items:flex-start" }, h("div", {}, h("div.small", { style: "color:#4b4f58" }, clk.number ? "Clocked on, RO " + clk.number : "Clocked in"), h("div", { style: "font-size:18px;font-weight:600" }, clk.vehicle || "Shop time")), h("div.num.ran", { style: "font-size:26px;font-weight:600;line-height:1.2" }, ran())),
+    h("div", { style: "display:flex;gap:10px" }, clk.orderId && h("a.btn", { href: "#/job/" + clk.orderId, style: "flex:1;background:var(--bg);border-color:var(--bg)" }, "Open job"),
+      h("button", { style: "flex:1;color:var(--bg)", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await clockOff()) done(); else b.disabled = false; } }, "Clock off")));
 }
 
 /* ---- today ---- */
 function jobRow(j) {
   const insp = j.inspection === "Completed" ? "Inspection done" : j.inspection === "NotCompleted" ? "Inspection started" : "";
-  return h("a.job", { href: "#/job/" + j.id }, h("span.when.num", {}, j.start ? clock(j.start) : "In shop"),
-    h("span.grow", {}, h("span.b", { style: "display:block" }, j.vehicle), h("span.soft.small", { style: "display:block;overflow-wrap:anywhere" }, [j.first, j.title].filter(Boolean).join(", ")), insp && h("span.soft.small", { style: "display:block" }, insp)),
-    h("span.soft.small.num", { style: "text-align:right" }, "RO " + j.number, j.hours ? h("span", { style: "display:block" }, hours(j.hours)) : ""));
+  const inside = [h("span.when.num", {}, j.earlier ? "Since " + new Date(j.start).toLocaleDateString("en-CA", { weekday: "short" }) : clock(j.start)),
+    h("span.grow", {}, h("span.b", { style: "display:block" }, j.vehicle), h("span.soft.small", { style: "display:block;overflow-wrap:anywhere" }, [j.first, j.title].filter(Boolean).join(", ")), (insp || j.techs.length > 0) && h("span.soft.small", { style: "display:block" }, [j.techs.join(" and "), insp].filter(Boolean).join(", "))),
+    h("span.soft.small.num", { style: "text-align:right" }, j.id ? "RO " + j.number : "No RO yet", j.hours ? h("span", { style: "display:block" }, hours(j.hours)) : "")];
+  return j.id ? h("a.job", { href: "#/job/" + j.id }, inside) : h("div.job", {}, inside);
 }
 async function today() {
   const v = ++view, list = h("div", { style: "display:flex;flex-direction:column;gap:22px" }, h("p.soft", {}, "Loading today's jobs…")), err = h("p.err.small", { role: "alert" });
@@ -176,13 +217,15 @@ async function today() {
     try { const r = await api("find?q=" + encodeURIComponent(f.q.value)); location.hash = "#/job/" + r.id; } catch (x) { err.textContent = x.message; } b.disabled = false; b.textContent = "Open";
   };
   show(h("div.row", {}, h("h1", {}, "Today"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
-    h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", inputmode: "numeric", "aria-label": "RO number", placeholder: "RO number", required: true }), h("button.main", { type: "submit" }, "Open")), err, list);
+    h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", inputmode: "numeric", "aria-label": "RO number", placeholder: "RO number", required: true }), h("button.main", { type: "submit" }, "Open")), err, h("div", { id: "clk" }), list);
+  const drawClock = () => { const c = $("#clk"); if (c && v === view) { c.replaceChildren(...[clockCard(drawClock)].filter(Boolean)); c.hidden = !clk; } };
+  drawClock(); if (me.linked) api("clock").then((r) => { clk = r.clock; drawClock(); }).catch(() => {});
   const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setHours(23, 59, 59, 999);
   try {
     const d = await api(`today?from=${encodeURIComponent(a.toISOString())}&to=${encodeURIComponent(b.toISOString())}`); if (v !== view) return;
     const part = (t, xs) => xs.length && h("section", {}, h("h2", {}, t), xs.map(jobRow));
-    const parts = [me.linked && part("Your jobs", d.mine), part("No tech assigned", d.open), part(me.linked ? "Other techs" : "All assigned jobs", d.others)].filter(Boolean);
-    list.replaceChildren(...d.problems.map((x) => h("p.err.small", {}, x)), ...(parts.length ? parts : [h("p.soft", {}, "Nothing booked or in progress today. Open a job by its RO number.")]));
+    const parts = [me.linked && part("Your jobs", d.mine), part("No tech assigned", d.open), part(me.linked ? "Other techs" : "Assigned", d.others)].filter(Boolean);
+    list.replaceChildren(...(parts.length ? parts : [h("p.soft", {}, "Nothing on the calendar today. Open a job by its RO number.")]));
   } catch (e) { if (v === view) list.replaceChildren(h("p.err", {}, e.message), h("button", { onclick: today }, "Try again")); }
 }
 
@@ -201,7 +244,8 @@ async function copy(text) {
 }
 async function jobView(id) {
   const v = ++view; show(h("a.back", { href: "#/" }, "Back to today"), h("p.soft", {}, "Opening the job…"));
-  let j; try { j = await loadJob(id); } catch (e) { if (v === view) show(h("a.back", { href: "#/" }, "Back to today"), h("p.err", {}, e.message), h("button", { onclick: () => jobView(id) }, "Try again")); return; }
+  let j; const ck = me.linked ? api("clock").then((r) => { clk = r.clock; }).catch(() => {}) : null;
+  try { j = await loadJob(id); await ck; } catch (e) { if (v === view) show(h("a.back", { href: "#/" }, "Back to today"), h("p.err", {}, e.message), h("button", { onclick: () => jobView(id) }, "Try again")); return; }
   if (v !== view) return;
   const err = h("p.err.small", { role: "alert" });
   const insp = j.inspections.map((i) => {
@@ -209,15 +253,19 @@ async function jobView(id) {
     return h("a.btn.main", { href: `#/insp/${j.id}/${i.id}`, style: "min-height:60px;justify-content:space-between" }, h("span", {}, i.name), h("span.num", { style: "font-weight:500" }, i.completed ? "Done" : `${n} of ${i.items.length}`));
   });
   const real = j.services.filter((s) => !s.recommended && !s.declined), rec = j.services.filter((s) => s.recommended && !s.declined);
+  const onIt = (s) => clk && clk.orderId === j.id && (clk.serviceId === s.id || s.laborIds.includes(clk.laborId));
+  const press = (label, main, fn) => h(main ? "button.main" : "button", { style: "min-width:116px", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await fn()) jobView(id); else b.disabled = false; } }, label);
   const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
-    h("div.soft.small.num", {}, hours(s.hours) + " quoted"), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
-    s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")));
+    h("div.soft.small.num", {}, [hours(s.hours) + " quoted", s.techs.join(" and ")].filter(Boolean).join(", ")), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
+    s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")),
+    me.linked && j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => clockOn(j.id, s.id))));
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
     j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
     insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
     j.inspectionProblem && h("p.err.small", {}, j.inspectionProblem), err,
-    h("section", {}, h("h2", {}, "Work on this job"), real.length ? real.map(line) : h("p.soft", {}, "Nothing added yet.")),
+    h("section", {}, h("h2", {}, "Work on this job"), real.length ? real.map(line) : h("p.soft", {}, "Nothing added yet."),
+      me.linked && j.canEdit && real.some((s) => s.waiting) && h("button", { style: "margin-top:12px;width:100%", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("assign", { orderId: j.id }); say("Assigned to you"); jobView(id); } catch (x) { say(x.message, 8000); b.disabled = false; } } }, "Assign this job to me")),
     rec.length > 0 && h("section", {}, h("h2", {}, "Recommended"), rec.map(line)),
     j.total != null && h("div.row.b", {}, h("span", {}, "Total with tax"), h("span.num", {}, money(j.total))),
     h("button", { style: "min-height:54px", onclick: () => {
@@ -365,12 +413,13 @@ function heardView(id, iid) {
 /* ---- pages ---- */
 function route() {
   stopMic(); stopMic = () => {};
+  if (location.hash.startsWith("#/setup/")) return setup(location.hash.slice(8));
   if (!me) return login();
   const [, page, a, b] = location.hash.split("/");
   if (page === "job" && a) jobView(a); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
 }
 addEventListener("hashchange", route);
-(async () => { try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();
+(async () => { if (location.hash.startsWith("#/setup/")) return route(); try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();
 </script>
 </body>
 </html>

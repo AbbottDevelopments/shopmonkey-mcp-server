@@ -32,7 +32,8 @@ button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </style>
 </head>
 <body>
-<main><div class="top"><h1>From the bay</h1><a href="/app">Back to estimator</a></div><div id="list" style="display:flex;flex-direction:column;gap:18px"><p class="soft">Loading…</p></div></main>
+<main><div class="top"><h1>From the bay</h1><a href="/app">Back to estimator</a></div><div id="list" style="display:flex;flex-direction:column;gap:18px"><p class="soft">Loading…</p></div>
+<section id="team" hidden style="display:none;flex-direction:column;gap:6px;margin-top:18px"><h2>Technician logins</h2><p class="soft">These are the active technicians in Shopmonkey. Send each one their link by text. It works once, for 3 days, and they choose their own password.</p><div id="people"></div></section></main>
 <script>
 "use strict";
 const list = document.getElementById("list");
@@ -47,6 +48,7 @@ let asking = false;
 async function draw(force) {
   if (asking && !force) return; asking = false;
   let d; try { d = await api("bay"); } catch (e) { if (force) list.replaceChildren(h("p", "err", e.message)); return; }
+  if (d.admin && !teamShown) { teamShown = true; drawTeam(); }
   const groups = new Map(); for (const f of d.findings) { if (!groups.has(f.orderId)) groups.set(f.orderId, []); groups.get(f.orderId).push(f); }
   const els = [...groups.values()].sort((a, b) => a.every((f) => f.done) - b.every((f) => f.done)).map((fs) => {
     const done = fs.every((f) => f.done), o = fs[0], shown = new Set();
@@ -66,6 +68,28 @@ async function draw(force) {
     return box;
   });
   list.replaceChildren(...(els.length ? els : [h("p", "soft", "Nothing yet. Failed and needs-attention items show up here when a tech finishes an inspection.")]));
+}
+let teamShown = false;
+async function drawTeam() {
+  const sec = document.getElementById("team"), box = document.getElementById("people"); sec.hidden = false; sec.style.display = "flex"; box.replaceChildren(h("p", "soft", "Loading…"));
+  let t; try { t = (await api("bay/team")).team; } catch (e) { const b = h("button", "", "Try again"); b.onclick = drawTeam; box.replaceChildren(h("p", "err", e.message), b); return; }
+  box.replaceChildren(...t.map((m) => {
+    const right = h("div", "act"), msg = h("div", "soft", { ready: "Has a login", invited: "Link sent, not used yet", none: "No login yet" }[m.state]);
+    const link = h("button", m.state === "none" ? "main" : "", m.state === "ready" ? "Reset password" : m.state === "invited" ? "New link" : "Get link");
+    link.onclick = async () => {
+      link.disabled = true;
+      try {
+        const url = location.origin + (await api("bay/team/invite", { id: m.id })).path; let copied = false; try { await navigator.clipboard.writeText(url); copied = true; } catch { /* shown below */ }
+        const i = h("input"); i.readOnly = true; i.value = url; i.setAttribute("aria-label", "Sign-in link for " + m.name); i.style.cssText = "width:100%;min-height:44px;margin-top:8px;background:var(--s1);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:0 12px;font:15px Inter,sans-serif"; i.onfocus = () => i.select();
+        msg.replaceChildren(copied ? `Link copied. Send it only to ${m.name}.` : `Copy this link and send it only to ${m.name}.`, i);
+        if (navigator.share) { const sh = h("button", "", "Share"); sh.style.marginTop = "8px"; sh.onclick = () => navigator.share({ text: "Your TJ Auto tech tool link: " + url }).catch(() => {}); msg.append(sh); }
+      } catch (e) { msg.replaceChildren(h("span", "err", e.message)); }
+      link.disabled = false;
+    };
+    right.append(link);
+    if (m.state === "ready") { const rm = h("button", "", "Remove login"); rm.onclick = async () => { if (rm.dataset.sure) { rm.disabled = true; try { await api("bay/team/remove", { id: m.id }); } catch (e) { msg.replaceChildren(h("span", "err", e.message)); rm.disabled = false; return; } drawTeam(); } else { rm.dataset.sure = 1; rm.textContent = "Tap again to remove"; } }; right.append(rm); }
+    const row = h("div", "f", h("div", "", h("b", "", m.name), h("div", "soft", m.email || "No email in Shopmonkey"), msg), right); row.style.gridTemplateColumns = "minmax(0,1fr) auto"; return row;
+  }));
 }
 draw(true); setInterval(() => { if (!document.hidden) draw(); }, 20000);
 </script>
