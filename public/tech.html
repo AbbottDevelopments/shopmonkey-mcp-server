@@ -277,6 +277,7 @@ async function jobView(id) {
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
     j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
+    j.canEdit && mustLeft(j).length > 0 && h("p.warn.small", {}, "Before you start: " + mustLeft(j).map((m) => m.label.toLowerCase()).join(", ") + "."),
     insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
     j.inspectionProblem && h("p.err.small", {}, j.inspectionProblem), err,
     h("section", {}, h("h2", {}, "Work on this job"), real.length ? real.map(line) : h("p.soft", {}, "Nothing added yet."),
@@ -299,6 +300,29 @@ async function pick(j) {
   show(back, h("h1", {}, "Which inspection?"), h("div", { style: "display:flex;flex-direction:column;gap:10px" },
     list.map((t) => h("button", { style: "min-height:60px;justify-content:space-between;text-align:left", onclick: (e) => go(t.id, e.currentTarget) }, h("span", {}, t.name), t.items ? h("span.soft.num", { style: "font-weight:400" }, t.items + " items") : "")),
     h("button", { style: "min-height:60px;justify-content:space-between", onclick: (e) => go(undefined, e.currentTarget) }, h("span", {}, "Basic check"), h("span.soft.num", { style: "font-weight:400" }, "8 items"))), err);
+}
+
+/* ---- every-car checklist (shop rule: on every vehicle, before the job) ---- */
+const MUST = [
+  { key: "dash", label: "Photo of the dash cluster", why: "Shows any warning lights before we start", auto: () => false },
+  { key: "brakes", label: "Check brakes and tires", why: "Pad/shoe thickness, tread depth, tire condition", auto: (j) => { const set = (re) => j.inspections.some((i) => i.items.some((it) => re.test(it.name) && it.status && it.status !== "None")); return set(/brake|pad|rotor|shoe/i) && set(/tire|tread/i); } },
+  { key: "miles", label: "Record the mileage", why: "Odometer reading as it came in", auto: () => false },
+];
+const mustKey = (j) => "tj-must-" + j.id;
+function mustGet(j) { try { return JSON.parse(localStorage.getItem(mustKey(j)) || "{}"); } catch { return {}; } }
+function mustSet(j, v) { try { localStorage.setItem(mustKey(j), JSON.stringify(v)); } catch { /* private mode */ } }
+function mustLeft(j) { const v = mustGet(j); return MUST.filter((m) => !v[m.key] && !m.auto(j)); }
+function mustCard(j) {
+  const v = mustGet(j), left = mustLeft(j);
+  const card = h("div", { class: left.length ? "warn" : "box", role: "group", "aria-label": "Every car" },
+    h("div.row", {}, h("b", {}, "Every car, every time"), h("span.soft.small", {}, left.length ? left.length + " to do" : "All done")),
+    MUST.map((m) => {
+      const done = Boolean(v[m.key]) || m.auto(j);
+      return h("label", { style: "display:flex;gap:12px;align-items:flex-start;padding:10px 0;min-height:44px;cursor:pointer" },
+        h("input", { type: "checkbox", style: "width:24px;height:24px;flex-shrink:0;margin-top:2px", checked: done, onchange: (e) => { const nv = mustGet(j); nv[m.key] = e.target.checked; mustSet(j, nv); card.replaceWith(mustCard(j)); } }),
+        h("span", {}, h("span.b", {}, m.label), h("span.soft.small", { style: "display:block" }, m.why)));
+    }));
+  return card;
 }
 
 /* ---- inspection ---- */
@@ -390,7 +414,7 @@ async function inspView(id, iid) {
   const j = state.job;
   show(h("div.row", {}, h("a.back", { href: "#/job/" + id }, "Back to job"), h("span.soft.small", { id: "pending", role: "status" })),
     h("div", {}, h("div.row", { style: "align-items:baseline" }, h("h1", {}, i.name), h("span.soft.num", { id: "prog", style: "flex-shrink:0" })), h("p.soft", {}, j.vehicle)),
-    j.blocked && h("p.warn", {}, j.blocked), h("div", { id: "items" }, i.items.map(itemEl)), h("div", { id: "sum" }),
+    j.blocked && h("p.warn", {}, j.blocked), j.canEdit && mustCard(j), h("div", { id: "items" }, i.items.map(itemEl)), h("div", { id: "sum" }),
     j.canEdit && h("div.foot", {}, h("div", {}, h("a.btn.main", { href: `#/talk/${id}/${iid}` }, "Talk through it"))));
   head(); count();
 }
