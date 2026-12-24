@@ -95,7 +95,8 @@ describe('technician tool', () => {
     assert.equal((await send('/tech/api/start', { orderId: ID.open })).status, 502); assert.equal(f.inspections.length, 1);
     const j = await send('/tech/api/job?id=' + ID.open); assert.equal(j.status, 200); assert.match(j.body.inspectionProblem, /didn't return it/);
   });
-  it('completes only when every item was checked, then adds hidden recommended jobs once', async () => {
+  it('completes only when every item was checked, then adds hidden recommended jobs once (with TECH_HIDE_NEW_JOBS=on)', async () => {
+    process.env.TECH_HIDE_NEW_JOBS = 'on';
     const i = await start();
     await set(i, 0, 'Green'); await set(i, 1, 'Red', 'Metal on metal'); const three = await set(i, 2, 'Yellow', 'Link loose');
     assert.equal(three.body.completed, false);
@@ -130,7 +131,7 @@ describe('technician tool', () => {
     assert.deepEqual((await send('/tech/api/sort', { orderId: ID.open, inspectionId: i.id, text: 'oil pan leaking' })).body.results, [{ itemId: null, name: 'Oil pan', status: 'Red', note: 'Leaking' }]);
     const add = (name: string, note: string) => send('/tech/api/item/new', { orderId: ID.open, inspectionId: i.id, name, status: 'Red', note });
     assert.equal((await add('Oil pan', 'Leaking')).body.items.length, 5); assert.equal((await add('oil pan ', 'Leaking')).body.items.length, 5, 'sent twice is still one line');
-    await tick(); assert.deepEqual(f.services[ID.open].slice(1).map((s) => [s.name, s.recommended, s.hidden]), [['Oil pan repair', true, true]]);
+    await tick(); assert.deepEqual(f.services[ID.open].slice(1).map((s) => [s.name, s.recommended, s.hidden]), [['Oil pan repair', true, false]], 'recommended and visible by default');
     assert.equal((await send('/tech/api/item/new', { orderId: ID.paid, inspectionId: i.id, name: 'x', status: 'Red', note: '' })).status, 409);
   });
   it('lets named technicians in once with the starter password, only to choose their own', async () => {

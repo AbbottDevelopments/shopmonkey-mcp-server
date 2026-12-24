@@ -1,7 +1,7 @@
 // Failed and needs-attention items become priced, recommended jobs on the estimate.
 //
-// Nothing here is shown to the customer by itself: new jobs are added as recommended AND hidden, and an
-// advisor makes them visible from /tech/bay. TECH_HIDE_NEW_JOBS=off adds them visible straight away.
+// New jobs are built hidden (so a half-built job is never on show or in the total), then shown as
+// recommended jobs once complete. TECH_HIDE_NEW_JOBS=on leaves them hidden for an advisor to show from /tech/bay.
 import { RULES, TOOLS, apiConfigured } from '../web/agent.js';
 import { runTool } from '../registry.js';
 import { rebaseline } from '../tools/library.js';
@@ -11,7 +11,9 @@ import { load, save, type Finding, type Job } from './store.js';
 import { fail, freshOrder, inOrder, type Row } from './shop.js';
 
 const DELAY = () => Number(process.env.TECH_PRICE_DELAY_MS ?? 60_000); // time to undo a wrong tap
-const hideNew = () => process.env.TECH_HIDE_NEW_JOBS !== 'off';
+// Owner's call: tech jobs land recommended and VISIBLE; the advisor hides any they don't want.
+// TECH_HIDE_NEW_JOBS=on keeps them hidden until an advisor shows them from /tech/bay.
+const hideNew = () => process.env.TECH_HIDE_NEW_JOBS === 'on';
 const rows = (x: unknown): Row[] => (Array.isArray(x) ? (x as Row[]) : []);
 let running = 0;
 export const pricingNow = (): number => running;
@@ -209,19 +211,24 @@ export function checkJob(j: Row): { name: string; note: string; labor: Row[]; pa
 }
 
 async function addJob(o: Row, raw: Row, mine: Finding[]): Promise<void> {
-  const j = checkJob(raw), id = String(o.id), base = `/order/${sp(id)}/service`, loc = getDefaultLocationId(), hidden = hideNew();
+  const j = checkJob(raw), id = String(o.id), base = `/order/${sp(id)}/service`, loc = getDefaultLocationId(), keepHidden = hideNew(), hidden = true;
   const before = new Set(rows(await shopmonkeyRequest<Row[]>('GET', base)).map((s) => s.id));
   // Recommended and hidden from the first moment, so a half-built job is never on show or in the total.
   await shopmonkeyRequest('POST', base, [{ name: j.name, note: j.note, recommended: true, hidden, ...(loc ? { locationId: loc } : {}) }] as unknown as Row);
   const made = rows(await shopmonkeyRequest<Row[]>('GET', base)).filter((s) => !before.has(s.id) && s.name === j.name);
   if (made.length !== 1) throw new Error('Shopmonkey did not confirm the new job. Check the estimate.');
-  const serviceId = String(made[0].id), entry: Job = { serviceId, name: j.name, hidden, partial: true, basis: String(raw.basis ?? '').slice(0, 200) || undefined };
+  const serviceId = String(made[0].id), entry: Job = { serviceId, name: j.name, hidden: true, partial: true, basis: String(raw.basis ?? '').slice(0, 200) || undefined };
   for (const f of mine) (f.jobs ??= []).push(entry);
   await save();
   for (const l of j.labor) await runTool('add_labor_to_service', { orderId: id, serviceId, ...l });
   for (const p of j.parts) await runTool('add_part_to_service', { orderId: id, serviceId, ...p });
   const s = rows(await shopmonkeyRequest<Row[]>('GET', base)).find((x) => x.id === serviceId);
-  if (!s || s.recommended !== true || (hidden && s.hidden !== true)) throw new Error('Check this job: Shopmonkey did not keep it as recommended.');
+  if (!s || s.recommended !== true) throw new Error('Check this job: Shopmonkey did not keep it as recommended.');
+  if (!keepHidden && hidden) {
+    // Complete: show it on the estimate as a recommended job.
+    await shopmonkeyRequest('PUT', `${base}/${sp(serviceId)}`, { hidden: false, recommended: true });
+    entry.hidden = false;
+  }
   entry.dollars = ['calculatedLaborCents', 'calculatedPartsCents', 'calculatedTiresCents', 'calculatedFeeCents'].reduce((n, k) => n + Number(s[k] ?? 0), 0) / 100;
   delete entry.partial; await save();
   // The estimator learns from changes the shop makes by hand; this one was ours.
