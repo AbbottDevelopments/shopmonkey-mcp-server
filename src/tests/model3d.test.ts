@@ -67,3 +67,16 @@ describe('reading the 3D reply', () => {
     assert.equal(extractModel('{"parts":[{"id":"a"}'), undefined, 'cut off');
   });
 });
+
+describe('CAD-style parts', () => {
+  it('maps materials to CAD colours, keeps hex fasteners and accent parts', () => {
+    const m = cleanModel({ parts: [
+      { id: 'pan', shape: 'box', material: 'Steel', accent: true },
+      { id: 'b', shape: 'hex', size: [0.014, 0.008], material: 'black steel', parent: 'pan' },
+      { id: 'x', shape: 'box', material: 'unobtainium', color: '#123456' },
+    ], steps: [{ text: 'x' }] }, 1) as { parts: Array<Record<string, unknown>> };
+    assert.equal(m.parts[0].color, '#9aa1a9'); assert.equal(m.parts[0].metal, true); assert.equal(m.parts[0].accent, true);
+    assert.equal(m.parts[1].shape, 'hex');
+    assert.equal(m.parts[2].color, '#123456');
+  });
+});
