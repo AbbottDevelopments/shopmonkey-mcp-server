@@ -74,10 +74,56 @@ Shapes available (all sizes in metres, Y up, ground y = 0, scene within -1.5..1.
 Use "parent":"<id>" to attach a detail to a part defined earlier (position then relative to the parent; it moves with it). Group small details (bolt heads, studs, fins, ribs, flanges, bolt patterns) as children so the main parts look right. Up to 90 shapes; give main parts "label": true and details "label": false.
 Colours: realistic (cast aluminium #b8bcc2, cast iron #5c6066, black plastic #2a2c30, rubber #1d1e20, steel #8d939b, painted body colour), and the part being replaced in a clear accent so it stands out. Set "metal": true on metal parts.
 Make one step for each guide step, in order. Each step: "focus" (ids to look at), "actions" (move = absolute new position, rotate = absolute radians, hide = removed, show), optional "arrow" [from,to]. Changes carry forward.
-Reply with JSON only (no prose):
+Reply with compact JSON only (no prose, no line breaks inside, numbers with at most 3 decimals):
 {"title":"...","camera":[x,y,z],"parts":[{"id":"pan","name":"Lower oil pan","shape":"extrude","profile":[[-0.3,0],[0.3,0],[0.28,-0.1],[-0.28,-0.1]],"depth":0.4,"position":[0,0.45,-0.2],"rotation":[0,0,0],"color":"#8d939b","metal":true,"label":true},
  {"id":"pan_bolt1","name":"Bolt","shape":"cylinder","size":[0.012,0.02],"position":[0.28,0.01,0.05],"parent":"pan","color":"#3a3c40","metal":true,"label":false}],
  "steps":[{"text":"short step text","focus":["pan"],"actions":[{"part":"skid","hide":true}],"arrow":[[0,0.3,0],[0,0.1,0]]}]}`;
+
+/** Find the scene JSON in a reply: the largest {...} that parses and has parts. */
+export function extractModel(text: string): Row | undefined {
+  let best: Row | undefined;
+  for (let i = text.indexOf('{'); i !== -1 && i < text.length; i = text.indexOf('{', i + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) {
+        try { const o = JSON.parse(text.slice(i, j + 1)) as Row; if (Array.isArray(o.parts) && (!best || (o.parts as unknown[]).length > (best.parts as unknown[]).length)) best = o; } catch { /* not JSON */ }
+        break;
+      }
+    }
+    if (best) break;
+  }
+  return best;
+}
+
+/** One model request; follows pause_turn (long web searches) up to 3 times. Returns undefined if the reply is unusable. */
+async function askForModel(ask: string, search: boolean): Promise<Row | undefined> {
+  const messages: Row[] = [{ role: 'user', content: ask }];
+  let text = '';
+  for (let round = 0; round < 4; round++) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 20000, system: PROMPT, messages,
+        ...(search ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] } : {}),
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as Row;
+    if (!res.ok) {
+      if (res.status === 429 || res.status === 529) throw fail(503, 'Claude is busy. Try again in a minute.');
+      throw fail(502, `3D model failed: ${String(((data.error ?? {}) as Row).message ?? res.status)}`);
+    }
+    const blocks = (data.content ?? []) as Row[];
+    text += blocks.filter((b) => b.type === 'text').map((b) => String(b.text)).join('');
+    process.stdout.write(`model3d ${JSON.stringify({ round, search, stop: data.stop_reason, chars: text.length })}\n`);
+    if (data.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: blocks }); continue; }
+    if (data.stop_reason === 'max_tokens') return undefined;
+    break;
+  }
+  return extractModel(text);
+}
 
 /** The 3D walkthrough for a guide: from the store, or built now (once). */
 export async function modelFor(key: string, guide: Row): Promise<Row> {
@@ -87,24 +133,13 @@ export async function modelFor(key: string, guide: Row): Promise<Row> {
   const running = pending.get(key);
   if (running) return running;
   const steps = ((guide.sections ?? []) as Row[]).flatMap((s) => ((s.steps ?? []) as Row[]).map((x) => String(x.text)));
+  const ask = `Vehicle: ${String(guide.vehicle ?? '')}${guide.engine ? ` (${String(guide.engine)})` : ''}\nJob: ${String(guide.title || guide.job)}\nGuide steps (${steps.length}):\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}`;
   const p = (async () => {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 16000, system: PROMPT,
-        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }],
-        messages: [{ role: 'user', content: `Vehicle: ${String(guide.vehicle ?? '')}${guide.engine ? ` (${String(guide.engine)})` : ''}\nJob: ${String(guide.title || guide.job)}\nGuide steps (${steps.length}):\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}` }],
-      }),
-    });
-    const data = (await res.json().catch(() => ({}))) as Row;
-    if (!res.ok) throw fail(res.status === 429 || res.status === 529 ? 503 : 502, res.status === 429 || res.status === 529 ? 'Claude is busy. Try again in a minute.' : `3D model failed: ${String(((data.error ?? {}) as Row).message ?? res.status)}`);
-    // With web search the reply is split into blocks; the JSON is the text after the last search result.
-    const blocks = (data.content ?? []) as Row[];
-    let last = -1; blocks.forEach((b, i) => { if (b.type !== 'text') last = i; });
-    const text = blocks.slice(last + 1).filter((b) => b.type === 'text').map((b) => String(b.text)).join('');
-    let raw: Row;
-    try { raw = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Row; } catch { throw fail(502, 'The 3D model came back unreadable. Try again.'); }
+    // First try with a quick web search for part shapes; if that reply is cut off or unreadable, try once more
+    // without search and with fewer, simpler shapes so it always fits.
+    let raw = await askForModel(ask, true);
+    if (!raw) raw = await askForModel(ask + '\n\nKeep it compact: at most 40 shapes, profiles of at most 12 points, numbers with 2 decimals.', false);
+    if (!raw) throw fail(502, "The 3D model didn't come out right this time. Try again in a minute.");
     const out = { ...cleanModel(raw, steps.length), madeAt: new Date().toISOString() };
     all[key] = out;
     await store();
