@@ -25,7 +25,8 @@ async function store(): Promise<void> {
 export function _resetGuides(): void { cache = {}; pending.clear(); }
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-export function guideKey(vehicle: string, engine: string, job: string): string { return [norm(vehicle), norm(engine), norm(job)].join('|'); }
+const GUIDE_VERSION = 'v2'; // bump when the guide style changes, so saved guides are rewritten
+export function guideKey(vehicle: string, engine: string, job: string): string { return [GUIDE_VERSION, norm(vehicle), norm(engine), norm(job)].join('|'); }
 
 export function parseGuide(text: string): Row {
   let g: Row;
@@ -61,7 +62,7 @@ async function facts(vehicle: string, vin: string, job: string): Promise<Row> {
     const safe = async (p: Promise<unknown>) => { try { return await Promise.race([p, new Promise((r) => setTimeout(() => r(undefined), 12_000))]); } catch { return undefined; } };
     const [labor, fluids, past] = await Promise.all([
       safe(runTool('lookup_labor_times', { ...veh, job })),
-      /oil|fluid|coolant|flush|trans|diff|brake|power steering|atf|filter/i.test(job) ? safe(runTool('lookup_fluid_specs', veh)) : undefined,
+      /oil|fluid|coolant|flush|trans|diff|brake|power steering|atf|filter|pan|pump|radiator|hose|axle|seal|caliper|line|cooler|gasket/i.test(job) ? safe(runTool('lookup_fluid_specs', veh)) : undefined,
       safe(runTool('find_past_jobs', { query: job, year, make, model, limit: 2 })),
     ]);
     out.laborGuide = labor; out.fluidSpecs = fluids; out.pastJobs = past;
@@ -69,17 +70,23 @@ async function facts(vehicle: string, vin: string, job: string): Promise<Row> {
   return out;
 }
 
-const PROMPT = `You write step-by-step repair guides for professional technicians at an independent shop in BC, Canada.
-Write the guide for EXACTLY this vehicle and job, from your own knowledge plus the shop data given. Be practical and specific (fastener locations, what's in the way, common gotchas, which variant applies), like an experienced tech explaining it at the bench.
-Rules:
-- This is not the factory procedure. Never present a torque value, fluid capacity or spec as certain unless it comes from the shop data; otherwise put it in specs with source "estimate - verify in OEM service info". Prefer "torque to spec (see specs)" in steps.
-- If the variant matters (engine, 2WD/4WD, upper vs lower pan, trim), say which you assumed in confirmFirst and cover the difference in a short step or section.
-- Include safety (lifting, battery, hot fluids, airbags, high voltage on hybrids/EVs) only when relevant.
-- No part numbers unless they are in the shop data.
+const PROMPT = `You write repair guides for professional technicians at an independent shop in BC, Canada. They are experienced: keep it short.
+Write the guide for EXACTLY this vehicle and job, from your own knowledge plus the shop data given.
+Style:
+- Point form only. Each step is ONE short line (max ~12 words), starting with a verb: "Remove 4 x 12 mm pan bolts". No explanations, no filler.
+- Put fastener sizes in the step where they're used.
+- caution/tip only when it really matters, max ~10 words.
+- summary: one short line.
+Tools: ONLY special tools and the socket/wrench/bit sizes needed (e.g. "10, 12, 14 mm sockets", "T45 Torx", "seal cutter", "spring compressor"). Never list obvious things (hoist, jack, stands, drain pan, ratchet, gloves, rags, scraper).
+Parts: parts and fluids needed, with fluid type AND capacity when the job involves a fluid (take capacities from the shop data's fluid specs when given).
+Safety: only real job-specific hazards (high voltage, airbag, spring tension, hot exhaust). Usually none.
+Specs: torque values, fluid capacities and types. Never present one as certain unless it comes from the shop data; otherwise source "estimate - verify in OEM".
+If the variant matters (engine, 2WD/4WD, upper vs lower pan), say which you assumed in confirmFirst (short).
+No part numbers unless they are in the shop data.
 Reply with JSON only:
-{"title":"...","summary":"1-2 sentences: what the job involves and how hard it is","confirmFirst":["..."],"tools":["..."],"parts":["..."],"safety":["..."],
- "sections":[{"title":"Remove","steps":[{"text":"...","caution":"optional","tip":"optional","spec":"optional short spec reference"}]}],
- "specs":[{"item":"Oil pan bolts","value":"~7 N·m (61 in-lb)","source":"estimate - verify in OEM service info"}],
+{"title":"...","summary":"one line","confirmFirst":["..."],"tools":["..."],"parts":["..."],"safety":[],
+ "sections":[{"title":"Remove","steps":[{"text":"...","caution":"optional","spec":"optional e.g. 7 N·m"}]}],
+ "specs":[{"item":"Pan bolts","value":"~7 N·m","source":"estimate - verify in OEM"}],
  "finalChecks":["..."]}`;
 
 /** The guide for this vehicle and job: from the cache, or written now. */

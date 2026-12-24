@@ -21,20 +21,32 @@ async function store(): Promise<void> {
 }
 export function _resetModels(): void { cache = {}; pending.clear(); }
 
-const SHAPES = new Set(['box', 'cylinder', 'sphere', 'torus', 'cone', 'capsule']);
+const SHAPES = new Set(['box', 'roundbox', 'cylinder', 'sphere', 'torus', 'cone', 'capsule', 'extrude', 'lathe', 'tube']);
+const pts2 = (x: unknown, n: number) => (Array.isArray(x) ? x : []).slice(0, n).map((p) => { const a = Array.isArray(p) ? p : []; return [num(a[0], -3, 3), num(a[1], -3, 3)] as [number, number]; });
+const pts3 = (x: unknown, n: number) => (Array.isArray(x) ? x : []).slice(0, n).map((p) => vec(p, -3, 3));
 const num = (x: unknown, lo: number, hi: number, d = 0) => { const n = Number(x); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const vec = (x: unknown, lo: number, hi: number, d = 0): [number, number, number] => { const a = Array.isArray(x) ? x : []; return [num(a[0], lo, hi, d), num(a[1], lo, hi, d), num(a[2], lo, hi, d)]; };
 const color = (x: unknown) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x : '#9aa0a8');
 
 /** Keep only what the viewer understands, with sane sizes and positions. */
 export function cleanModel(raw: Row, stepCount: number): Row {
-  const parts = (Array.isArray(raw.parts) ? (raw.parts as Row[]) : []).slice(0, 40).map((p, i) => ({
-    id: String(p.id ?? `p${i}`).replace(/[^\w-]/g, '').slice(0, 40) || `p${i}`,
-    name: String(p.name ?? '').slice(0, 60),
-    shape: SHAPES.has(String(p.shape)) ? String(p.shape) : 'box',
-    size: vec(p.size, 0.01, 3, 0.2), position: vec(p.position, -3, 3), rotation: vec(p.rotation, -7, 7),
-    color: color(p.color), metal: p.metal === true, opacity: num(p.opacity, 0.15, 1, 1),
-  }));
+  const seen = new Set<string>();
+  const parts = (Array.isArray(raw.parts) ? (raw.parts as Row[]) : []).slice(0, 90).map((p, i) => {
+    const id = String(p.id ?? `p${i}`).replace(/[^\w-]/g, '').slice(0, 40) || `p${i}`;
+    let shape = SHAPES.has(String(p.shape)) ? String(p.shape) : 'box';
+    const profile = shape === 'extrude' || shape === 'lathe' ? pts2(p.profile, 48) : undefined;
+    const pathPts = shape === 'tube' ? pts3(p.path, 24) : undefined;
+    if ((profile && profile.length < 3) || (pathPts && pathPts.length < 2)) shape = 'box';
+    // A child is placed relative to its parent and moves with it (a bolt in a pan, a pad in a caliper).
+    const parent = typeof p.parent === 'string' && seen.has(p.parent) ? p.parent : undefined;
+    seen.add(id);
+    return {
+      id, name: String(p.name ?? '').slice(0, 60), shape, parent, label: p.label !== false,
+      size: vec(p.size, 0.005, 3, 0.2), position: vec(p.position, -3, 3), rotation: vec(p.rotation, -7, 7),
+      ...(shape === 'extrude' || shape === 'lathe' ? { profile } : {}), ...(shape === 'tube' ? { path: pathPts, radius: num(p.radius, 0.003, 0.3, 0.02) } : {}),
+      depth: num(p.depth, 0.002, 3, 0.05), color: color(p.color), metal: p.metal === true, roughness: num(p.roughness, 0, 1, p.metal === true ? 0.35 : 0.7), opacity: num(p.opacity, 0.15, 1, 1),
+    };
+  });
   const ids = new Set(parts.map((p) => p.id));
   const steps = (Array.isArray(raw.steps) ? (raw.steps as Row[]) : []).slice(0, Math.max(stepCount, 1) + 2).map((s) => ({
     text: String(s.text ?? '').slice(0, 300),
@@ -52,12 +64,19 @@ export function cleanModel(raw: Row, stepCount: number): Row {
   return { parts, steps, camera: vec(raw.camera, -8, 8, 2.5), title: String(raw.title ?? '').slice(0, 120) };
 }
 
-const PROMPT = `You build simple, clear 3D walkthroughs for car repairs, shown to technicians on a phone.
-Make a schematic scene (not photo-real, not to exact scale) of only the parts that matter for this job, made of basic shapes: box, cylinder, sphere, torus, cone, capsule.
-Coordinates in metres, the whole scene inside -1.5..1.5 on each axis, Y is up, the ground is y = 0 under the vehicle. Keep it tidy: 6-25 parts, recognisable proportions, good-looking colours (body/engine block greys, the part being serviced in a clear accent colour, fasteners small dark cylinders; group repeated bolts sensibly instead of modelling dozens).
-Make one step for each guide step, in order, with the same meaning. Each step says which parts to look at (focus) and what changes: move (absolute new position), rotate (absolute radians), hide (removed), show. Changes carry forward to later steps. Optional arrow [from, to] to show a direction (e.g. where a bolt comes out).
-Reply with JSON only:
-{"title":"...","camera":[x,y,z],"parts":[{"id":"pan","name":"Lower oil pan","shape":"box","size":[0.6,0.12,0.45],"position":[0,0.35,0],"rotation":[0,0,0],"color":"#c9a227","metal":true}],
+const PROMPT = `You build 3D walkthroughs of car repairs for technicians on a phone. The model should look like the REAL parts (recognisable shapes, proportions, details), in a clean, simple style: not photo-real, but clearly the actual components.
+First, if you are unsure what the parts look like or how they sit on this vehicle, use web search (parts catalogues, diagrams) to check their shape and layout. Then model them.
+Shapes available (all sizes in metres, Y up, ground y = 0, scene within -1.5..1.5):
+- box [w,h,d]; roundbox [w,h,d] (soft edges, e.g. housings, pans); cylinder [diameter,height]; sphere [diameter]; torus [diameter,thickness]; cone [diameter,height]; capsule [diameter,length]
+- extrude: "profile" = 2D outline points [[x,y],...] (3-48 points, in metres), extruded by "depth" with soft edges. Use for brackets, control arms, oil pans (side profile), gaskets, skid plates, flanges.
+- lathe: "profile" = [[radius,y],...] spun around Y. Use for rotors, pulleys, oil filters, drain plugs, bolts heads, shocks, pistons.
+- tube: "path" = [[x,y,z],...] (2-24 points) with "radius". Use for hoses, brake lines, CV axles, wiring, exhaust.
+Use "parent":"<id>" to attach a detail to a part defined earlier (position then relative to the parent; it moves with it). Group small details (bolt heads, studs, fins, ribs, flanges, bolt patterns) as children so the main parts look right. Up to 90 shapes; give main parts "label": true and details "label": false.
+Colours: realistic (cast aluminium #b8bcc2, cast iron #5c6066, black plastic #2a2c30, rubber #1d1e20, steel #8d939b, painted body colour), and the part being replaced in a clear accent so it stands out. Set "metal": true on metal parts.
+Make one step for each guide step, in order. Each step: "focus" (ids to look at), "actions" (move = absolute new position, rotate = absolute radians, hide = removed, show), optional "arrow" [from,to]. Changes carry forward.
+Reply with JSON only (no prose):
+{"title":"...","camera":[x,y,z],"parts":[{"id":"pan","name":"Lower oil pan","shape":"extrude","profile":[[-0.3,0],[0.3,0],[0.28,-0.1],[-0.28,-0.1]],"depth":0.4,"position":[0,0.45,-0.2],"rotation":[0,0,0],"color":"#8d939b","metal":true,"label":true},
+ {"id":"pan_bolt1","name":"Bolt","shape":"cylinder","size":[0.012,0.02],"position":[0.28,0.01,0.05],"parent":"pan","color":"#3a3c40","metal":true,"label":false}],
  "steps":[{"text":"short step text","focus":["pan"],"actions":[{"part":"skid","hide":true}],"arrow":[[0,0.3,0],[0,0.1,0]]}]}`;
 
 /** The 3D walkthrough for a guide: from the store, or built now (once). */
@@ -73,13 +92,17 @@ export async function modelFor(key: string, guide: Row): Promise<Row> {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 8000, system: PROMPT,
+        model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 16000, system: PROMPT,
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }],
         messages: [{ role: 'user', content: `Vehicle: ${String(guide.vehicle ?? '')}${guide.engine ? ` (${String(guide.engine)})` : ''}\nJob: ${String(guide.title || guide.job)}\nGuide steps (${steps.length}):\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}` }],
       }),
     });
     const data = (await res.json().catch(() => ({}))) as Row;
     if (!res.ok) throw fail(res.status === 429 || res.status === 529 ? 503 : 502, res.status === 429 || res.status === 529 ? 'Claude is busy. Try again in a minute.' : `3D model failed: ${String(((data.error ?? {}) as Row).message ?? res.status)}`);
-    const text = ((data.content ?? []) as Row[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join('');
+    // With web search the reply is split into blocks; the JSON is the text after the last search result.
+    const blocks = (data.content ?? []) as Row[];
+    let last = -1; blocks.forEach((b, i) => { if (b.type !== 'text') last = i; });
+    const text = blocks.slice(last + 1).filter((b) => b.type === 'text').map((b) => String(b.text)).join('');
     let raw: Row;
     try { raw = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Row; } catch { throw fail(502, 'The 3D model came back unreadable. Try again.'); }
     const out = { ...cleanModel(raw, steps.length), madeAt: new Date().toISOString() };
