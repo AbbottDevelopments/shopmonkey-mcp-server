@@ -91,7 +91,7 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
   let engine = '';
   if (input.vin) { try { const d = await decodeVin(input.vin); if (d.valid) engine = String(d.engine ?? ''); } catch { /* ok */ } }
   const key = guideKey(input.vehicle, engine, job);
-  if (!input.fresh && all[key]) return { ...all[key], cached: true };
+  if (!input.fresh && all[key]) return { ...all[key], key, cached: true };
   const running = pending.get(key);
   if (running) return running;
   const p = (async () => {
@@ -109,7 +109,7 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const g = parseGuide(((data.content ?? []) as Row[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join(''));
     const lg = base.laborGuide as Row | undefined;
     const t = Array.isArray(lg?.laborTimes) ? ((lg!.laborTimes as Row[])[0]) : undefined;
-    const out = { ...g, vehicle: input.vehicle, engine: engine || undefined, job, bookHours: t?.hours, madeAt: new Date().toISOString() };
+    const out = { ...g, key, vehicle: input.vehicle, engine: engine || undefined, job, bookHours: t?.hours, madeAt: new Date().toISOString() };
     all[key] = out;
     await store();
     return out;

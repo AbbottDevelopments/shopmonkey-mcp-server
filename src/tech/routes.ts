@@ -10,9 +10,10 @@ import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionO
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
 import { guideFor } from './guide.js';
+import { modelFor } from './model3d.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
+const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
 const FILES: Record<string, [string, string]> = {
   '/tech': ['tech.html', 'text/html; charset=utf-8'], '/tech/bay': ['bay.html', 'text/html; charset=utf-8'],
   '/tech/manifest.webmanifest': ['tech.webmanifest', 'application/manifest+json'], '/tech/icon.png': ['tech-icon.png', 'image/png'],
@@ -155,6 +156,13 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       const svc = (o.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
       if (!svc) throw fail(404, 'That job is not on this RO any more.');
       return json(res, 200, await guideFor({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), job: String(svc.name), note: String(svc.note ?? ''), fresh: url.searchParams.get('fresh') === '1' }));
+    }
+    if (route === 'model' && get) {
+      const o = await job(id(url.searchParams.get('orderId')), user);
+      const svc = (o.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
+      if (!svc) throw fail(404, 'That job is not on this RO any more.');
+      const g = await guideFor({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), job: String(svc.name), note: String(svc.note ?? '') });
+      return json(res, 200, await modelFor(String(g.key), g));
     }
     if (route === 'mileage' && post) {
       const b = await body(req), unit = b.unit === 'mi' ? 'mi' : 'km';
