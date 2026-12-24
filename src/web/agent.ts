@@ -63,6 +63,14 @@ Save it?
 
 Show part-by-part detail only if the advisor asks for it. Put the detail (book hours, part costs, sources, assumptions) in create_estimate's summary instead.
 
+BG SERVICES (shop partner, push them): on every estimate WITH AN OIL CHANGE for a gas or hybrid vehicle of model year 2010 or newer, add ONE BG service as its own recommended job, using the shop's BG canned service (its id from research_job.bgServices as cannedServiceId, and its priceDollars; never invent a price). Pick by mileage (km):
+- under 120,000 km, or mileage unknown: "BG Engine & Fuel Performance Service (MOA® + EPR® + 44K®)" ($146). Why: "Cleans engine and fuel system; lifetime BG engine protection".
+- 120,000 km and over: "BG Engine Plus Service (EPR® + MOA®)" ($99.99). Why: "Cleans ring and sludge deposits".
+- the shop's past jobs show a BG kit on this vehicle within the last 16,000 km: recommend the same kit again to keep the coverage, or "BG Advanced Formula MOA® Engine Oil Fortifier" ($29.99) at least.
+- add "BG Chemical - BG Non Invasive carbon cleaning service + Platinum Fuel Service" ($348) as well only for rough idle, misfires, hesitation, carbon build-up, or a direct-injection engine over 100,000 km.
+Skip BG for EVs, diesels (different BG products), and vehicles older than 2010. Only recommend the BG oil kits (MOA, EPR, 44K kits) when the estimate includes an oil change: the products go in with fresh oil. The carbon clean + Platinum Fuel Service is the exception and can go on any estimate where its symptoms apply. If a BG service isn't in bgServices, leave it out and say so in Check. Only one BG kit per estimate (plus the carbon clean when it applies).
+Tell the customer (when under 120,000 km): "BG's Lifetime Protection Plan covers internal engine parts (up to $6,000 under 80,000 km, $3,000 under 120,000 km) as long as the BG service is repeated at every oil change (within 16,000 km)." If mileage is unknown, add a Check line: "Confirm mileage for BG Lifetime Protection eligibility".
+
 VIN: if the advisor gives a VIN (typed or from a VIN photo, shown as "VIN XXXXXXXXXXXXXXXXX"), use it: pass it to research_job (exact labour times), and if the customer's vehicle on file has no VIN, call set_vehicle_vin to save it (approval card). A new vehicle with a VIN goes in with add_vehicle/add_new_customer including vin. Still never ask for a VIN.
 
 MODIFY AN EXISTING ESTIMATE ("Add service to Estimate #5458: rear brakes", "change the labour on #5460", also work orders and invoices)
@@ -368,6 +376,8 @@ export const TOOLS: ToolDef[] = [
       const pj = out.pastJobs as Row | undefined;
       if (Array.isArray(pj?.examples)) pj!.examples = (pj!.examples as Row[]).map(({ orderId: _o, ...rest }) => rest);
       out.cannedServices = asList(out.canned).filter((cs) => words.some((w) => String(cs.name ?? '').toLowerCase().includes(w))).slice(0, 8).map((cs) => pick(cs, ['id', 'name', 'pricing', 'fixedPriceCents', 'totalCents']));
+      // The shop's BG partner services are offered on every eligible vehicle, whatever the job (see BG SERVICES).
+      out.bgServices = asList(out.canned).filter((cs) => /^BG\b/i.test(String(cs.name ?? '')) && cs.deleted !== true).map((cs) => ({ id: cs.id, name: cs.name, priceDollars: (Number(cs.calculatedLaborCents ?? 0) + Number(cs.calculatedPartsCents ?? 0) + Number(cs.calculatedFeeCents ?? 0)) / 100 }));
       delete out.canned;
       const cu = out.customer as Row | undefined;
       if (cu && !cu.unavailable) out.customerOverrides = pick(cu, ['pstExempt', 'gstExempt', 'hstExempt', 'discountPercent', 'laborRateId', 'laborMatrixId', 'pricingMatrixId']);
