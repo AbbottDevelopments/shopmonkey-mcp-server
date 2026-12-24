@@ -54,6 +54,7 @@ export async function decodeVin(raw: unknown): Promise<Row> {
         vin, valid: Boolean(year && make), checkDigitOk,
         year, make, model: s('Model'), trim: s('Trim') ?? s('Series'), engine,
         drivetrain: s('DriveType'), body: s('BodyClass'), fuel: s('FuelTypePrimary'), transmission: s('TransmissionStyle'),
+        fuelInjection: s('FuelInjectionType'), directInjection: /direct injection|GDI/i.test(String(s('FuelInjectionType') ?? '')) || undefined,
         note: !checkDigitOk ? 'The check digit does not match: one character is probably misread. Confirm the VIN.' : undefined,
         source: 'NHTSA vPIC VIN decoder',
       };
