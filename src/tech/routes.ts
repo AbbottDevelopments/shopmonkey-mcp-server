@@ -165,7 +165,8 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       const svc = (o.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
       if (!svc) throw fail(404, 'That job is not on this RO any more.');
       const g = await guideFor({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), job: String(svc.name), note: String(svc.note ?? '') });
-      return json(res, 200, await modelFor(String(g.key), g));
+      // 'cad1|' = model style version: bump it when the style changes so models are rebuilt once in the new style.
+      return json(res, 200, await modelFor('cad1|' + String(g.key), g));
     }
     if (route === 'mileage' && post) {
       const b = await body(req), unit = b.unit === 'mi' ? 'mi' : 'km';

@@ -21,12 +21,25 @@ async function store(): Promise<void> {
 }
 export function _resetModels(): void { cache = {}; pending.clear(); }
 
-const SHAPES = new Set(['box', 'roundbox', 'cylinder', 'sphere', 'torus', 'cone', 'capsule', 'extrude', 'lathe', 'tube']);
+const SHAPES = new Set(['box', 'roundbox', 'cylinder', 'hex', 'sphere', 'torus', 'cone', 'capsule', 'extrude', 'lathe', 'tube']);
+// CAD-style material palette: a part can name its material instead of a colour.
+const MATERIALS: Record<string, { color: string; metal: boolean; roughness: number }> = {
+  aluminum: { color: '#c3c8cf', metal: true, roughness: 0.4 }, 'cast aluminum': { color: '#b4b9bf', metal: true, roughness: 0.6 },
+  steel: { color: '#9aa1a9', metal: true, roughness: 0.35 }, 'cast iron': { color: '#5f646b', metal: true, roughness: 0.75 },
+  'black steel': { color: '#3b3f45', metal: true, roughness: 0.5 }, rubber: { color: '#26282b', metal: false, roughness: 0.9 },
+  plastic: { color: '#34373c', metal: false, roughness: 0.65 }, gasket: { color: '#b0643a', metal: false, roughness: 0.8 }, painted: { color: '#2f5d8c', metal: false, roughness: 0.45 },
+};
 const pts2 = (x: unknown, n: number) => (Array.isArray(x) ? x : []).slice(0, n).map((p) => { const a = Array.isArray(p) ? p : []; return [num(a[0], -3, 3), num(a[1], -3, 3)] as [number, number]; });
 const pts3 = (x: unknown, n: number) => (Array.isArray(x) ? x : []).slice(0, n).map((p) => vec(p, -3, 3));
 const num = (x: unknown, lo: number, hi: number, d = 0) => { const n = Number(x); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const vec = (x: unknown, lo: number, hi: number, d = 0): [number, number, number] => { const a = Array.isArray(x) ? x : []; return [num(a[0], lo, hi, d), num(a[1], lo, hi, d), num(a[2], lo, hi, d)]; };
 const color = (x: unknown) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x : '#9aa0a8');
+
+function matOf(p: Row): { color: string; metal: boolean; roughness: number; material?: string } {
+  const m = MATERIALS[String(p.material ?? '').toLowerCase()];
+  if (m) return { color: typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : m.color, metal: m.metal, roughness: m.roughness, material: String(p.material).toLowerCase() };
+  return { color: color(p.color), metal: p.metal === true, roughness: num(p.roughness, 0, 1, p.metal === true ? 0.35 : 0.7) };
+}
 
 /** Keep only what the viewer understands, with sane sizes and positions. */
 export function cleanModel(raw: Row, stepCount: number): Row {
@@ -44,7 +57,7 @@ export function cleanModel(raw: Row, stepCount: number): Row {
       id, name: String(p.name ?? '').slice(0, 60), shape, parent, label: p.label !== false,
       size: vec(p.size, 0.005, 3, 0.2), position: vec(p.position, -3, 3), rotation: vec(p.rotation, -7, 7),
       ...(shape === 'extrude' || shape === 'lathe' ? { profile } : {}), ...(shape === 'tube' ? { path: pathPts, radius: num(p.radius, 0.003, 0.3, 0.02) } : {}),
-      depth: num(p.depth, 0.002, 3, 0.05), color: color(p.color), metal: p.metal === true, roughness: num(p.roughness, 0, 1, p.metal === true ? 0.35 : 0.7), opacity: num(p.opacity, 0.15, 1, 1),
+      depth: num(p.depth, 0.002, 3, 0.05), ...matOf(p), opacity: num(p.opacity, 0.15, 1, 1), accent: p.accent === true,
     };
   });
   const ids = new Set(parts.map((p) => p.id));
@@ -64,20 +77,15 @@ export function cleanModel(raw: Row, stepCount: number): Row {
   return { parts, steps, camera: vec(raw.camera, -8, 8, 2.5), title: String(raw.title ?? '').slice(0, 120) };
 }
 
-const PROMPT = `You build 3D walkthroughs of car repairs for technicians on a phone. The model should look like the REAL parts (recognisable shapes, proportions, details), in a clean, simple style: not photo-real, but clearly the actual components.
-First, if you are unsure what the parts look like or how they sit on this vehicle, use web search (parts catalogues, diagrams) to check their shape and layout. Then model them.
-Shapes available (all sizes in metres, Y up, ground y = 0, scene within -1.5..1.5):
-- box [w,h,d]; roundbox [w,h,d] (soft edges, e.g. housings, pans); cylinder [diameter,height]; sphere [diameter]; torus [diameter,thickness]; cone [diameter,height]; capsule [diameter,length]
-- extrude: "profile" = 2D outline points [[x,y],...] (3-48 points, in metres), extruded by "depth" with soft edges. Use for brackets, control arms, oil pans (side profile), gaskets, skid plates, flanges.
-- lathe: "profile" = [[radius,y],...] spun around Y. Use for rotors, pulleys, oil filters, drain plugs, bolts heads, shocks, pistons.
-- tube: "path" = [[x,y,z],...] (2-24 points) with "radius". Use for hoses, brake lines, CV axles, wiring, exhaust.
-Use "parent":"<id>" to attach a detail to a part defined earlier (position then relative to the parent; it moves with it). Group small details (bolt heads, studs, fins, ribs, flanges, bolt patterns) as children so the main parts look right. Up to 90 shapes; give main parts "label": true and details "label": false.
-Colours: realistic (cast aluminium #b8bcc2, cast iron #5c6066, black plastic #2a2c30, rubber #1d1e20, steel #8d939b, painted body colour), and the part being replaced in a clear accent so it stands out. Set "metal": true on metal parts.
-Make one step for each guide step, in order. Each step: "focus" (ids to look at), "actions" (move = absolute new position, rotate = absolute radians, hide = removed, show), optional "arrow" [from,to]. Changes carry forward.
-Reply with compact JSON only (no prose, no line breaks inside, numbers with at most 3 decimals):
-{"title":"...","camera":[x,y,z],"parts":[{"id":"pan","name":"Lower oil pan","shape":"extrude","profile":[[-0.3,0],[0.3,0],[0.28,-0.1],[-0.28,-0.1]],"depth":0.4,"position":[0,0.45,-0.2],"rotation":[0,0,0],"color":"#8d939b","metal":true,"label":true},
- {"id":"pan_bolt1","name":"Bolt","shape":"cylinder","size":[0.012,0.02],"position":[0.28,0.01,0.05],"parent":"pan","color":"#3a3c40","metal":true,"label":false}],
- "steps":[{"text":"short step text","focus":["pan"],"actions":[{"part":"skid","hide":true}],"arrow":[[0,0.3,0],[0,0.1,0]]}]}`;
+const PROMPT = `You build 3D walkthroughs of car repairs for technicians on a phone, in the style of a clean engineering CAD model (like a Fusion 360 / SolidWorks assembly): accurate proportions and real dimensions, crisp geometry, chamfers and fillets, recognisable features (flanges, bosses, ribs, bolt patterns, hex fasteners), neutral CAD materials. The viewer draws black feature edges on every shape automatically, like CAD.
+If you are unsure what the parts look like or how they sit on this vehicle, use web search (parts catalogues, diagrams) to check shape, size and layout. Use real sizes in metres (a 12 mm bolt head is 0.012 hex across). Y up, ground y = 0, the assembly centred near the origin within -1.5..1.5.
+Shapes: box [w,h,d]; roundbox [w,h,d] (filleted edges); cylinder [diameter,height]; hex [across-corners,height] (bolt heads, nuts); sphere [diameter]; torus [diameter,thickness]; cone [diameter,height]; capsule [diameter,length];
+extrude: "profile" [[x,y],...] (3-32 points, metres) extruded by "depth" (pans, brackets, control arms, gaskets, flanges); lathe: "profile" [[radius,y],...] spun around Y (rotors with hat and vanes, pulleys, filters, bolts with shank, pistons); tube: "path" [[x,y,z],...] with "radius" (hoses, lines, axles, wiring).
+Attach details with "parent":"<id>" (position relative to the parent, moves with it): bolt heads, studs, ribs, bosses, fins, holes (as dark short cylinders). Up to 70 shapes; "label": true only on main parts.
+Materials: set "material" to one of aluminum, cast aluminum, steel, cast iron, black steel, rubber, plastic, gasket, painted (colour is then automatic). Mark the part(s) being replaced with "accent": true so they show in the highlight colour.
+Make one step for each guide step, in order: "focus" (ids), "actions" (move = absolute new position, rotate = absolute radians, hide, show), optional "arrow" [from,to]. Changes carry forward. Exploding parts outward along their removal direction reads well.
+Reply with compact JSON only (no prose, no line breaks, numbers with at most 3 decimals):
+{"title":"...","camera":[x,y,z],"parts":[{"id":"pan","name":"Lower oil pan","shape":"extrude","profile":[[-0.3,0],[0.3,0],[0.28,-0.1],[-0.28,-0.1]],"depth":0.4,"position":[0,0.45,-0.2],"rotation":[0,0,0],"material":"steel","accent":true,"label":true},{"id":"b1","name":"Bolt","shape":"hex","size":[0.014,0.008],"position":[0.28,0.004,0.18],"parent":"pan","material":"black steel","label":false}],"steps":[{"text":"short step","focus":["pan"],"actions":[{"part":"skid","hide":true}],"arrow":[[0,0.3,0],[0,0.1,0]]}]}`;
 
 /** Find the scene JSON in a reply: the largest {...} that parses and has parts. */
 export function extractModel(text: string): Row | undefined {
