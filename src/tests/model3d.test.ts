@@ -80,3 +80,16 @@ describe('CAD-style parts', () => {
     assert.equal(m.parts[2].color, '#123456');
   });
 });
+
+describe('part library', () => {
+  it('keeps known library parts with clamped params and turns unknown kinds into boxes', () => {
+    const m = cleanModel({ parts: [
+      { id: 'axle', shape: 'lib', kind: 'cv_axle', params: { length: 0.72, shaft: 0.026, evil: 5 } },
+      { id: 'x', shape: 'lib', kind: 'flux_capacitor' },
+      { id: 'r', shape: 'lib', kind: 'brake_rotor', params: { studs: 99 } },
+    ], steps: [{ text: 'x' }] }, 1) as { parts: Array<Record<string, unknown>> };
+    assert.equal(m.parts[0].kind, 'cv_axle'); assert.deepEqual(m.parts[0].params, { length: 0.72, shaft: 0.026 });
+    assert.equal(m.parts[1].shape, 'box');
+    assert.deepEqual(m.parts[2].params, { studs: 12 });
+  });
+});

@@ -21,7 +21,9 @@ async function store(): Promise<void> {
 }
 export function _resetModels(): void { cache = {}; pending.clear(); }
 
-const SHAPES = new Set(['box', 'roundbox', 'cylinder', 'hex', 'sphere', 'torus', 'cone', 'capsule', 'extrude', 'lathe', 'tube']);
+export const LIB_KINDS = ['cv_axle', 'brake_rotor', 'caliper', 'caliper_bracket', 'brake_pad', 'wheel_tire', 'hub_knuckle', 'control_arm', 'tie_rod_end', 'strut', 'bolt', 'stud', 'nut', 'lug_nut', 'washer', 'cotter_pin', 'oil_filter', 'drain_plug', 'oil_pan', 'spark_plug', 'ignition_coil', 'pulley'];
+const LIB_PARAMS = ['length', 'd', 'width', 'height', 'thickness', 'shaft', 'rim', 'studs', 'coils', 'ribs'];
+const SHAPES = new Set(['lib', 'box', 'roundbox', 'cylinder', 'hex', 'sphere', 'torus', 'cone', 'capsule', 'extrude', 'lathe', 'tube']);
 // CAD-style material palette: a part can name its material instead of a colour.
 const MATERIALS: Record<string, { color: string; metal: boolean; roughness: number }> = {
   aluminum: { color: '#c3c8cf', metal: true, roughness: 0.4 }, 'cast aluminum': { color: '#b4b9bf', metal: true, roughness: 0.6 },
@@ -47,6 +49,11 @@ export function cleanModel(raw: Row, stepCount: number): Row {
   const parts = (Array.isArray(raw.parts) ? (raw.parts as Row[]) : []).slice(0, 90).map((p, i) => {
     const id = String(p.id ?? `p${i}`).replace(/[^\w-]/g, '').slice(0, 40) || `p${i}`;
     let shape = SHAPES.has(String(p.shape)) ? String(p.shape) : 'box';
+    const kind = String(p.kind ?? '');
+    if (shape === 'lib' && !LIB_KINDS.includes(kind)) shape = 'box';
+    const params = shape === 'lib' && p.params && typeof p.params === 'object'
+      ? Object.fromEntries(Object.entries(p.params as Row).filter(([k]) => LIB_PARAMS.includes(k)).map(([k, v]) => [k, num(v, 0, ['studs', 'coils', 'ribs'].includes(k) ? 12 : 3)]).filter(([, v]) => (v as number) > 0))
+      : undefined;
     const profile = shape === 'extrude' || shape === 'lathe' ? pts2(p.profile, 48) : undefined;
     const pathPts = shape === 'tube' ? pts3(p.path, 24) : undefined;
     if ((profile && profile.length < 3) || (pathPts && pathPts.length < 2)) shape = 'box';
@@ -54,7 +61,7 @@ export function cleanModel(raw: Row, stepCount: number): Row {
     const parent = typeof p.parent === 'string' && seen.has(p.parent) ? p.parent : undefined;
     seen.add(id);
     return {
-      id, name: String(p.name ?? '').slice(0, 60), shape, parent, label: p.label !== false,
+      id, name: String(p.name ?? '').slice(0, 60), shape, parent, label: p.label !== false, ...(shape === 'lib' ? { kind, params } : {}),
       size: vec(p.size, 0.005, 3, 0.2), position: vec(p.position, -3, 3), rotation: vec(p.rotation, -7, 7),
       ...(shape === 'extrude' || shape === 'lathe' ? { profile } : {}), ...(shape === 'tube' ? { path: pathPts, radius: num(p.radius, 0.003, 0.3, 0.02) } : {}),
       depth: num(p.depth, 0.002, 3, 0.05), ...matOf(p), opacity: num(p.opacity, 0.15, 1, 1), accent: p.accent === true,
@@ -77,15 +84,28 @@ export function cleanModel(raw: Row, stepCount: number): Row {
   return { parts, steps, camera: vec(raw.camera, -8, 8, 2.5), title: String(raw.title ?? '').slice(0, 120) };
 }
 
-const PROMPT = `You build 3D walkthroughs of car repairs for technicians on a phone, in the style of a clean engineering CAD model (like a Fusion 360 / SolidWorks assembly): accurate proportions and real dimensions, crisp geometry, chamfers and fillets, recognisable features (flanges, bosses, ribs, bolt patterns, hex fasteners), neutral CAD materials. The viewer draws black feature edges on every shape automatically, like CAD.
-If you are unsure what the parts look like or how they sit on this vehicle, use web search (parts catalogues, diagrams) to check shape, size and layout. Use real sizes in metres (a 12 mm bolt head is 0.012 hex across). Y up, ground y = 0, the assembly centred near the origin within -1.5..1.5.
-Shapes: box [w,h,d]; roundbox [w,h,d] (filleted edges); cylinder [diameter,height]; hex [across-corners,height] (bolt heads, nuts); sphere [diameter]; torus [diameter,thickness]; cone [diameter,height]; capsule [diameter,length];
-extrude: "profile" [[x,y],...] (3-32 points, metres) extruded by "depth" (pans, brackets, control arms, gaskets, flanges); lathe: "profile" [[radius,y],...] spun around Y (rotors with hat and vanes, pulleys, filters, bolts with shank, pistons); tube: "path" [[x,y,z],...] with "radius" (hoses, lines, axles, wiring).
-Attach details with "parent":"<id>" (position relative to the parent, moves with it): bolt heads, studs, ribs, bosses, fins, holes (as dark short cylinders). Up to 70 shapes; "label": true only on main parts.
-Materials: set "material" to one of aluminum, cast aluminum, steel, cast iron, black steel, rubber, plastic, gasket, painted (colour is then automatic). Mark the part(s) being replaced with "accent": true so they show in the highlight colour.
-Make one step for each guide step, in order: "focus" (ids), "actions" (move = absolute new position, rotate = absolute radians, hide, show), optional "arrow" [from,to]. Changes carry forward. Exploding parts outward along their removal direction reads well.
+const PROMPT = `You build 3D walkthroughs of car repairs for technicians on a phone, in the style of a detailed engineering CAD assembly (Fusion 360 / SolidWorks look): accurate proportions, real dimensions, every recognisable detail, but clean. The viewer draws black feature edges on every shape automatically.
+PART LIBRARY (use these whenever the part exists here: they are hand-built with full detail; give "shape":"lib","kind":"...", optional "params", sizes in metres):
+- cv_axle: along X, inner/transmission end at -X, outer/wheel end at +X; tripod housing, splines, circlip, both boots with folds and clamps, outer bell, ABS tone ring, splined stub, threads, axle nut, cotter pin. params: length (default 0.75), shaft (diameter, 0.026)
+- brake_rotor: axis X, disc in the YZ plane at x=0, hat toward -X, vented with vanes. params: d (0.30), thickness (0.026), studs (5)
+- caliper: sits on top (+Y) of a rotor of diameter d centred at the origin, piston side -X; body, fingers, piston boot, slide pins with boots, bleeder, banjo + hose. params: d
+- caliper_bracket: same placement as caliper. params: d
+- brake_pad: face normal X; backing plate, friction block, slot, wear indicator. params: width, height, thickness
+- wheel_tire: axis X; tire with tread grooves, rim, 5 spokes, lug nuts, centre cap. params: d (0.66), width (0.225), rim (0.43)
+- hub_knuckle: hub axis X (wheel side +X), studs, bearing housing, knuckle, steering arm, ball joint and strut bosses
+- control_arm: horizontal in XZ, bushings at -X, ball joint with boot, stud and nut at +X. params: length (0.4)
+- tie_rod_end: rod along X, threads, jam nut, housing, boot, stud, castle nut, cotter pin. params: length (0.2)
+- strut: axis Y, bottom at y=0; body, rod, clevis with bolts, coil spring, seats, top mount with studs. params: length (0.55), coils (6)
+- bolt / stud (axis Y, head at y=0), nut, lug_nut, washer, cotter_pin. params: d (thread diameter), length
+- oil_filter (axis Y, gasket at y=0; params d, height), drain_plug, oil_pan (flange at y=0, hangs below, length along X; params width, length, height)
+- spark_plug (axis Y, tip at y=0), ignition_coil, pulley (axis X; params d, ribs)
+Rotate/position library parts to fit the vehicle layout (rotation in radians). Use "params" only to match this vehicle's real sizes.
+For anything not in the library, build it from shapes: box [w,h,d]; roundbox [w,h,d]; cylinder [diameter,height]; hex [across-corners,height]; sphere [diameter]; torus [diameter,thickness]; cone [diameter,height]; capsule [diameter,length]; extrude ("profile" [[x,y],...] 3-32 points, "depth"); lathe ("profile" [[radius,y],...] around Y); tube ("path" [[x,y,z],...], "radius"). Add details as children with "parent":"<id>" (relative position).
+If unsure how parts look or sit on this vehicle, use web search to check. Y up, ground y=0, the assembly centred near the origin within -1.5..1.5. Up to 50 parts. "label": true only on main parts.
+Materials for shapes: "material" = aluminum, cast aluminum, steel, cast iron, black steel, rubber, plastic, gasket, painted. Mark the part(s) being replaced with "accent": true (shown orange).
+One step per guide step, in order: "focus" (ids), "actions" (move = absolute new position, rotate = absolute radians, hide, show), optional "arrow" [from,to]. Changes carry forward. Pull parts out along their real removal direction.
 Reply with compact JSON only (no prose, no line breaks, numbers with at most 3 decimals):
-{"title":"...","camera":[x,y,z],"parts":[{"id":"pan","name":"Lower oil pan","shape":"extrude","profile":[[-0.3,0],[0.3,0],[0.28,-0.1],[-0.28,-0.1]],"depth":0.4,"position":[0,0.45,-0.2],"rotation":[0,0,0],"material":"steel","accent":true,"label":true},{"id":"b1","name":"Bolt","shape":"hex","size":[0.014,0.008],"position":[0.28,0.004,0.18],"parent":"pan","material":"black steel","label":false}],"steps":[{"text":"short step","focus":["pan"],"actions":[{"part":"skid","hide":true}],"arrow":[[0,0.3,0],[0,0.1,0]]}]}`;
+{"title":"...","camera":[x,y,z],"parts":[{"id":"axle","name":"Front CV axle","shape":"lib","kind":"cv_axle","params":{"length":0.72},"position":[-0.4,0.35,0],"rotation":[0,0,0],"accent":true,"label":true},{"id":"rotor","name":"Brake rotor","shape":"lib","kind":"brake_rotor","position":[0.05,0.35,0],"rotation":[0,0,0],"label":true}],"steps":[{"text":"short step","focus":["axle"],"actions":[{"part":"axle","move":[-0.6,0.35,0]}],"arrow":[[0,0.35,0],[-0.2,0.35,0]]}]}`;
 
 /** Find the scene JSON in a reply: the largest {...} that parses and has parts. */
 export function extractModel(text: string): Row | undefined {

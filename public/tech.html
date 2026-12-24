@@ -691,6 +691,164 @@ function modelLoader() {
   return box;
 }
 
+/* ---- 3D part library: detailed, CAD-style parts built in code, so common parts always look right ---- */
+const LIBMAT = { steel: ["#9aa1a9", .35, .35], "black steel": ["#3b3f45", .35, .5], "cast iron": ["#5f646b", .35, .75], aluminum: ["#c3c8cf", .35, .4], "cast aluminum": ["#b4b9bf", .35, .6], rubber: ["#26282b", 0, .9], plastic: ["#34373c", 0, .65], gasket: ["#b0643a", 0, .8], zinc: ["#c9c2a4", .35, .45], painted: ["#2f5d8c", 0, .45], friction: ["#6b5e52", 0, .95], ceramic: ["#e9e6dc", 0, .4], red: ["#a3242a", .1, .5] };
+function partLib(T, kind, q, mk) {
+  const G = new T.Group(), PI = Math.PI;
+  const add = (g, m, pos, rot, parent) => { const x = mk(g, m); if (pos) x.position.set(...pos); if (rot) x.rotation.set(...rot); (parent || G).add(x); return x; };
+  const V2 = (a) => a.map(([r, y]) => new T.Vector2(Math.max(0, r), y));
+  const lathe = (pts, seg = 48) => new T.LatheGeometry(V2(pts), seg);
+  const cyl = (r, h, seg = 32) => new T.CylinderGeometry(r, r, h, seg);
+  const hex = (ac, h) => new T.CylinderGeometry(ac / 2, ac / 2, h, 6);
+  const ring = (R, t) => new T.TorusGeometry(R, t, 8, 48);
+  const rbox = (w, h, d, r) => { r = Math.min(r, w / 2.2, h / 2.2); const s = new T.Shape(), a = w / 2 - r, b = h / 2 - r;
+    s.moveTo(-a, -h / 2); s.lineTo(a, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -b); s.lineTo(w / 2, b); s.quadraticCurveTo(w / 2, h / 2, a, h / 2); s.lineTo(-a, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, b); s.lineTo(-w / 2, -b); s.quadraticCurveTo(-w / 2, -h / 2, -a, -h / 2);
+    const g = new T.ExtrudeGeometry(s, { depth: Math.max(.001, d - r), bevelEnabled: true, bevelThickness: r / 2, bevelSize: r / 2, bevelSegments: 2, curveSegments: 5 }); g.center(); return g; };
+  const ext = (pts, depth, bevel = .002) => { const s = new T.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 8 }); g.translate(0, 0, -depth / 2); return g; };
+  const threads = (r, len, pitch, m, axisX, x0, parent) => { const n = Math.min(14, Math.floor(len / pitch)); for (let i = 0; i < n; i++) add(ring(r, pitch * .28), m, axisX ? [x0 + i * pitch, 0, 0] : [0, x0 + i * pitch, 0], axisX ? [0, PI / 2, 0] : [PI / 2, 0, 0], parent); };
+  const toX = [0, 0, -PI / 2]; // lathe/cylinder axis Y -> X
+  const boot = (big, small, len, folds) => { const p = []; for (let i = 0; i <= folds * 4; i++) { const t = i / (folds * 4), base = big + (small - big) * t, amp = (i % 4 === 1 || i % 4 === 2) ? .006 * (1 - t * .6) : 0; p.push([base + amp, t * len]); } return lathe(p, 40); };
+  switch (kind) {
+    case "cv_axle": { // along X, centred; inner (transmission) end at -X, outer (wheel) end at +X
+      const L = q.length || .75, sr = (q.shaft || .026) / 2, a = -L / 2, b = L / 2;
+      add(cyl(sr, L - .3), "black steel", [0, 0, 0], toX);
+      // inner tripod housing + splined stub into the transmission
+      add(lathe([[0, 0], [.03, 0], [.047, .012], [.05, .05], [.046, .085], [.04, .09], [0, .09]]), "steel", [a + .02, 0, 0], toX);
+      const st = add(cyl(.0145, .055), "steel", [a - .005, 0, 0], toX); for (let i = 0; i < 18; i++) { const an = i * 2 * PI / 18; add(new T.BoxGeometry(.0025, .05, .0025), "steel", [.0148 * Math.cos(an), 0, .0148 * Math.sin(an)], [0, -an, 0], st); }
+      add(ring(.0125, .0012), "steel", [a - .025, 0, 0], [0, PI / 2, 0]); // circlip
+      // inner boot + clamps
+      add(boot(.046, sr + .004, .13, 4), "rubber", [a + .11, 0, 0], toX);
+      add(ring(.047, .003), "steel", [a + .115, 0, 0], [0, PI / 2, 0]); add(ring(sr + .006, .0025), "steel", [a + .235, 0, 0], [0, PI / 2, 0]);
+      // outer boot + clamps
+      add(boot(.044, sr + .004, .12, 5), "rubber", [b - .115, 0, 0], [0, 0, PI / 2]);
+      add(ring(.045, .003), "steel", [b - .12, 0, 0], [0, PI / 2, 0]); add(ring(sr + .006, .0025), "steel", [b - .23, 0, 0], [0, PI / 2, 0]);
+      // outer CV bell with ABS tone ring
+      add(lathe([[0, 0], [.035, 0], [.05, .02], [.052, .05], [.045, .07], [.03, .08], [0, .08]]), "steel", [b - .11, 0, 0], toX);
+      add(cyl(.053, .012, 48), "steel", [b - .05, 0, 0], toX); for (let i = 0; i < 36; i++) { const an = i * 2 * PI / 36; add(new T.BoxGeometry(.01, .004, .004), "steel", [b - .05, .0545 * Math.cos(an), .0545 * Math.sin(an)], [an, 0, 0]); }
+      // splined stub, threads, axle nut, cotter pin
+      const os = add(cyl(.0135, .06), "steel", [b + .005, 0, 0], toX); for (let i = 0; i < 18; i++) { const an = i * 2 * PI / 18; add(new T.BoxGeometry(.0022, .055, .0022), "steel", [.0138 * Math.cos(an), 0, .0138 * Math.sin(an)], [0, -an, 0], os); }
+      add(cyl(.011, .03), "steel", [b + .05, 0, 0], toX); threads(.011, .028, .0025, "steel", true, b + .037);
+      add(hex(.036, .014), "black steel", [b + .045, 0, 0], toX); add(new T.TubeGeometry(new T.CatmullRomCurve3([[b + .058, -.012, 0], [b + .058, 0, 0], [b + .058, .012, 0], [b + .064, .014, 0]].map((v) => new T.Vector3(...v))), 16, .0012, 6), "zinc");
+      break; }
+    case "brake_rotor": { // axis X, disc in the YZ plane, hat (hub side) toward -X
+      const R = (q.d || .3) / 2, t = q.thickness || .026, plate = t * .34, hr = Math.max(.07, R * .5);
+      add(lathe([[R * .62, 0], [R, 0], [R, plate], [R * .62, plate]], 72), "cast iron", [t / 2 - plate, 0, 0], toX);
+      add(lathe([[R * .62, 0], [R, 0], [R, plate], [R * .62, plate]], 72), "cast iron", [-t / 2, 0, 0], toX);
+      for (let i = 0; i < 36; i++) { const an = i * 2 * PI / 36; add(new T.BoxGeometry(t - 2 * plate, R * .34, .006), "cast iron", [0, R * .81 * Math.cos(an), R * .81 * Math.sin(an)], [an, 0, 0]); }
+      add(lathe([[.034, -.048], [hr, -.048], [hr, -.04], [hr + .006, -.004], [R * .64, 0], [R * .64, .004], [hr - .006, .004], [hr - .012, -.036], [.034, -.036]], 64), "cast iron", [-t / 2, 0, 0], toX);
+      const n = q.studs || 5; for (let i = 0; i < n; i++) { const an = i * 2 * PI / n; add(cyl(.0075, .014, 16), "black steel", [-t / 2 - .042, hr * .62 * Math.cos(an), hr * .62 * Math.sin(an)], toX); }
+      break; }
+    case "caliper": { // sits on top (+Y) of a rotor of diameter d centred at the origin, straddling x = 0
+      const R = (q.d || .3) / 2, y = R - .018;
+      add(rbox(.11, .075, .15, .016), "cast iron", [-.02, y, 0]); // body (piston side, -X)
+      add(rbox(.04, .06, .14, .01), "cast iron", [.035, y, 0]); // outboard fingers
+      add(rbox(.025, .03, .14, .008), "cast iron", [.008, y + .03, 0]); // bridge
+      add(cyl(.026, .012, 32), "steel", [-.077, y, 0], toX); add(ring(.027, .0025), "rubber", [-.071, y, 0], [0, PI / 2, 0]); // piston bore cap + dust boot
+      for (const z of [-.085, .085]) { add(cyl(.007, .07, 16), "zinc", [-.03, y - .03, z], toX); add(boot(.011, .008, .03, 3), "rubber", [-.06, y - .03, z], [0, 0, PI / 2]); add(hex(.016, .01), "black steel", [-.07, y - .03, z], toX); }
+      add(cyl(.004, .02, 12), "steel", [-.04, y + .045, .03]); add(hex(.012, .008), "steel", [-.04, y + .058, .03]); // bleeder
+      add(ring(.008, .003), "steel", [-.06, y + .04, -.03], [0, 0, 0]); add(cyl(.005, .03, 12), "rubber", [-.06, y + .06, -.03]); // banjo + hose
+      break; }
+    case "caliper_bracket": { const R = (q.d || .3) / 2, y = R - .045;
+      add(ext([[-.09, 0], [.09, 0], [.08, .06], [.05, .07], [-.05, .07], [-.08, .06]], .02), "cast iron", [-.04, y - .04, 0], [0, PI / 2, 0]);
+      for (const z of [-.06, .06]) add(hex(.02, .012), "black steel", [-.055, y - .02, z], toX);
+      break; }
+    case "brake_pad": { // face normal along X
+      const w = q.width || .13, h = q.height || .055, t = q.thickness || .011;
+      add(ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2 + .01, 0], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2 - .01, 0]], .005), "steel", [0, 0, 0], [0, PI / 2, 0]);
+      add(ext([[-w / 2 + .006, -h / 2 + .004], [w / 2 - .006, -h / 2 + .004], [w / 2 - .006, h / 2 - .004], [-w / 2 + .006, h / 2 - .004]], t, .0015), "friction", [t / 2 + .0025, 0, 0], [0, PI / 2, 0]);
+      add(new T.BoxGeometry(.0015, .007, .03), "friction", [t / 2 + .0025, 0, 0]); // chamfer slot
+      add(new T.BoxGeometry(.012, .004, .006), "steel", [.006, h / 2, w / 3]); // wear indicator
+      break; }
+    case "wheel_tire": { // axis X
+      const R = (q.d || .66) / 2, W = q.width || .225, rr = (q.rim || .43) / 2;
+      const tp = [[rr, -W / 2 + .01], [rr + .02, -W / 2], [R - .03, -W / 2], [R - .005, -W / 2 + .02], [R, -W / 2 + .04], [R, W / 2 - .04], [R - .005, W / 2 - .02], [R - .03, W / 2], [rr + .02, W / 2], [rr, W / 2 - .01]];
+      add(lathe(tp, 72), "rubber", [0, 0, 0], toX);
+      for (const yy of [-.06, -.02, .02, .06].map((k) => k * W / .225)) add(ring(R - .002, .004), "rubber", [yy, 0, 0], [0, PI / 2, 0]);
+      add(lathe([[rr - .01, -W / 2 + .005], [rr + .006, -W / 2 + .005], [rr - .02, -W / 2 + .03], [rr - .02, W / 2 - .03], [rr + .006, W / 2 - .005], [rr - .01, W / 2 - .005]], 72), "aluminum", [0, 0, 0], toX);
+      const face = W / 2 - .03; add(lathe([[.03, 0], [.085, 0], [.085, .014], [.03, .014]], 48), "aluminum", [face - .01, 0, 0], toX);
+      for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5; add(new T.BoxGeometry(.022, rr - .085, .034), "aluminum", [face, (rr + .085) / 2 * Math.cos(an), (rr + .085) / 2 * Math.sin(an)], [an, 0, 0]); }
+      for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5 + PI / 5; add(hex(.024, .022), "zinc", [face + .01, .057 * Math.cos(an), .057 * Math.sin(an)], toX); }
+      add(cyl(.03, .01, 32), "plastic", [face + .012, 0, 0], toX);
+      break; }
+    case "hub_knuckle": { // hub axis X (wheel at +X), knuckle behind it
+      add(lathe([[.02, 0], [.075, 0], [.075, .01], [.04, .014], [.038, .05], [.02, .05]], 48), "steel", [0, 0, 0], [0, 0, PI / 2]);
+      for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5; const s = add(cyl(.006, .045, 12), "zinc", [.025, .057 * Math.cos(an), .057 * Math.sin(an)], toX); threads(.006, .02, .0015, "zinc", false, .005, s); }
+      add(cyl(.045, .05, 40), "cast iron", [-.045, 0, 0], toX);
+      add(ext([[-.03, -.2], [.03, -.2], [.04, -.06], [.05, .06], [.035, .22], [-.035, .22], [-.05, .06], [-.04, -.06]], .03, .004), "cast iron", [-.07, 0, 0], [0, PI / 2, 0]);
+      add(ext([[0, -.015], [.13, -.01], [.13, .01], [0, .015]], .02, .003), "cast iron", [-.07, -.03, -.05], [0, 0, 0]); // steering arm
+      add(cyl(.02, .025, 24), "cast iron", [-.07, -.205, 0]); add(cyl(.024, .05, 24), "cast iron", [-.07, .23, 0]);
+      break; }
+    case "control_arm": { // horizontal in XZ, ball joint at +X, bushings at -X
+      const L = q.length || .4;
+      add(ext([[-L / 2, -.12], [-L / 2 + .05, -.13], [L / 2 - .02, -.015], [L / 2, 0], [L / 2 - .02, .015], [-L / 2 + .05, .13], [-L / 2, .12], [-L / 2 + .07, 0]], .022, .004), "black steel", [0, 0, 0], [PI / 2, 0, 0]);
+      for (const z of [-.12, .12]) { add(cyl(.028, .055, 32), "steel", [-L / 2 + .02, 0, z], [PI / 2, 0, 0]); add(cyl(.022, .057, 32), "rubber", [-L / 2 + .02, 0, z], [PI / 2, 0, 0]); add(cyl(.008, .07, 16), "steel", [-L / 2 + .02, 0, z], [PI / 2, 0, 0]); }
+      add(cyl(.028, .03, 32), "steel", [L / 2, 0, 0]); add(new T.SphereGeometry(.018, 24, 12), "steel", [L / 2, .018, 0]);
+      add(boot(.022, .01, .03, 2), "rubber", [L / 2, .02, 0]); add(cyl(.008, .05, 16), "steel", [L / 2, .06, 0]); add(hex(.022, .012), "black steel", [L / 2, .08, 0]);
+      break; }
+    case "tie_rod_end": { // rod along X (rack side -X), stud up at +X
+      const L = q.length || .2;
+      add(cyl(.009, L * .7, 16), "black steel", [-L * .15, 0, 0], toX); threads(.0095, .05, .0025, "black steel", true, -L / 2);
+      add(hex(.026, .012), "zinc", [-L / 2 + .06, 0, 0], toX); // jam nut
+      add(rbox(.05, .035, .035, .008), "black steel", [L / 2 - .025, 0, 0]);
+      add(boot(.016, .008, .022, 2), "rubber", [L / 2 - .02, .018, 0]); add(cyl(.007, .045, 16), "steel", [L / 2 - .02, .055, 0]);
+      add(hex(.02, .012), "black steel", [L / 2 - .02, .075, 0]); add(cyl(.0012, .03, 6), "zinc", [L / 2 - .02, .078, 0], [0, 0, PI / 2]);
+      break; }
+    case "strut": { // axis Y, bottom at y = 0
+      const L = q.length || .55;
+      add(cyl(.025, L * .55, 32), "black steel", [0, L * .275, 0]); add(cyl(.011, L * .35, 16), "steel", [0, L * .55 + L * .175, 0]);
+      add(rbox(.07, .09, .06, .01), "black steel", [0, .03, 0]); for (const y of [.01, .055]) add(cyl(.007, .075, 16), "zinc", [0, y, 0], [PI / 2, 0, 0]);
+      const coils = Math.min(9, q.coils || 6), pts = [], h0 = L * .35, h1 = L * .9;
+      for (let i = 0; i <= coils * 24; i++) { const a2 = i / 24 * 2 * PI; pts.push(new T.Vector3(.055 * Math.cos(a2), h0 + (h1 - h0) * i / (coils * 24), .055 * Math.sin(a2))); }
+      add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), coils * 40, .0065, 8, false), "painted");
+      add(lathe([[.02, 0], [.07, 0], [.075, .006], [.07, .012], [.02, .012]], 48), "black steel", [0, h0 - .012, 0]);
+      add(lathe([[.012, 0], [.08, 0], [.08, .03], [.05, .045], [.012, .045]], 48), "rubber", [0, h1, 0]);
+      for (let i = 0; i < 3; i++) { const an = i * 2 * PI / 3; add(cyl(.004, .03, 12), "zinc", [.06 * Math.cos(an), h1 + .06, .06 * Math.sin(an)]); }
+      break; }
+    case "bolt": case "stud": { // axis Y, head (bolt) at y = 0, shank up
+      const d = q.d || .012, L = q.length || .05;
+      if (kind === "bolt") { add(hex(d * 1.75, d * .65), "black steel", [0, 0, 0]); add(cyl(d * 1.05, d * .12, 24), "black steel", [0, d * .38, 0]); }
+      add(cyl(d / 2, L, 20), "black steel", [0, L / 2 + d * .4, 0]); threads(d / 2, L * .6, d * .15, "black steel", false, d * .4 + L * .4);
+      break; }
+    case "nut": case "lug_nut": { const d = q.d || .012;
+      add(hex(d * 1.9, d * .9), kind === "lug_nut" ? "zinc" : "black steel", [0, 0, 0]);
+      if (kind === "lug_nut") add(lathe([[d * .55, 0], [d * .95, 0], [d * .62, -d * .5], [d * .55, -d * .5]], 24), "zinc", [0, -d * .45, 0]);
+      add(ring(d * .5, d * .06), "black steel", [0, d * .46, 0], [PI / 2, 0, 0]);
+      break; }
+    case "washer": add(lathe([[(q.d || .012) * .55, 0], [(q.d || .012) * 1.1, 0], [(q.d || .012) * 1.1, .002], [(q.d || .012) * .55, .002]], 32), "zinc"); break;
+    case "cotter_pin": add(new T.TubeGeometry(new T.CatmullRomCurve3([[0, -.02, 0], [0, .015, 0], [.004, .02, 0], [.008, .015, 0], [.008, -.02, 0]].map((v) => new T.Vector3(...v))), 24, .0012, 6), "zinc"); break;
+    case "oil_filter": { // axis Y, base (gasket) at y = 0
+      const r = (q.d || .076) / 2, h = q.height || .1;
+      add(lathe([[0, h], [r * .8, h], [r, h - .01], [r, .012], [r * .97, .004], [r * .5, 0], [0, 0]], 48), "painted", [0, 0, 0]);
+      for (let i = 0; i < 24; i++) { const an = i * 2 * PI / 24; add(new T.BoxGeometry(.004, .018, .004), "painted", [r * Math.cos(an), h - .018, r * Math.sin(an)], [0, -an, 0]); }
+      add(ring(r * .78, .0028), "rubber", [0, -.001, 0], [PI / 2, 0, 0]); add(cyl(.012, .004, 24), "steel", [0, -.001, 0]);
+      for (let i = 0; i < 8; i++) { const an = i * 2 * PI / 8; add(cyl(.004, .003, 12), "black steel", [r * .45 * Math.cos(an), -.0005, r * .45 * Math.sin(an)]); }
+      break; }
+    case "drain_plug": { add(hex(.024, .01), "zinc", [0, 0, 0]); add(cyl(.013, .003, 24), "zinc", [0, .0065, 0]); add(ring(.0095, .0012), "gasket", [0, .009, 0], [PI / 2, 0, 0]);
+      add(cyl(.007, .016, 16), "zinc", [0, .017, 0]); threads(.007, .015, .0015, "zinc", false, .01); break; }
+    case "oil_pan": { // flange on top at y = 0, pan hangs below, length along X
+      const W = q.width || .35, Lx = q.length || .55, H = q.height || .14;
+      add(ext([[-Lx / 2, -W / 2], [Lx / 2, -W / 2], [Lx / 2, W / 2], [-Lx / 2, W / 2]], .006, .002), "steel", [0, -.003, 0], [PI / 2, 0, 0]);
+      add(rbox(Lx * .5, H, W * .82, .03), "steel", [Lx * .2, -H / 2, 0]); add(rbox(Lx * .92, H * .45, W * .86, .02), "steel", [0, -H * .22, 0]);
+      add(cyl(.016, .012, 24), "steel", [Lx * .38, -H, 0]); add(hex(.022, .01), "zinc", [Lx * .38, -H - .01, 0]);
+      const nb = 6; for (let i = 0; i <= nb; i++) for (const z of [-W / 2 + .012, W / 2 - .012]) add(cyl(.004, .008, 10), "black steel", [-Lx / 2 + .02 + i * (Lx - .04) / nb, .002, z]);
+      break; }
+    case "spark_plug": { // axis Y, tip down at y = 0
+      add(cyl(.0008, .003, 6), "steel", [0, .0015, 0]); add(cyl(.007, .019, 16), "steel", [0, .013, 0]); threads(.007, .017, .0013, "steel", false, .005);
+      add(hex(.018, .012), "zinc", [0, .03, 0]); add(lathe([[.0055, 0], [.006, .03], [.0045, .045], [.0035, .05], [0, .05]], 24), "ceramic", [0, .036, 0]);
+      for (let i = 0; i < 5; i++) add(ring(.0062 - i * .0002, .0007), "ceramic", [0, .045 + i * .005, 0], [PI / 2, 0, 0]); add(cyl(.003, .008, 12), "steel", [0, .09, 0]);
+      break; }
+    case "ignition_coil": { add(cyl(.011, .07, 20), "rubber", [0, .035, 0]); add(rbox(.04, .03, .05, .006), "plastic", [0, .085, 0]); add(rbox(.02, .015, .02, .004), "plastic", [0, .09, .03]);
+      add(ext([[0, 0], [.035, 0], [.035, .012], [0, .012]], .005), "plastic", [.025, .08, 0], [0, 0, 0]); break; }
+    case "pulley": { // axis X, multi-rib
+      const R = (q.d || .12) / 2, ribs = Math.min(8, q.ribs || 6), w = ribs * .0036 + .006, p = [[.012, -w / 2], [R + .004, -w / 2]];
+      for (let i = 0; i < ribs; i++) { const y0 = -w / 2 + .003 + i * .0036; p.push([R, y0], [R - .0025, y0 + .0018]); } p.push([R, w / 2 - .003], [R + .004, w / 2], [.012, w / 2]);
+      add(lathe(p, 64), "steel", [0, 0, 0], toX); add(cyl(.016, w + .01, 24), "steel", [0, 0, 0], toX); add(hex(.02, .008), "black steel", [w / 2 + .006, 0, 0], toX);
+      break; }
+    default: add(new T.BoxGeometry(.1, .1, .1), "steel");
+  }
+  return G;
+}
+
 /* ---- 3D walkthrough (three.js from cdnjs, loaded only when opened) ---- */
 let threeP;
 function loadThree() {
@@ -748,14 +906,21 @@ async function modelView(orderId, serviceId) {
   const objs = {};
   for (const p of m.parts) {
     // CAD look: matte, slightly metallic materials with black feature edges; replaced parts in orange.
-    const mat = new T.MeshStandardMaterial({ color: p.accent ? "#e0782c" : p.color, metalness: p.metal ? 0.35 : 0.02, roughness: Math.max(0.35, p.roughness ?? 0.6), transparent: p.opacity < 1, opacity: p.opacity, side: p.shape === "lathe" ? T.DoubleSide : T.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-    const g = geo(p), mesh = new T.Mesh(g, mat); mesh.castShadow = true; mesh.receiveShadow = true;
-    const edges = new T.LineSegments(new T.EdgesGeometry(g, 28), new T.LineBasicMaterial({ color: 0x1b1f24, transparent: true, opacity: 0.75 })); mesh.add(edges);
+    const mats = [], edgeList = [];
+    const mk = (g, name, colorOverride) => {
+      const L = LIBMAT[name] || [colorOverride || p.color, p.metal ? .35 : .02, p.roughness ?? .6];
+      const accent = p.accent && !["rubber", "plastic", "friction", "ceramic", "gasket"].includes(name);
+      const mat = new T.MeshStandardMaterial({ color: accent ? "#e0782c" : (colorOverride || L[0]), metalness: L[1], roughness: Math.max(.35, L[2]), transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const mesh = new T.Mesh(g, mat); mesh.castShadow = true; mesh.receiveShadow = true;
+      const edges = new T.LineSegments(new T.EdgesGeometry(g, 28), new T.LineBasicMaterial({ color: 0x1b1f24, transparent: true, opacity: .75 })); mesh.add(edges);
+      mats.push(mat); edgeList.push(edges); return mesh;
+    };
+    const mesh = p.shape === "lib" ? partLib(T, p.kind, p.params || {}, mk) : mk(geo(p), null, p.color);
     mesh.position.set(...p.position); mesh.rotation.set(...p.rotation);
     (p.parent && objs[p.parent] ? objs[p.parent].mesh : scene).add(mesh);
     const tag = h("div", { style: "position:absolute;transform:translate(-50%,-120%);padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.92);border:1px solid #d9480f;color:#1b1f24;font-size:12px;font-weight:600;white-space:nowrap;display:none;box-shadow:0 1px 4px rgba(0,0,0,.15)" }, p.name);
     labels.append(tag);
-    objs[p.id] = { op: p.opacity, label: p.label !== false, edges, mesh, mat, tag, base: { pos: [...p.position], rot: [...p.rotation], vis: true }, cur: null, from: null, to: null };
+    objs[p.id] = { op: p.opacity, label: p.label !== false, mats, edgeList, mesh, tag, base: { pos: [...p.position], rot: [...p.rotation], vis: true }, cur: null, from: null, to: null };
   }
   // The state at each step: start from the original scene and apply every step's changes up to it.
   const stateAt = (n) => { const st = {}; for (const id in objs) st[id] = { pos: [...objs[id].base.pos], rot: [...objs[id].base.rot], vis: true };
@@ -806,7 +971,7 @@ async function modelView(orderId, serviceId) {
       o.mesh.position.set(lerp(f.pos[0], g.pos[0], t), lerp(f.pos[1], g.pos[1], t), lerp(f.pos[2], g.pos[2], t));
       o.mesh.rotation.set(lerp(f.rot[0], g.rot[0], t), lerp(f.rot[1], g.rot[1], t), lerp(f.rot[2], g.rot[2], t));
       const show = g.vis || (f.vis && t < 1); o.mesh.visible = show;
-      const op = g.vis ? (f.vis ? o.op : o.op * t) : o.op * (1 - t); o.mat.opacity = op; o.mat.transparent = op < 1; o.edges.material.opacity = 0.75 * op;
+      const op = g.vis ? (f.vis ? o.op : o.op * t) : o.op * (1 - t); for (const mt of o.mats) { mt.opacity = op; mt.transparent = op < 1; } for (const e of o.edgeList) e.material.opacity = 0.75 * op;
       if (o.tag.style.display === "block") { o.mesh.getWorldPosition(p3); p3.project(cam); o.tag.style.left = ((p3.x + 1) / 2 * w) + "px"; o.tag.style.top = ((1 - p3.y) / 2 * hh) + "px"; o.tag.style.display = show && p3.z < 1 ? "block" : "none"; } }
     cam.position.set(target.x + Math.cos(pitch) * Math.sin(yaw) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(pitch) * Math.cos(yaw) * dist); cam.lookAt(target); cam.updateMatrixWorld();
     renderer.render(scene, cam); raf = requestAnimationFrame(frame);
