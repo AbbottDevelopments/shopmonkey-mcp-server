@@ -93,7 +93,7 @@ PART LIBRARY (use these whenever the part exists here: they are hand-built with 
 - brake_pad: face normal X; backing plate, friction block, slot, wear indicator. params: width, height, thickness
 - wheel_tire: axis X; tire with tread grooves, rim, 5 spokes, lug nuts, centre cap. params: d (0.66), width (0.225), rim (0.43)
 - hub_knuckle: hub axis X (wheel side +X), studs, bearing housing, knuckle, steering arm, ball joint and strut bosses
-- control_arm: horizontal in XZ, bushings at -X, ball joint with boot, stud and nut at +X. params: length (0.4)
+- control_arm: forged A-arm, horizontal in XZ, two bushing eyes at -X (pivot axis along Z), ball joint with boot, stud and castle nut at +X, sway-bar link tab. params: length (0.4)
 - tie_rod_end: rod along X, threads, jam nut, housing, boot, stud, castle nut, cotter pin. params: length (0.2)
 - strut: axis Y, bottom at y=0; body, rod, clevis with bolts, coil spring, seats, top mount with studs. params: length (0.55), coils (6)
 - bolt / stud (axis Y, head at y=0), nut, lug_nut, washer, cotter_pin. params: d (thread diameter), length
