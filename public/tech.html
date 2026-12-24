@@ -17,6 +17,37 @@
 :root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--s2:#1d1f24;--line:#24262b;--edge:#5d616a;--ink:#ecedef;--soft:#a3a7b0;--ok:#6fd3a5;--soon:#f2c14e;--bad:#ff8a8f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+/* 3D loading: a brake corner assembling itself on a blueprint, then a torque wrench clicks it to spec */
+.bp{position:relative;border-radius:14px;overflow:hidden;background:#0d1a2b;border:1px solid #1f3552}
+.bp svg{display:block;width:100%;height:auto}
+.bp .grid{stroke:#1c3150;stroke-width:.5}
+.bp .ink{fill:none;stroke:#9cc4ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.bp .acc{fill:none;stroke:#f2c14e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bp .fillp{fill:#14273f}
+.bp .dim{fill:none;stroke:#5f86b8;stroke-width:.8;stroke-dasharray:3 3}
+.bp text{fill:#7fa6d6;font:600 7px ui-monospace,Menlo,monospace;letter-spacing:.5px}
+.bp .rotor{animation:bpRotor 6s cubic-bezier(.2,.8,.2,1) infinite;transform-origin:150px 92px}
+.bp .vent{animation:bpSpin 6s linear infinite;transform-origin:150px 92px}
+.bp .padL{animation:bpPadL 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .padR{animation:bpPadR 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .cal{animation:bpCal 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .bolt{animation:bpBolt 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .wrench{animation:bpWrench 6s ease-in-out infinite;transform-origin:221px 64px}
+.bp .click{animation:bpClick 6s ease-out infinite;transform-origin:221px 64px}
+.bp .dimdraw{stroke-dasharray:120;animation:bpDraw 6s ease-out infinite}
+.bp .ok{animation:bpOk 6s ease-out infinite}
+@keyframes bpRotor{0%{opacity:0;transform:scale(.6)}10%,90%{opacity:1;transform:scale(1)}100%{opacity:0}}
+@keyframes bpSpin{0%,20%{transform:rotate(0)}40%{transform:rotate(180deg)}100%{transform:rotate(180deg)}}
+@keyframes bpPadL{0%,14%{opacity:0;transform:translateX(-60px)}28%,90%{opacity:1;transform:translateX(0)}100%{opacity:0}}
+@keyframes bpPadR{0%,18%{opacity:0;transform:translateX(60px)}32%,90%{opacity:1;transform:translateX(0)}100%{opacity:0}}
+@keyframes bpCal{0%,30%{opacity:0;transform:translate(70px,-30px)}46%,90%{opacity:1;transform:translate(0,0)}100%{opacity:0}}
+@keyframes bpBolt{0%,46%{opacity:0;transform:translateY(-26px)}56%,90%{opacity:1;transform:translateY(0)}100%{opacity:0}}
+@keyframes bpWrench{0%,54%{opacity:0;transform:rotate(-40deg)}60%{opacity:1;transform:rotate(-40deg)}74%{transform:rotate(18deg)}77%{transform:rotate(14deg)}80%{transform:rotate(18deg)}88%{opacity:1}94%,100%{opacity:0;transform:rotate(18deg)}}
+@keyframes bpClick{0%,73%{opacity:0;transform:scale(.3)}75%{opacity:1;transform:scale(1)}84%,100%{opacity:0;transform:scale(1.8)}}
+@keyframes bpDraw{0%,8%{stroke-dashoffset:120}26%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes bpOk{0%,76%{opacity:0}80%,90%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.bp *{animation:none!important;opacity:1!important;transform:none!important}}
+
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 main{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(110px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;min-height:100dvh}
 h1{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.2;margin:0;overflow-wrap:anywhere}
@@ -560,6 +591,27 @@ async function guideView(orderId, serviceId, fresh) {
   paint(); scrollTo(0, 0);
 }
 
+function modelLoader() {
+  const box = document.createElement("div"); box.className = "bp"; box.setAttribute("role", "img"); box.setAttribute("aria-label", "Building the 3D model");
+  let grid = ""; for (let x = 0; x <= 300; x += 15) grid += `<line class="grid" x1="${x}" y1="0" x2="${x}" y2="180"/>`; for (let y = 0; y <= 180; y += 15) grid += `<line class="grid" x1="0" y1="${y}" x2="300" y2="${y}"/>`;
+  let studs = ""; for (let i = 0; i < 5; i++) { const a = i * 2 * Math.PI / 5 - Math.PI / 2; studs += `<circle class="acc" cx="${(150 + 11 * Math.cos(a)).toFixed(1)}" cy="${(92 + 11 * Math.sin(a)).toFixed(1)}" r="2"/>`; }
+  let vents = ""; for (let i = 0; i < 18; i++) { const a = i * 2 * Math.PI / 18, x1 = 150 + 26 * Math.cos(a), y1 = 92 + 26 * Math.sin(a), x2 = 150 + 40 * Math.cos(a + .18), y2 = 92 + 40 * Math.sin(a + .18); vents += `<line class="ink" style="stroke-width:1" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
+  box.innerHTML = `<svg viewBox="0 0 300 180" aria-hidden="true">${grid}
+    <text x="10" y="16">TJ AUTO · ASSY DWG 01</text><text x="232" y="172">SCALE NTS</text>
+    <g class="rotor"><circle class="fillp" cx="150" cy="92" r="46"/><circle class="ink" cx="150" cy="92" r="46"/><circle class="ink" cx="150" cy="92" r="20"/>
+      <g class="vent">${vents}</g><circle class="ink" cx="150" cy="92" r="5"/>${studs}</g>
+    <path class="dim dimdraw" d="M104 150 H196 M104 146 V154 M196 146 V154"/><text class="ok" x="128" y="163">Ø 296 mm</text>
+    <g class="padL"><rect class="fillp" x="176" y="66" width="7" height="52" rx="2"/><rect class="ink" x="176" y="66" width="7" height="52" rx="2"/></g>
+    <g class="padR"><rect class="fillp" x="200" y="66" width="7" height="52" rx="2"/><rect class="ink" x="200" y="66" width="7" height="52" rx="2"/></g>
+    <g class="cal"><path class="fillp" d="M170 58 Q192 46 214 58 L218 126 Q192 138 166 126 Z"/><path class="acc" d="M170 58 Q192 46 214 58 L218 126 Q192 138 166 126 Z"/><path class="ink" d="M178 70 H206 M178 114 H206"/></g>
+    <g class="bolt"><polygon class="acc" points="217,60 225,60 228,64 225,68 217,68 214,64"/><polygon class="acc" points="217,116 225,116 228,120 225,124 217,124 214,120"/></g>
+    <g class="wrench"><path class="ink" style="stroke-width:3" d="M221 64 L280 30"/><circle class="ink" cx="221" cy="64" r="6"/><rect class="fillp" x="270" y="24" width="18" height="10" rx="3" transform="rotate(-30 279 29)"/><rect class="ink" x="270" y="24" width="18" height="10" rx="3" transform="rotate(-30 279 29)"/></g>
+    <g class="click"><circle class="acc" cx="221" cy="64" r="11"/><path class="acc" d="M221 47 V51 M238 64 H234 M233 52 L230 55 M209 52 L212 55"/></g>
+    <text class="ok" x="208" y="150">CLICK ✓ 120 N·m</text>
+  </svg>`;
+  return box;
+}
+
 /* ---- 3D walkthrough (three.js from cdnjs, loaded only when opened) ---- */
 let threeP;
 function loadThree() {
@@ -569,7 +621,10 @@ function loadThree() {
 let stopModel = () => {};
 async function modelView(orderId, serviceId) {
   const v = ++view, back = h("a.back", { href: `#/guide/${orderId}/${serviceId}` }, "Back to the guide");
-  show(back, h("h1", {}, "3D walkthrough"), h("p.soft", {}, "Building the 3D model of this job. The first time takes about a minute; after that it opens instantly for everyone."));
+  const say3 = h("p.b", { style: "margin:0;min-height:1.5em" }, "Laying out the parts…"), took = h("p.soft.small.num", { style: "margin:0" });
+  const lines = ["Laying out the parts…", "Checking how they fit…", "Shaping the castings…", "Threading the bolts…", "Torquing to spec…", "Final inspection…"];
+  const started = Date.now(), tick = setInterval(() => { if (!say3.isConnected) return clearInterval(tick); const sec = Math.round((Date.now() - started) / 1000); say3.textContent = lines[Math.floor(sec / 6) % lines.length]; took.textContent = sec + "s · the first build takes 1–2 minutes, then it opens instantly for everyone"; }, 1000);
+  show(back, h("h1", {}, "3D walkthrough"), modelLoader(), say3, took);
   let m;
   try { [m] = await Promise.all([api("model?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId)), loadThree()]); }
   catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => modelView(orderId, serviceId) }, "Try again")); return; }
