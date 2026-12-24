@@ -544,7 +544,99 @@ async function guideView(orderId, serviceId, fresh) {
     g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs to verify"), g.specs.map((x) => h("div.row", { style: "padding:6px 0;border-top:1px solid var(--line)" }, h("span", {}, x.item), h("span.num", { style: "text-align:right" }, x.value, h("span.soft.small", { style: "display:block" }, x.source))))),
     list("Before it goes back to the customer", g.finalChecks),
     h("div.row", {}, h("button", { onclick: () => { gSet(orderId, serviceId, {}); guideView(orderId, serviceId); } }, "Clear ticks"), h("button", { onclick: () => guideView(orderId, serviceId, true) }, "Rewrite the guide")));
+  app.insertBefore(h("a.btn.main", { href: `#/model/${orderId}/${serviceId}`, style: "min-height:56px" }, "3D walkthrough"), app.children[3] || null);
   paint(); scrollTo(0, 0);
+}
+
+/* ---- 3D walkthrough (three.js from cdnjs, loaded only when opened) ---- */
+let threeP;
+function loadThree() {
+  if (window.THREE) return Promise.resolve();
+  return threeP ??= new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"; sc.onload = ok; sc.onerror = () => { threeP = null; no(new Error("The 3D viewer didn't load. Check the signal and try again.")); }; document.head.append(sc); });
+}
+let stopModel = () => {};
+async function modelView(orderId, serviceId) {
+  const v = ++view, back = h("a.back", { href: `#/guide/${orderId}/${serviceId}` }, "Back to the guide");
+  show(back, h("h1", {}, "3D walkthrough"), h("p.soft", {}, "Building the 3D model of this job. The first time takes about a minute; after that it opens instantly for everyone."));
+  let m;
+  try { [m] = await Promise.all([api("model?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId)), loadThree()]); }
+  catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => modelView(orderId, serviceId) }, "Try again")); return; }
+  if (v !== view) return;
+  const T = window.THREE, wrap = h("div", { style: "position:relative;height:58vh;min-height:320px;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#23262d,#0c0d0f);touch-action:none" });
+  const labels = h("div", { style: "position:absolute;inset:0;pointer-events:none" });
+  const stepTitle = h("div.b", { style: "font-size:18px" }), stepNum = h("span.soft.small.num", {});
+  const prev = h("button", { style: "flex:1" }, "Back"), next = h("button.main", { style: "flex:1" }, "Next step");
+  show(back, h("div", {}, h("h1", {}, m.title || "3D walkthrough"), h("p.soft.small", {}, "Drag to turn, pinch or scroll to zoom. A simple model to show the idea, not to scale.")), wrap,
+    h("div", { style: "display:flex;flex-direction:column;gap:6px" }, stepNum, stepTitle), h("div", { style: "display:flex;gap:10px" }, prev, next),
+    h("button", { onclick: () => { yaw = 0.7; pitch = 0.5; dist = base; } }, "Reset view"));
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.outputEncoding = T.sRGBEncoding;
+  wrap.append(renderer.domElement, labels);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.01, 100);
+  scene.add(new T.HemisphereLight(0xdfe7ff, 0x202020, 0.9));
+  const sun = new T.DirectionalLight(0xffffff, 0.9); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
+  const ground = new T.Mesh(new T.CircleGeometry(4, 48), new T.ShadowMaterial({ opacity: 0.35 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const geo = (p) => { const [x, y, z] = p.size; switch (p.shape) {
+    case "cylinder": return new T.CylinderGeometry(x / 2, x / 2, y, 32);
+    case "sphere": return new T.SphereGeometry(x / 2, 32, 16);
+    case "torus": return new T.TorusGeometry(x / 2, Math.max(y, 0.01) / 2, 16, 48);
+    case "cone": return new T.ConeGeometry(x / 2, y, 32);
+    case "capsule": return new T.CylinderGeometry(x / 2, x / 2, y, 24);
+    default: return new T.BoxGeometry(x, y, z); } };
+  const objs = {};
+  for (const p of m.parts) {
+    const mat = new T.MeshStandardMaterial({ color: p.color, metalness: p.metal ? 0.55 : 0.1, roughness: p.metal ? 0.35 : 0.7, transparent: p.opacity < 1, opacity: p.opacity });
+    const mesh = new T.Mesh(geo(p), mat); mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.position.set(...p.position); mesh.rotation.set(...p.rotation); scene.add(mesh);
+    const tag = h("div", { style: "position:absolute;transform:translate(-50%,-120%);padding:3px 8px;border-radius:8px;background:rgba(12,13,15,.85);border:1px solid var(--soon);color:var(--ink);font-size:12px;white-space:nowrap;display:none" }, p.name);
+    labels.append(tag);
+    objs[p.id] = { op: p.opacity, mesh, mat, tag, base: { pos: [...p.position], rot: [...p.rotation], vis: true }, cur: null, from: null, to: null };
+  }
+  // The state at each step: start from the original scene and apply every step's changes up to it.
+  const stateAt = (n) => { const st = {}; for (const id in objs) st[id] = { pos: [...objs[id].base.pos], rot: [...objs[id].base.rot], vis: true };
+    for (let i = 0; i <= n; i++) for (const a of m.steps[i].actions) { const x = st[a.part]; if (a.move) x.pos = a.move; if (a.rotate) x.rot = a.rotate; if (a.hide) x.vis = false; if (a.show) x.vis = true; }
+    return st; };
+  let arrow = null, step = 0, t0 = 0, from = stateAt(0), to = from;
+  const go = (n) => {
+    step = Math.max(0, Math.min(m.steps.length - 1, n)); from = {}; for (const id in objs) { const o = objs[id].mesh; from[id] = { pos: o.position.toArray(), rot: [o.rotation.x, o.rotation.y, o.rotation.z], vis: o.visible }; }
+    to = stateAt(step); t0 = performance.now();
+    const s = m.steps[step]; stepTitle.textContent = s.text; stepNum.textContent = `Step ${step + 1} of ${m.steps.length}`;
+    prev.disabled = step === 0; next.textContent = step === m.steps.length - 1 ? "Done" : "Next step";
+    for (const id in objs) { const f = s.focus.includes(id); objs[id].mat.emissive.set(f ? 0x5a4410 : 0x000000); objs[id].tag.style.display = f ? "block" : "none"; }
+    if (arrow) { scene.remove(arrow); arrow = null; }
+    if (s.arrow) { const a = new T.Vector3(...s.arrow[0]), b = new T.Vector3(...s.arrow[1]), d = b.clone().sub(a); arrow = new T.ArrowHelper(d.clone().normalize(), a, Math.max(d.length(), 0.05), 0xf2c14e, 0.08, 0.05); scene.add(arrow); }
+  };
+  prev.onclick = () => go(step - 1); next.onclick = () => { if (step === m.steps.length - 1) location.hash = `#/guide/${orderId}/${serviceId}`; else go(step + 1); };
+  // Simple orbit controls: drag to turn, pinch/scroll to zoom.
+  const base = Math.hypot(...m.camera) || 3; let yaw = 0.7, pitch = 0.5, dist = base, drag = null, pinch = 0;
+  const pts = new Map();
+  wrap.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); wrap.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; });
+  wrap.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) dist = Math.min(base * 3, Math.max(base * 0.3, dist * pinch / d)); pinch = d; return; }
+    if (drag) { yaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.min(1.45, Math.max(-0.2, pitch + (e.clientY - drag[1]) * 0.008)); drag = [e.clientX, e.clientY]; }
+  });
+  const up = (e) => { pts.delete(e.pointerId); pinch = 0; drag = pts.size ? [...pts.values()][0] : null; };
+  wrap.addEventListener("pointerup", up); wrap.addEventListener("pointercancel", up);
+  wrap.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.min(base * 3, Math.max(base * 0.3, dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+  const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, lerp = (a, b, t) => a + (b - a) * t, p3 = new T.Vector3();
+  let raf = 0, alive = true;
+  const frame = (now) => {
+    if (!alive || !wrap.isConnected) { renderer.dispose(); return; }
+    const w = wrap.clientWidth, hh = wrap.clientHeight;
+    if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, hh, false); renderer.domElement.style.cssText = "width:100%;height:100%;display:block"; cam.aspect = w / hh; cam.updateProjectionMatrix(); }
+    const t = ease(Math.min(1, (now - t0) / 700));
+    for (const id in objs) { const o = objs[id], f = from[id], g = to[id];
+      o.mesh.position.set(lerp(f.pos[0], g.pos[0], t), lerp(f.pos[1], g.pos[1], t), lerp(f.pos[2], g.pos[2], t));
+      o.mesh.rotation.set(lerp(f.rot[0], g.rot[0], t), lerp(f.rot[1], g.rot[1], t), lerp(f.rot[2], g.rot[2], t));
+      const show = g.vis || (f.vis && t < 1); o.mesh.visible = show;
+      const op = g.vis ? (f.vis ? o.op : o.op * t) : o.op * (1 - t); o.mat.opacity = op; o.mat.transparent = op < 1;
+      if (o.tag.style.display === "block") { p3.copy(o.mesh.position).project(cam); o.tag.style.left = ((p3.x + 1) / 2 * w) + "px"; o.tag.style.top = ((1 - p3.y) / 2 * hh) + "px"; o.tag.style.display = show && p3.z < 1 ? "block" : "none"; } }
+    cam.position.set(Math.cos(pitch) * Math.sin(yaw) * dist, Math.sin(pitch) * dist + 0.3, Math.cos(pitch) * Math.cos(yaw) * dist); cam.lookAt(0, 0.3, 0);
+    renderer.render(scene, cam); raf = requestAnimationFrame(frame);
+  };
+  stopModel(); stopModel = () => { alive = false; cancelAnimationFrame(raf); };
+  go(0); raf = requestAnimationFrame(frame); scrollTo(0, 0);
 }
 
 /* ---- pages ---- */
@@ -554,7 +646,8 @@ function route() {
   if (!me) return login();
   if (me.mustChange) return newPassword();
   const [, page, a, b] = location.hash.split("/");
-  if (page === "job" && a) jobView(a); else if (page === "guide" && b) guideView(a, b); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
+  stopModel();
+  if (page === "job" && a) jobView(a); else if (page === "guide" && b) guideView(a, b); else if (page === "model" && b) modelView(a, b); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
 }
 addEventListener("hashchange", route);
 (async () => { if (location.hash.startsWith("#/setup/")) return route(); try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();
