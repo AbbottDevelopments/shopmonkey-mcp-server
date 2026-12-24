@@ -11,6 +11,7 @@ import { retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
 import { guideFor } from './guide.js';
 import { modelFor } from './model3d.js';
+import { recentJobs, searchJobs } from './recent.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
@@ -99,6 +100,8 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (route === 'clock/on' && post) { const b = await body(req); return json(res, 200, await clock.on(user, id(b.orderId), id(b.serviceId), { mode: b.mode ? String(b.mode) : undefined, swap: b.swap === true })); }
     if (route === 'clock/off' && post) { await body(req); return json(res, 200, { clock: await clock.off(user) }); }
     if (route === 'assign' && post) return json(res, 200, await clock.assign(user, id((await body(req)).orderId)));
+    if (route === 'recent' && get) return json(res, 200, await recentJobs(url.searchParams.get('week') === 'last' ? 1 : 0));
+    if (route === 'search' && get) return json(res, 200, await searchJobs(String(url.searchParams.get('q') ?? '').slice(0, 80)));
     if (route === 'find' && get) return json(res, 200, { id: await findJob(url.searchParams.get('q') ?? '') });
     if (route === 'templates' && get) return json(res, 200, { templates: await listTemplates() });
     if (route === 'job' && get) {

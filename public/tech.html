@@ -222,12 +222,24 @@ function jobRow(j) {
 }
 async function today() {
   const v = ++view, list = h("div", { style: "display:flex;flex-direction:column;gap:22px" }, h("p.soft", {}, "Loading today's jobs…")), err = h("p.err.small", { role: "alert" });
+  const found = h("div", { style: "display:flex;flex-direction:column;gap:10px" });
+  const pastRow = (j) => h("a.job", { href: "#/job/" + j.id },
+    h("span.grow", {}, h("span.b", { style: "display:block" }, j.vehicle), h("span.soft.small", { style: "display:block;overflow-wrap:anywhere" }, [j.customer, j.status === "Invoice" ? "Invoiced" : j.status === "RepairOrder" ? "Work order" : j.status].filter(Boolean).join(", "))),
+    h("span.soft.small.num", { style: "text-align:right" }, "RO " + j.number, h("span", { style: "display:block" }, j.date ? new Date(j.date).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "")));
+  const showList = (title, jobs, empty) => found.replaceChildren(h("div.row", {}, h("h2", {}, title), h("button.text", { onclick: () => found.replaceChildren() }, "Close")), ...(jobs.length ? jobs.map(pastRow) : [h("p.soft", {}, empty)]));
+  const week = async (which, b) => { b.disabled = true; try { const r = await api("recent?week=" + which); showList(which === "last" ? "Last week" : "This week", r.jobs, "No jobs found for that week."); } catch (x) { err.textContent = x.message; } b.disabled = false; };
   const go = async (e) => {
-    e.preventDefault(); const f = e.target, b = f.querySelector("button"); err.textContent = ""; b.disabled = true; b.textContent = "Looking…";
-    try { const r = await api("find?q=" + encodeURIComponent(f.q.value)); location.hash = "#/job/" + r.id; } catch (x) { err.textContent = x.message; } b.disabled = false; b.textContent = "Open";
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"), q = f.q.value.trim(); err.textContent = ""; b.disabled = true; b.textContent = "Looking…";
+    try {
+      if (/^#?\d+$/.test(q)) { const r = await api("find?q=" + encodeURIComponent(q.replace("#", ""))); location.hash = "#/job/" + r.id; }
+      else { const r = await api("search?q=" + encodeURIComponent(q)); if (r.jobs.length === 1) location.hash = "#/job/" + r.jobs[0].id; else showList("Matches for “" + q + "”", r.jobs, "Nothing found. Try the last name, or the model like “civic”."); }
+    } catch (x) { err.textContent = x.message; }
+    b.disabled = false; b.textContent = "Find";
   };
   show(h("div.row", {}, h("h1", {}, "Today"), me.role === "advisor" && h("button.text", { style: "margin-left:auto", onclick: login }, "Tech sign-in"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
-    h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", inputmode: "numeric", "aria-label": "RO number", placeholder: "RO number", required: true }), h("button.main", { type: "submit" }, "Open")), err, h("div", { id: "clk" }), list);
+    h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", "aria-label": "RO number, customer or vehicle", placeholder: "RO #, customer or vehicle", required: true, autocomplete: "off" }), h("button.main", { type: "submit" }, "Find")), err,
+    h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: (e) => week("this", e.currentTarget) }, "This week"), h("button", { style: "flex:1", onclick: (e) => week("last", e.currentTarget) }, "Last week")),
+    found, h("div", { id: "clk" }), list);
   const drawClock = () => { const c = $("#clk"); if (c && v === view) { c.replaceChildren(...[clockCard(drawClock)].filter(Boolean)); c.hidden = !clk; } };
   drawClock(); if (me.linked) api("clock").then((r) => { clk = r.clock; drawClock(); }).catch(() => {});
   const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setHours(23, 59, 59, 999);

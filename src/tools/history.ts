@@ -64,6 +64,16 @@ async function saveCache(): Promise<void> {
 const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const orderNumbers = new Map<string, string>();
+/** A slim copy of every order from the last scan, for the tech tool's recent list and search. */
+export interface SlimOrder { id: string; number: string; status: string; customer: string; vehicle: string; created: string; updated: string; hours: number; deleted?: boolean }
+let orderList: SlimOrder[] = [];
+export function slimOrder(o: Row): SlimOrder {
+  return { id: String(o.id), number: String(o.number ?? ''), status: String(o.status ?? ''), customer: String(o.generatedCustomerName ?? ''), vehicle: String(o.generatedVehicleName ?? ''),
+    created: String(o.createdDate ?? ''), updated: String(o.updatedDate ?? o.createdDate ?? ''), hours: Number(o.totalLaborHours ?? 0), deleted: o.deleted === true || undefined };
+}
+function setOrderList(orders: Row[]): void { orderList = orders.filter((o) => o.id !== undefined).map(slimOrder); }
+export function orderListSnapshot(): SlimOrder[] { return orderList; }
+export function _setOrderList(list: SlimOrder[]): void { orderList = list; }
 /** Order id for an order number, from the last full scan of orders (empty until the index has been built once). */
 export function orderIdForNumber(n: string): string | undefined { return orderNumbers.get(n); }
 const index: { jobs: PastJob[]; parts: PriceLine[]; state: State; builtAt?: string; startedAt?: string; invoices: number; invoicesDone: number; ordersRead?: number; ordersSeen?: number; pass?: number; passes?: number; error?: string } = {
@@ -225,6 +235,7 @@ export async function buildHistoryIndex(): Promise<void> {
   try {
     const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
     for (const o of orders) if (o.number !== undefined && o.id !== undefined) orderNumbers.set(String(o.number), String(o.id));
+    setOrderList(orders);
     index.ordersSeen = orders.length;
     index.passes = passes;
     // Jobs come from invoices only; supplier prices come from every order (estimates and repair orders
