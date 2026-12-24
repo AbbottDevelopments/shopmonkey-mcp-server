@@ -273,6 +273,7 @@ async function jobView(id) {
   const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, j.canEdit && !s.recommended ? h("button.name", { style: "min-height:0", onclick: () => tapJob(s) }, s.name) : h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
     h("div.soft.small.num", {}, [hours(s.hours) + " quoted", s.techs.join(" and ")].filter(Boolean).join(", ")), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
     s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")),
+    h("a.btn", { href: `#/guide/${j.id}/${s.id}`, style: "margin-top:10px;min-height:44px" }, "Step-by-step guide"),
     j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => me.linked ? clockOn(j.id, s.id) : tapJob(s).then(() => false))));
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
@@ -503,6 +504,49 @@ function heardView(id, iid) {
   scrollTo(0, 0);
 }
 
+/* ---- interactive repair guide ---- */
+const gKey = (o, sv) => "tj-guide-" + o + "-" + sv;
+function gGet(o, sv) { try { return JSON.parse(localStorage.getItem(gKey(o, sv)) || "{}"); } catch { return {}; } }
+function gSet(o, sv, v) { try { localStorage.setItem(gKey(o, sv), JSON.stringify(v)); } catch { /* private mode */ } }
+async function guideView(orderId, serviceId, fresh) {
+  const v = ++view, back = h("a.back", { href: "#/job/" + orderId }, "Back to job");
+  show(back, h("h1", {}, "Step-by-step guide"), h("p.soft", {}, "Writing the guide for this vehicle and job. The first time takes about 30 seconds; after that it opens instantly."));
+  let g;
+  try { g = await api("guide?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId) + (fresh ? "&fresh=1" : "")); }
+  catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => guideView(orderId, serviceId) }, "Try again")); return; }
+  if (v !== view) return;
+  const done = gGet(orderId, serviceId);
+  g.sections.forEach((sec, i) => sec.steps.forEach((st, k) => { st.key = i + "." + k; }));
+  const all = g.sections.flatMap((sec) => sec.steps);
+  const bar = h("div", { style: "height:8px;border-radius:4px;background:var(--s2);overflow:hidden" }, h("div", { style: "height:100%;width:0;background:var(--ok);transition:width .2s" }));
+  const count = h("span.soft.small.num", {});
+  const paint = () => { const n = all.filter((x) => done[x.key]).length; bar.firstChild.style.width = (100 * n / all.length) + "%"; count.textContent = n + " of " + all.length + " steps"; };
+  const list = (title, items) => items && items.length ? h("section", {}, h("h2", {}, title), h("ul", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px" }, items.map((x) => h("li", {}, x)))) : null;
+  const step = (st, n) => {
+    const box = h("input", { type: "checkbox", checked: Boolean(done[st.key]), style: "width:26px;height:26px;flex-shrink:0;margin-top:2px", onchange: (e) => { done[st.key] = e.target.checked; gSet(orderId, serviceId, done); row.style.opacity = e.target.checked ? ".55" : "1"; paint(); } });
+    const row = h("label", { style: "display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer;opacity:" + (done[st.key] ? ".55" : "1") },
+      box, h("span", { style: "display:flex;flex-direction:column;gap:6px" },
+        h("span", {}, h("span.soft.num", {}, n + ". "), st.text),
+        st.spec && h("span.small", { style: "color:var(--soon)" }, "Spec: " + st.spec),
+        st.caution && h("span.small", { style: "color:var(--bad)" }, "Caution: " + st.caution),
+        st.tip && h("span.small.soft", {}, "Tip: " + st.tip)));
+    return row;
+  };
+  let n = 0;
+  show(back,
+    h("div", {}, h("h1", {}, g.title || g.job), h("p.soft", {}, [g.vehicle, g.engine, g.bookHours ? "about " + g.bookHours + " h book time" : ""].filter(Boolean).join(", "))),
+    h("p.warn.small", {}, "Written by AI for this vehicle, not the factory procedure. Check torque specs, fluid types and capacities in the OEM service info before you close it up."),
+    g.summary && h("div.box", {}, g.summary),
+    g.confirmFirst.length > 0 && h("div.warn", {}, h("b", {}, "Confirm first"), h("ul", { style: "margin:6px 0 0;padding-left:20px" }, g.confirmFirst.map((x) => h("li", {}, x)))),
+    list("Safety", g.safety), list("Tools", g.tools), list("Parts and supplies", g.parts),
+    h("div", { style: "position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:flex;flex-direction:column;gap:6px" }, bar, count),
+    g.sections.map((sec) => h("section", {}, h("h2", {}, sec.title), sec.steps.map((st) => step(st, ++n)))),
+    g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs to verify"), g.specs.map((x) => h("div.row", { style: "padding:6px 0;border-top:1px solid var(--line)" }, h("span", {}, x.item), h("span.num", { style: "text-align:right" }, x.value, h("span.soft.small", { style: "display:block" }, x.source))))),
+    list("Before it goes back to the customer", g.finalChecks),
+    h("div.row", {}, h("button", { onclick: () => { gSet(orderId, serviceId, {}); guideView(orderId, serviceId); } }, "Clear ticks"), h("button", { onclick: () => guideView(orderId, serviceId, true) }, "Rewrite the guide")));
+  paint(); scrollTo(0, 0);
+}
+
 /* ---- pages ---- */
 function route() {
   stopMic(); stopMic = () => {};
@@ -510,7 +554,7 @@ function route() {
   if (!me) return login();
   if (me.mustChange) return newPassword();
   const [, page, a, b] = location.hash.split("/");
-  if (page === "job" && a) jobView(a); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
+  if (page === "job" && a) jobView(a); else if (page === "guide" && b) guideView(a, b); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
 }
 addEventListener("hashchange", route);
 (async () => { if (location.hash.startsWith("#/setup/")) return route(); try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();

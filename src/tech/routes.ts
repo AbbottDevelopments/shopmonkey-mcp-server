@@ -9,6 +9,7 @@ import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
+import { guideFor } from './guide.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
@@ -148,6 +149,12 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       // Keep the dash photo with the job (shown to the advisor with the job's photos).
       const ph = await addPhoto({ id: id(b.id), orderId, itemId: orderId, by: user.name }, bytes);
       return json(res, 200, { photoId: ph.id, ...(await readDash(bytes.toString('base64'))) });
+    }
+    if (route === 'guide' && get) {
+      const o = await job(id(url.searchParams.get('orderId')), user);
+      const svc = (o.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
+      if (!svc) throw fail(404, 'That job is not on this RO any more.');
+      return json(res, 200, await guideFor({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), job: String(svc.name), note: String(svc.note ?? ''), fresh: url.searchParams.get('fresh') === '1' }));
     }
     if (route === 'mileage' && post) {
       const b = await body(req), unit = b.unit === 'mi' ? 'mi' : 'km';
