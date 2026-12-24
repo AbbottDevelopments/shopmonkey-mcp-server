@@ -49,6 +49,7 @@ const CSP = [
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self' blob:",
+  "manifest-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -134,6 +135,16 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
   const url = new URL(req.url ?? '/', 'http://x');
   const p = url.pathname;
   if (p === '/app' || p === '/app/') { await servePage(res); return true; }
+  // Phone-app install files for the estimator.
+  const APPFILES: Record<string, [string, string]> = { '/app/manifest.webmanifest': ['app.webmanifest', 'application/manifest+json'], '/app/icon-192.png': ['app-icon-192.png', 'image/png'], '/app/icon-512.png': ['app-icon-512.png', 'image/png'], '/app/sw.js': ['sw.js', 'text/javascript; charset=utf-8'] };
+  if (APPFILES[p] && req.method === 'GET') {
+    try {
+      const [f, type] = APPFILES[p];
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': f === 'sw.js' ? 'no-cache' : 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', ...(f === 'sw.js' ? { 'Service-Worker-Allowed': '/app' } : {}) });
+      res.end(await readFile(path.join(process.cwd(), 'public', f)));
+    } catch { res.writeHead(404); res.end(); }
+    return true;
+  }
   if (p === '/app/logo.png' && req.method === 'GET') {
     try {
       const img = await readFile(path.join(process.cwd(), 'public', 'logo.png'));

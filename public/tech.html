@@ -993,5 +993,40 @@ function route() {
 addEventListener("hashchange", route);
 (async () => { if (location.hash.startsWith("#/setup/")) return route(); try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();
 </script>
+
+<script>
+/* Phone app: register the (pass-through) service worker and offer "Install" where the browser allows it.
+   Android/Chrome/Edge: a real Install button. iPhone: Apple only allows Share > Add to Home Screen, so we show how. */
+(function () {
+  var scope = "/tech", name = "TJ Tech", key = "tj-install-dismissed-" + scope;
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register(scope + "/sw.js", { scope: scope }).catch(function () {});
+  var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) return;
+  try { if (localStorage.getItem(key)) return; } catch (e) {}
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var inApp = /FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|wv\)/.test(ua);
+  function bar(text, button, onClick) {
+    var b = document.createElement("div");
+    b.setAttribute("role", "region"); b.setAttribute("aria-label", "Install app");
+    b.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:#1d1f24;border:1px solid #3a3d44;color:#ecedef;font:14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)";
+    var t = document.createElement("div"); t.style.flex = "1"; t.innerHTML = text; b.appendChild(t);
+    if (button) { var go = document.createElement("button"); go.textContent = button; go.style.cssText = "min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#ecedef;color:#0c0d0f;font-weight:600"; go.onclick = function () { onClick(b); }; b.appendChild(go); }
+    var x = document.createElement("button"); x.textContent = "\u00d7"; x.setAttribute("aria-label", "Not now"); x.style.cssText = "min-width:44px;min-height:44px;border:0;background:none;color:#a3a7b0;font-size:22px";
+    x.onclick = function () { b.remove(); try { localStorage.setItem(key, "1"); } catch (e) {} }; b.appendChild(x);
+    document.body.appendChild(b); return b;
+  }
+  if (ios) {
+    if (inApp) bar("<b>Open this page in Safari</b> to add " + name + " to your home screen.");
+    else setTimeout(function () { bar("<b>Add " + name + " to your home screen:</b> tap <b>Share</b> <span aria-hidden=true>\u2191\u20de</span> then <b>Add to Home Screen</b>."); }, 1500);
+    return;
+  }
+  var deferred = null;
+  addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); deferred = e;
+    bar("<b>Install " + name + "</b> on this phone so it opens like an app.", "Install", function (b) { deferred.prompt(); deferred.userChoice.finally(function () { b.remove(); }); });
+  });
+  if (inApp) bar("<b>Open this page in Chrome</b> to install " + name + " on this phone.");
+})();
+</script>
 </body>
 </html>
