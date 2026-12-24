@@ -19,6 +19,7 @@ import * as history from '../tools/history.js';
 import * as labordata from '../tools/labordata.js';
 import * as library from '../tools/library.js';
 import * as knowledge from '../tools/knowledge.js';
+import * as vin from '../tools/vin.js';
 
 const toolModules = [
   { name: 'orders', mod: orders, expectedTools: 5 },         // -1 delete_order (C3), +1 update_service
@@ -39,12 +40,13 @@ const toolModules = [
   { name: 'labordata', mod: labordata, expectedTools: 3 },   // Open Labor Project lookups
   { name: 'library', mod: library, expectedTools: 5 },       // estimate library
   { name: 'knowledge', mod: knowledge, expectedTools: 4 },   // knowledge base
+  { name: 'vin', mod: vin, expectedTools: 1 },               // VIN decode
 ];
 
 describe('Tool registration', () => {
-  it('has 99 total tool definitions', () => {
+  it('has 100 total tool definitions', () => {
     const total = toolModules.reduce((sum, m) => sum + m.mod.definitions.length, 0);
-    assert.equal(total, 99);
+    assert.equal(total, 100);
   });
 
   for (const { name, mod, expectedTools } of toolModules) {

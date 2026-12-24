@@ -201,6 +201,8 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
   <form id="f">
     <textarea id="msg" rows="1" placeholder="Message" aria-label="Message"></textarea>
     <div class="btns">
+      <button id="vinbtn" class="ghost" type="button" title="Read a VIN from a photo of the VIN plate, door sticker or registration">VIN</button>
+      <input type="file" id="vinfile" hidden accept="image/*" capture="environment">
       <button id="clear" class="ghost" type="button" title="Start a new conversation">New</button>
       <button class="send primary" type="submit">Send</button>
       <button id="stop" type="button">Stop</button>
@@ -345,6 +347,37 @@ function botMsg(text) {
   return m;
 }
 const note = (t) => addMsg("note", t);
+// VIN photo: read the VIN from a picture and put it (with what it decodes to) into the message box.
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("That photo couldn't be opened.")); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+}
+$("vinbtn").addEventListener("click", () => $("vinfile").click());
+$("vinfile").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const btn = $("vinbtn"); btn.disabled = true; btn.textContent = "Reading…";
+  try {
+    const data = await shrinkPhoto(file);
+    const r = await fetch("/api/vin-photo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: { mediaType: "image/jpeg", data } }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || "Couldn't read the photo.");
+    if (!out.found) { note("No VIN found in that photo. Try again closer, with the whole VIN in frame and no glare."); return; }
+    const d = out.decoded || {};
+    const car = [d.year, d.make, d.model, d.trim].filter(Boolean).join(" ");
+    const box = $("msg");
+    box.value = (box.value ? box.value.trimEnd() + " " : "") + "VIN " + out.vin + (car ? " (" + car + (d.engine ? ", " + d.engine : "") + ")" : "") + " ";
+    box.focus(); box.dispatchEvent(new Event("input"));
+    if (!out.checkDigitOk) note("Check the VIN: one character may be misread (it doesn't pass the VIN check).");
+  } catch (err) { note(err.message || "Couldn't read the photo."); }
+  finally { btn.disabled = false; btn.textContent = "VIN"; }
+});
 // Start buttons: New Estimate puts the cursor in the message box; Modify Estimate starts the message for them.
 log.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-start]");

@@ -12,8 +12,9 @@ import * as history from './tools/history.js';
 import * as labordata from './tools/labordata.js';
 import * as library from './tools/library.js';
 import * as knowledge from './tools/knowledge.js';
+import * as vin from './tools/vin.js';
 
-const modules = [orders, customers, vehicles, inventory, services, estimates, onboarding, history, labordata, library, knowledge];
+const modules = [orders, customers, vehicles, inventory, services, estimates, onboarding, history, labordata, library, knowledge, vin];
 const handlers: ToolHandlerMap = {};
 for (const m of modules) Object.assign(handlers, m.handlers);
 
