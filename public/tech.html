@@ -692,7 +692,7 @@ function modelLoader() {
 }
 
 /* ---- 3D part library: detailed, CAD-style parts built in code, so common parts always look right ---- */
-const LIBMAT = { steel: ["#9aa1a9", .35, .35], "black steel": ["#3b3f45", .35, .5], "cast iron": ["#5f646b", .35, .75], aluminum: ["#c3c8cf", .35, .4], "cast aluminum": ["#b4b9bf", .35, .6], rubber: ["#26282b", 0, .9], plastic: ["#34373c", 0, .65], gasket: ["#b0643a", 0, .8], zinc: ["#c9c2a4", .35, .45], painted: ["#2f5d8c", 0, .45], friction: ["#6b5e52", 0, .95], ceramic: ["#e9e6dc", 0, .4], red: ["#a3242a", .1, .5] };
+const LIBMAT = { steel: ["#9aa1a9", .35, .35], "black steel": ["#565c64", .35, .5], "cast iron": ["#7a8088", .3, .7], forged: ["#7c828a", .3, .5], aluminum: ["#c3c8cf", .35, .4], "cast aluminum": ["#b4b9bf", .35, .6], rubber: ["#26282b", 0, .9], plastic: ["#34373c", 0, .65], gasket: ["#b0643a", 0, .8], zinc: ["#c9c2a4", .35, .45], painted: ["#2f5d8c", 0, .45], friction: ["#6b5e52", 0, .95], ceramic: ["#e9e6dc", 0, .4], red: ["#a3242a", .1, .5] };
 function partLib(T, kind, q, mk) {
   const G = new T.Group(), PI = Math.PI;
   const add = (g, m, pos, rot, parent) => { const x = mk(g, m); if (pos) x.position.set(...pos); if (rot) x.rotation.set(...rot); (parent || G).add(x); return x; };
@@ -703,10 +703,27 @@ function partLib(T, kind, q, mk) {
   const ring = (R, t) => new T.TorusGeometry(R, t, 8, 48);
   const rbox = (w, h, d, r) => { r = Math.min(r, w / 2.2, h / 2.2); const s = new T.Shape(), a = w / 2 - r, b = h / 2 - r;
     s.moveTo(-a, -h / 2); s.lineTo(a, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -b); s.lineTo(w / 2, b); s.quadraticCurveTo(w / 2, h / 2, a, h / 2); s.lineTo(-a, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, b); s.lineTo(-w / 2, -b); s.quadraticCurveTo(-w / 2, -h / 2, -a, -h / 2);
-    const g = new T.ExtrudeGeometry(s, { depth: Math.max(.001, d - r), bevelEnabled: true, bevelThickness: r / 2, bevelSize: r / 2, bevelSegments: 2, curveSegments: 5 }); g.center(); return g; };
-  const ext = (pts, depth, bevel = .002) => { const s = new T.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 8 }); g.translate(0, 0, -depth / 2); return g; };
+    const g = new T.ExtrudeGeometry(s, { depth: Math.max(.001, d - r), bevelEnabled: true, bevelThickness: r / 2, bevelSize: r / 2, bevelSegments: 4, curveSegments: 6 }); g.center(); return smooth(g); };
+  const ext = (pts, depth, bevel = .002) => { const s = new T.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 8 }); g.translate(0, 0, -depth / 2); return smooth(g); };
   const threads = (r, len, pitch, m, axisX, x0, parent) => { const n = Math.min(14, Math.floor(len / pitch)); for (let i = 0; i < n; i++) add(ring(r, pitch * .28), m, axisX ? [x0 + i * pitch, 0, 0] : [0, x0 + i * pitch, 0], axisX ? [0, PI / 2, 0] : [PI / 2, 0, 0], parent); };
   const toX = [0, 0, -PI / 2]; // lathe/cylinder axis Y -> X
+  // Smooth shading across fillets, crisp at real edges (extrusions come out faceted otherwise).
+  const smooth = (g, deg = 40) => { if (g.index) g = g.toNonIndexed(); const P = g.attributes.position, n = P.count, c = Math.cos(deg * PI / 180), F = new Float32Array(n * 3), N = new Float32Array(n * 3), map = new Map();
+    const a = new T.Vector3(), b = new T.Vector3(), d = new T.Vector3();
+    for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1); d.fromBufferAttribute(P, i + 2); b.sub(a); d.sub(a); b.cross(d).normalize(); for (let k = 0; k < 3; k++) F.set([b.x, b.y, b.z], (i + k) * 3); }
+    for (let i = 0; i < n; i++) { const key = Math.round(P.getX(i) * 1e4) + "," + Math.round(P.getY(i) * 1e4) + "," + Math.round(P.getZ(i) * 1e4); (map.get(key) || map.set(key, []).get(key)).push(i); }
+    for (const grp of map.values()) for (const i of grp) { let x = 0, y = 0, z = 0; for (const j of grp) { const dot = F[i * 3] * F[j * 3] + F[i * 3 + 1] * F[j * 3 + 1] + F[i * 3 + 2] * F[j * 3 + 2]; if (dot > c) { x += F[j * 3]; y += F[j * 3 + 1]; z += F[j * 3 + 2]; } } const l = Math.hypot(x, y, z) || 1; N.set([x / l, y / l, z / l], i * 3); }
+    g.setAttribute("normal", new T.BufferAttribute(N, 3)); return g; };
+  // Outline with rounded corners: pts [[x,y]...], r = corner radius (number or per-corner array).
+  const roundPath = (path, pts, r) => { const n = pts.length; for (let i = 0; i < n; i++) { const P = pts[i], A = pts[(i + n - 1) % n], C = pts[(i + 1) % n], rr = Array.isArray(r) ? r[i] : r;
+      const ua = [A[0] - P[0], A[1] - P[1]], uc = [C[0] - P[0], C[1] - P[1]], la = Math.hypot(...ua), lc = Math.hypot(...uc), k = Math.min(rr, la * .45, lc * .45);
+      const p1 = [P[0] + ua[0] / la * k, P[1] + ua[1] / la * k], p2 = [P[0] + uc[0] / lc * k, P[1] + uc[1] / lc * k];
+      i ? path.lineTo(...p1) : path.moveTo(...p1); path.quadraticCurveTo(P[0], P[1], ...p2); } path.closePath(); return path; };
+  // Forged/cast plate: rounded outline, optional windows, generous filleted edges. Lies in the XY plane, centred on z = 0.
+  const forge = (pts, r, depth, fil, holes = []) => { const sh = roundPath(new T.Shape(), pts, r); for (const [hp, hr] of holes) sh.holes.push(roundPath(new T.Path(), hp.slice().reverse(), hr));
+    const g = new T.ExtrudeGeometry(sh, { depth: Math.max(.001, depth - 2 * fil), bevelEnabled: true, bevelThickness: fil, bevelSize: fil * .9, bevelSegments: 5, curveSegments: 14 }); g.translate(0, 0, -(depth - 2 * fil) / 2); return smooth(g); };
+  // Hollow round boss (an eye for a bushing) with rounded lips; axis Y.
+  const eye = (ro, ri, h, f = Math.min(.006, (ro - ri) * .4)) => lathe([[ri, h / 2], [ri, -h / 2], [ro - f, -h / 2], [ro - f * .3, -h / 2 + f * .3], [ro, -h / 2 + f], [ro, h / 2 - f], [ro - f * .3, h / 2 - f * .3], [ro - f, h / 2], [ri, h / 2]], 48);
   const boot = (big, small, len, folds) => { const p = []; for (let i = 0; i <= folds * 4; i++) { const t = i / (folds * 4), base = big + (small - big) * t, amp = (i % 4 === 1 || i % 4 === 2) ? .006 * (1 - t * .6) : 0; p.push([base + amp, t * len]); } return lathe(p, 40); };
   switch (kind) {
     case "cv_axle": { // along X, centred; inner (transmission) end at -X, outer (wheel) end at +X
@@ -749,7 +766,7 @@ function partLib(T, kind, q, mk) {
       add(ring(.008, .003), "steel", [-.06, y + .04, -.03], [0, 0, 0]); add(cyl(.005, .03, 12), "rubber", [-.06, y + .06, -.03]); // banjo + hose
       break; }
     case "caliper_bracket": { const R = (q.d || .3) / 2, y = R - .045;
-      add(ext([[-.09, 0], [.09, 0], [.08, .06], [.05, .07], [-.05, .07], [-.08, .06]], .02), "cast iron", [-.04, y - .04, 0], [0, PI / 2, 0]);
+      add(forge([[-.09, 0], [.09, 0], [.08, .06], [.05, .07], [-.05, .07], [-.08, .06]], .014, .024, .007, [[[[-.04, .02], [.04, .02], [.03, .05], [-.03, .05]], .01]]), "cast iron", [-.04, y - .04, 0], [0, PI / 2, 0]);
       for (const z of [-.06, .06]) add(hex(.02, .012), "black steel", [-.055, y - .02, z], toX);
       break; }
     case "brake_pad": { // face normal along X
@@ -770,20 +787,45 @@ function partLib(T, kind, q, mk) {
       for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5 + PI / 5; add(hex(.024, .022), "zinc", [face + .01, .057 * Math.cos(an), .057 * Math.sin(an)], toX); }
       add(cyl(.03, .01, 32), "plastic", [face + .012, 0, 0], toX);
       break; }
-    case "hub_knuckle": { // hub axis X (wheel at +X), knuckle behind it
+    case "hub_knuckle": { // hub axis X (wheel at +X), forged knuckle behind it
       add(lathe([[.02, 0], [.075, 0], [.075, .01], [.04, .014], [.038, .05], [.02, .05]], 48), "steel", [0, 0, 0], [0, 0, PI / 2]);
       for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5; const s = add(cyl(.006, .045, 12), "zinc", [.025, .057 * Math.cos(an), .057 * Math.sin(an)], toX); threads(.006, .02, .0015, "zinc", false, .005, s); }
-      add(cyl(.045, .05, 40), "cast iron", [-.045, 0, 0], toX);
-      add(ext([[-.03, -.2], [.03, -.2], [.04, -.06], [.05, .06], [.035, .22], [-.035, .22], [-.05, .06], [-.04, -.06]], .03, .004), "cast iron", [-.07, 0, 0], [0, PI / 2, 0]);
-      add(ext([[0, -.015], [.13, -.01], [.13, .01], [0, .015]], .02, .003), "cast iron", [-.07, -.03, -.05], [0, 0, 0]); // steering arm
-      add(cyl(.02, .025, 24), "cast iron", [-.07, -.205, 0]); add(cyl(.024, .05, 24), "cast iron", [-.07, .23, 0]);
+      add(eye(.05, .03, .05), "cast iron", [-.045, 0, 0], [0, 0, PI / 2]);
+      add(forge([[-.035, -.21], [.035, -.21], [.05, -.06], [.06, .06], [.04, .23], [-.04, .23], [-.06, .06], [-.05, -.06]], [.02, .02, .04, .04, .02, .02, .04, .04], .045, .012, [[[[-.025, .075], [.025, .075], [.02, .17], [-.02, .17]], .012]]), "cast iron", [-.075, 0, 0], [0, PI / 2, 0]);
+      add(forge([[0, -.018], [.13, -.012], [.13, .012], [0, .018]], .01, .026, .008), "cast iron", [-.075, -.03, -.05]); // steering arm
+      add(eye(.016, .009, .03), "cast iron", [-.075 + .13, -.03, -.05]);
+      add(eye(.024, .001, .03), "cast iron", [-.075, -.215, 0]); add(eye(.028, .018, .055), "cast iron", [-.075, .235, 0]);
       break; }
-    case "control_arm": { // horizontal in XZ, ball joint at +X, bushings at -X
-      const L = q.length || .4;
-      add(ext([[-L / 2, -.12], [-L / 2 + .05, -.13], [L / 2 - .02, -.015], [L / 2, 0], [L / 2 - .02, .015], [-L / 2 + .05, .13], [-L / 2, .12], [-L / 2 + .07, 0]], .022, .004), "black steel", [0, 0, 0], [PI / 2, 0, 0]);
-      for (const z of [-.12, .12]) { add(cyl(.028, .055, 32), "steel", [-L / 2 + .02, 0, z], [PI / 2, 0, 0]); add(cyl(.022, .057, 32), "rubber", [-L / 2 + .02, 0, z], [PI / 2, 0, 0]); add(cyl(.008, .07, 16), "steel", [-L / 2 + .02, 0, z], [PI / 2, 0, 0]); }
-      add(cyl(.028, .03, 32), "steel", [L / 2, 0, 0]); add(new T.SphereGeometry(.018, 24, 12), "steel", [L / 2, .018, 0]);
-      add(boot(.022, .01, .03, 2), "rubber", [L / 2, .02, 0]); add(cyl(.008, .05, 16), "steel", [L / 2, .06, 0]); add(hex(.022, .012), "black steel", [L / 2, .08, 0]);
+    case "control_arm": { // forged A-arm, horizontal in XZ: bushing eyes at -X (pivot axis along Z), ball joint at +X
+      const L = q.length || .4, k = L / .4, X = (x) => x * k, S = .13, plate = [PI / 2, 0, 0];
+      // body: one forged piece with a triangular window, thick filleted edges
+      const outer = [[X(-.215), -S - .03], [X(.15), -.052], [X(.235), -.012], [X(.235), .012], [X(.15), .052], [X(-.175), S + .03], [X(-.198), S - .03], [X(-.125), 0], [X(-.24), -S + .03]];
+      const win = [[X(-.088), -.074], [X(.085), -.004], [X(.085), .004], [X(-.088), .086]];
+      add(forge(outer, [.03, .05, .03, .03, .05, .03, .02, .05, .02], .036, .011, [[win, .022]]), "forged", [0, 0, 0], plate);
+      // raised rim along both branches (the I-beam look), thinner web between
+      add(forge([[X(-.185), -.131], [X(.125), -.043], [X(.125), -.031], [X(-.185), -.117]], .006, .046, .008), "forged", [0, 0, 0], plate); // forging ridge, front branch
+      add(forge([[X(-.15), .133], [X(.125), .043], [X(.125), .031], [X(-.15), .119]], .006, .046, .008), "forged", [0, 0, 0], plate); // rear branch
+      // bushing eyes: forged boss, rubber bushing, steel inner sleeve with through-bolt
+      for (const [x, z] of [[X(-.215), -S], [X(-.175), S]]) {
+        add(eye(.034, .024, .07), "forged", [x, 0, z], plate);
+        add(eye(.024, .0125, .076, .004), "rubber", [x, 0, z], plate);
+        add(eye(.0125, .0075, .09, .002), "steel", [x, 0, z], plate);
+        add(cyl(.0075, .11, 20), "black steel", [x, 0, z], plate); add(hex(.022, .009), "black steel", [x, 0, z - .06], plate); add(hex(.022, .011), "zinc", [x, 0, z + .062], plate);
+      }
+      // ball joint: pressed housing boss, rubber boot, tapered stud, castle nut, grease fitting
+      const bx = X(.205);
+      add(eye(.036, 0.001, .046), "forged", [bx, 0, 0]);
+      add(lathe([[0, 0], [.024, 0], [.03, .004], [.03, .012], [.024, .016], [0, .016]], 40), "steel", [bx, .022, 0]);
+      add(boot(.027, .011, .026, 2), "rubber", [bx, .036, 0]);
+      add(lathe([[0, 0], [.0125, 0], [.0095, .038], [0, .038]], 32), "steel", [bx, .055, 0]);
+      const stud = add(cyl(.0075, .022, 20), "steel", [bx, .102, 0]); threads(.0075, .02, .0018, "steel", false, -.009, stud);
+      const nut = add(hex(.024, .014), "zinc", [bx, .1, 0]); for (let i = 0; i < 3; i++) add(new T.BoxGeometry(.026, .006, .004), "zinc", [0, .005, 0], [0, i * PI / 3, 0], nut);
+      add(new T.TubeGeometry(new T.CatmullRomCurve3([[-.013, .008, 0], [0, .014, 0], [.013, .008, 0]].map((v) => new T.Vector3(...v))), 16, .0012, 6), "zinc", [bx, .1, 0]);
+      add(lathe([[0, 0], [.012, 0], [.012, .006], [.006, .014], [0, .014]], 32), "steel", [bx, -.035, 0], [PI, 0, 0]);
+      add(cyl(.003, .012, 12), "zinc", [bx, -.052, 0]); add(new T.SphereGeometry(.004, 12, 8), "zinc", [bx, -.06, 0]);
+      // sway-bar link tab on the front branch
+      const tab = new T.Shape(); roundPath(tab, [[-.022, 0], [.022, 0], [.016, .04], [-.016, .04]], .008); const th = new T.Path(); th.absarc(0, .026, .007, 0, 2 * PI, true); tab.holes.push(th);
+      add(smooth(new T.ExtrudeGeometry(tab, { depth: .004, bevelEnabled: true, bevelThickness: .002, bevelSize: .002, bevelSegments: 3, curveSegments: 14 })), "forged", [X(.02), .016, -.072], [0, -.29, 0]);
       break; }
     case "tie_rod_end": { // rod along X (rack side -X), stud up at +X
       const L = q.length || .2;
@@ -882,10 +924,10 @@ async function modelView(orderId, serviceId) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.outputEncoding = T.sRGBEncoding;
   wrap.append(renderer.domElement, labels);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.01, 100);
-  scene.add(new T.HemisphereLight(0xffffff, 0x8a8f96, 0.95));
+  scene.add(new T.HemisphereLight(0xffffff, 0x6d737b, 0.55));
   const rim = new T.DirectionalLight(0x9fb8ff, 0.45); rim.position.set(-3, 2, -2); scene.add(rim);
-  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
-  const sun = new T.DirectionalLight(0xffffff, 0.9); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
+  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  const sun = new T.DirectionalLight(0xffffff, 1.25); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
   const ground = new T.Mesh(new T.CircleGeometry(4, 48), new T.ShadowMaterial({ opacity: 0.18 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const grid = new T.GridHelper(4, 40, 0x9aa3ae, 0xb9c0c9); grid.position.y = 0.001; scene.add(grid);
   const outline = (pts) => { const sh = new T.Shape(); pts.forEach(([a, b], i) => (i ? sh.lineTo(a, b) : sh.moveTo(a, b))); sh.closePath(); return sh; };
@@ -913,7 +955,14 @@ async function modelView(orderId, serviceId) {
       const mat = new T.MeshStandardMaterial({ color: accent ? "#e0782c" : (colorOverride || L[0]), metalness: L[1], roughness: Math.max(.35, L[2]), transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const mesh = new T.Mesh(g, mat); mesh.castShadow = true; mesh.receiveShadow = true;
       const edges = new T.LineSegments(new T.EdgesGeometry(g, 28), new T.LineBasicMaterial({ color: 0x1b1f24, transparent: true, opacity: .75 })); mesh.add(edges);
-      mats.push(mat); edgeList.push(edges); return mesh;
+      mats.push(mat); edgeList.push(edges);
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (g.boundingSphere && g.boundingSphere.radius > .02) { // a thin dark outline around the silhouette, like a CAD drawing
+        const w = Math.min(.0016, g.boundingSphere.radius * .02), hm = new T.MeshBasicMaterial({ color: 0x1b1f24, side: T.BackSide, transparent: true, opacity: 1 });
+        hm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normal * " + w.toFixed(5) + ";"); };
+        const hull = new T.Mesh(g, hm); hull.userData.k = 1; mesh.add(hull); edgeList.push(hull);
+      }
+      return mesh;
     };
     const mesh = p.shape === "lib" ? partLib(T, p.kind, p.params || {}, mk) : mk(geo(p), null, p.color);
     mesh.position.set(...p.position); mesh.rotation.set(...p.rotation);
@@ -971,7 +1020,7 @@ async function modelView(orderId, serviceId) {
       o.mesh.position.set(lerp(f.pos[0], g.pos[0], t), lerp(f.pos[1], g.pos[1], t), lerp(f.pos[2], g.pos[2], t));
       o.mesh.rotation.set(lerp(f.rot[0], g.rot[0], t), lerp(f.rot[1], g.rot[1], t), lerp(f.rot[2], g.rot[2], t));
       const show = g.vis || (f.vis && t < 1); o.mesh.visible = show;
-      const op = g.vis ? (f.vis ? o.op : o.op * t) : o.op * (1 - t); for (const mt of o.mats) { mt.opacity = op; mt.transparent = op < 1; } for (const e of o.edgeList) e.material.opacity = 0.75 * op;
+      const op = g.vis ? (f.vis ? o.op : o.op * t) : o.op * (1 - t); for (const mt of o.mats) { mt.opacity = op; mt.transparent = op < 1; } for (const e of o.edgeList) { e.material.opacity = (e.userData.k || 0.75) * op; e.visible = op > 0.02; }
       if (o.tag.style.display === "block") { o.mesh.getWorldPosition(p3); p3.project(cam); o.tag.style.left = ((p3.x + 1) / 2 * w) + "px"; o.tag.style.top = ((1 - p3.y) / 2 * hh) + "px"; o.tag.style.display = show && p3.z < 1 ? "block" : "none"; } }
     cam.position.set(target.x + Math.cos(pitch) * Math.sin(yaw) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(pitch) * Math.cos(yaw) * dist); cam.lookAt(target); cam.updateMatrixWorld();
     renderer.render(scene, cam); raf = requestAnimationFrame(frame);
