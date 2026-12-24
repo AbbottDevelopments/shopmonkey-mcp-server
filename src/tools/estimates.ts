@@ -420,7 +420,8 @@ async function buildServices(orderId: string, services: Row[], overrides: Overri
           await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { note: String(s.note) });
         }
         if (s.recommended === true) {
-          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { recommended: true });
+          // Recommended but visible: the advisor decides whether to hide it.
+          await shopmonkeyRequest('PUT', servicePath(orderId, serviceId), { recommended: true, hidden: false });
           entry.recommended = true;
         }
         for (const l of (Array.isArray(s.labor) ? s.labor : []) as Row[]) {

@@ -155,7 +155,7 @@ describe('estimate builder extras', () => {
     const part = calls.find((c) => c.url.pathname.endsWith('/part'))!;
     assert.match(String((part.body as Record<string, unknown>).note), /verify when ordering/);
     const rec = calls.find((c) => c.method === 'PUT' && c.url.pathname === '/v3/order/o1/service/s2');
-    assert.deepEqual(rec?.body, { recommended: true });
+    assert.deepEqual(rec?.body, { recommended: true, hidden: false });
     assert.equal(out.library.logged, true);
     assert.equal((await library.loadLibrary())[0].request, 'front brakes');
   });
