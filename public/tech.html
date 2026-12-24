@@ -304,7 +304,7 @@ async function pick(j) {
 
 /* ---- every-car checklist (shop rule: on every vehicle, before the job) ---- */
 const MUST = [
-  { key: "dash", label: "Photo of the dash cluster", why: "Shows any warning lights before we start", auto: () => false },
+  { key: "dash", label: "Photo of the dash cluster", why: "Shows any warning lights before we start. The photo also reads the mileage.", auto: () => false },
   { key: "brakes", label: "Check brakes and tires", why: "Pad/shoe thickness, tread depth, tire condition", auto: (j) => { const set = (re) => j.inspections.some((i) => i.items.some((it) => re.test(it.name) && it.status && it.status !== "None")); return set(/brake|pad|rotor|shoe/i) && set(/tire|tread/i); } },
   { key: "miles", label: "Record the mileage", why: "Odometer reading as it came in", auto: () => false },
 ];
@@ -312,15 +312,53 @@ const mustKey = (j) => "tj-must-" + j.id;
 function mustGet(j) { try { return JSON.parse(localStorage.getItem(mustKey(j)) || "{}"); } catch { return {}; } }
 function mustSet(j, v) { try { localStorage.setItem(mustKey(j), JSON.stringify(v)); } catch { /* private mode */ } }
 function mustLeft(j) { const v = mustGet(j); return MUST.filter((m) => !v[m.key] && !m.auto(j)); }
+// Snap the dash: reads the odometer and warning lights, then the tech confirms the mileage before it saves.
+function dashButton(j, refresh) {
+  const file = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+  const btn = h("button", { type: "button", style: "margin-top:8px", onclick: () => file.click() }, "Snap the dash");
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0]; file.value = "";
+    if (!f) return;
+    btn.disabled = true; btn.textContent = "Reading the dash…";
+    try {
+      const data = (await shrink(f)).split(",")[1];
+      const r = await api("dash", { orderId: j.id, id: uuid(), data });
+      const v = mustGet(j); v.dash = true; v.lights = r.lights || []; v.reading = r; mustSet(j, v);
+      refresh();
+    } catch (e) { say(e.message, 6000); btn.disabled = false; btn.textContent = "Snap the dash"; }
+  });
+  return h("div", {}, btn, file);
+}
+function mileageBox(j, refresh) {
+  const v = mustGet(j), r = v.reading || {};
+  const inp = h("input", { type: "number", inputmode: "numeric", value: r.odometer ? String(r.odometer) : "", placeholder: "Odometer", "aria-label": "Mileage", style: "min-height:44px;max-width:160px" });
+  const unit = h("select", { "aria-label": "Unit", style: "min-height:44px" }, h("option", { value: "km" }, "km"), h("option", { value: "mi" }, "mi"));
+  unit.value = r.unit === "mi" ? "mi" : "km";
+  const go = h("button.main", { type: "button", onclick: async () => {
+    const n = Math.round(Number(inp.value));
+    if (!(n > 0)) { say("Type the mileage first."); return; }
+    go.disabled = true; go.textContent = "Saving…";
+    try { await api("mileage", { orderId: j.id, mileage: n, unit: unit.value }); const nv = mustGet(j); nv.miles = true; nv.savedMiles = n + " " + unit.value; mustSet(j, nv); say("Mileage saved to Shopmonkey"); refresh(); }
+    catch (e) { say(e.message, 6000); go.disabled = false; go.textContent = "Save mileage"; }
+  } }, "Save mileage");
+  return h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px" }, inp, unit, go,
+    r.unsure && h("span.soft.small", { style: "flex-basis:100%" }, "Check it: " + r.unsure),
+    r.odometer && h("span.soft.small", { style: "flex-basis:100%" }, "Read from the dash photo. Fix it if it's wrong, then save."));
+}
 function mustCard(j) {
   const v = mustGet(j), left = mustLeft(j);
   const card = h("div", { class: left.length ? "warn" : "box", role: "group", "aria-label": "Every car" },
     h("div.row", {}, h("b", {}, "Every car, every time"), h("span.soft.small", {}, left.length ? left.length + " to do" : "All done")),
     MUST.map((m) => {
       const done = Boolean(v[m.key]) || m.auto(j);
-      return h("label", { style: "display:flex;gap:12px;align-items:flex-start;padding:10px 0;min-height:44px;cursor:pointer" },
-        h("input", { type: "checkbox", style: "width:24px;height:24px;flex-shrink:0;margin-top:2px", checked: done, onchange: (e) => { const nv = mustGet(j); nv[m.key] = e.target.checked; mustSet(j, nv); card.replaceWith(mustCard(j)); } }),
-        h("span", {}, h("span.b", {}, m.label), h("span.soft.small", { style: "display:block" }, m.why)));
+      const refresh = () => card.replaceWith(mustCard(j));
+      const extra = m.key === "dash" ? (v.lights ? h("div.small", { style: "margin-top:6px" }, v.lights.length ? "Lights on: " + v.lights.join(", ") : "No warning lights seen.") : null)
+        : m.key === "miles" ? (v.savedMiles ? h("div.small.soft", { style: "margin-top:6px" }, "Saved: " + v.savedMiles) : v.reading || !done ? mileageBox(j, refresh) : null) : null;
+      return h("div", { style: "padding:10px 0" },
+        h("label", { style: "display:flex;gap:12px;align-items:flex-start;min-height:44px;cursor:pointer" },
+          h("input", { type: "checkbox", style: "width:24px;height:24px;flex-shrink:0;margin-top:2px", checked: done, onchange: (e) => { const nv = mustGet(j); nv[m.key] = e.target.checked; mustSet(j, nv); refresh(); } }),
+          h("span", {}, h("span.b", {}, m.label), h("span.soft.small", { style: "display:block" }, m.why))),
+        h("div", { style: "margin-left:36px" }, extra, m.key === "dash" && j.canEdit && dashButton(j, refresh)));
     }));
   return card;
 }

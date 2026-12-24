@@ -8,6 +8,7 @@ import * as clock from './clock.js';
 import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
+import { readDash, saveMileage } from './dash.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
@@ -138,6 +139,19 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (!ins.some((i) => (i.items as Row[]).some((x) => x.id === itemId))) throw fail(404, 'That inspection item is gone.');
       const ph = await addPhoto({ id: id(b.id), orderId, itemId, by: user.name }, bytes);
       return json(res, 200, { id: ph.id });
+    }
+    if (route === 'dash' && post) {
+      const b = await body(req, 4_000_000), orderId = id(b.orderId);
+      const bytes = Buffer.from(String(b.data ?? ''), 'base64');
+      if (bytes.length < 100 || bytes.length > 2_500_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw fail(400, 'That photo could not be read.');
+      await editable(orderId);
+      // Keep the dash photo with the job (shown to the advisor with the job's photos).
+      const ph = await addPhoto({ id: id(b.id), orderId, itemId: orderId, by: user.name }, bytes);
+      return json(res, 200, { photoId: ph.id, ...(await readDash(bytes.toString('base64'))) });
+    }
+    if (route === 'mileage' && post) {
+      const b = await body(req), unit = b.unit === 'mi' ? 'mi' : 'km';
+      return json(res, 200, await saveMileage(id(b.orderId), Math.round(Number(b.mileage)), unit));
     }
     if (route === 'photo/delete' && post) {
       const pid = id((await body(req)).id), ph = (await load()).photos[pid];
