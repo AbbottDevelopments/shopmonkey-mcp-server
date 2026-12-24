@@ -58,3 +58,12 @@ describe('3D walkthrough shapes', () => {
     assert.equal(by.orphan.parent, undefined);
   });
 });
+
+import { extractModel } from '../tech/model3d.js';
+describe('reading the 3D reply', () => {
+  it('finds the scene JSON among prose, citations and stray braces', () => {
+    const txt = 'Checked {the pan}. Here it is: {"title":"x","parts":[{"id":"a","name":"{odd}"}],"steps":[]} done';
+    assert.deepEqual(extractModel(txt)?.parts, [{ id: 'a', name: '{odd}' }]);
+    assert.equal(extractModel('{"parts":[{"id":"a"}'), undefined, 'cut off');
+  });
+});
