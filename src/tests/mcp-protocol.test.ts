@@ -54,7 +54,7 @@ describe('MCP Protocol — Server Startup', () => {
 });
 
 describe('MCP Protocol — Tool Count Verification', () => {
-  it('server registers exactly 99 tools (verified via direct import)', async () => {
+  it('server registers exactly 100 tools (verified via direct import)', async () => {
     const modules = await Promise.all([
       import('../tools/orders.js'),
       import('../tools/customers.js'),
@@ -77,7 +77,7 @@ describe('MCP Protocol — Tool Count Verification', () => {
     ]);
 
     const allDefinitions = modules.flatMap(m => m.definitions);
-    assert.equal(allDefinitions.length, 99);
+    assert.equal(allDefinitions.length, 100);
 
     // Verify no duplicates
     const names = allDefinitions.map(d => d.name);

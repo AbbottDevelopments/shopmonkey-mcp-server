@@ -1,5 +1,6 @@
 // HTTP routes for the estimate website (/app page, /api/* JSON + a streamed chat).
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { cleanVin, vinCheckOk, decodeVin } from '../tools/vin.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -101,6 +102,33 @@ async function transcribe(title: string, images: Array<{ mediaType: string; data
   return ((data.content ?? []) as Row[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join('\n').trim();
 }
 
+/* ---- VIN from a photo (VIN plate, door-jamb sticker, windshield, registration) ---- */
+async function readVinPhoto(image: { mediaType: string; data: string }): Promise<Row> {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 300,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
+        { type: 'text', text: 'Find the vehicle VIN in this photo (VIN plate, door-jamb sticker, windshield tag, registration or insurance card). A VIN has exactly 17 characters, letters and digits, never I, O or Q. Reply with JSON only: {"vin": "<17 chars or empty>", "alternatives": ["<other readings if a character is unclear>"]}' },
+      ] }],
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as Row;
+  if (!res.ok) throw new Error(String(((data.error ?? {}) as Row).message ?? `Claude API error ${res.status}`));
+  const text = ((data.content ?? []) as Row[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join('');
+  let parsed: Row = {};
+  try { parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Row; } catch { /* below */ }
+  // Prefer the reading whose check digit is right.
+  const tries = [parsed.vin, ...(Array.isArray(parsed.alternatives) ? parsed.alternatives : [])].map(cleanVin).filter((v) => v.length === 17);
+  const vin = tries.find(vinCheckOk) ?? tries[0];
+  if (!vin) return { found: false };
+  let decoded: Row = {};
+  try { decoded = await decodeVin(vin); } catch { /* decoder down */ }
+  return { found: true, vin, checkDigitOk: vinCheckOk(vin), decoded };
+}
+
 /** Returns true when the request was for the website. */
 export async function handleWeb(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? '/', 'http://x');
@@ -195,6 +223,14 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
     }
 
     /* ---- estimate library ---- */
+    if (p === '/api/vin-photo' && req.method === 'POST') {
+      if (!apiConfigured()) { deny(res, 503, 'Claude is not set up yet (ANTHROPIC_API_KEY on Railway).'); return true; }
+      const b = await readBody(req, 8_000_000);
+      const im = b.image as { mediaType?: string; data?: string } | undefined;
+      if (!im || !/^image\/(jpeg|png|webp)$/.test(String(im.mediaType)) || typeof im.data !== 'string') { deny(res, 400, 'Send one JPEG/PNG/WebP photo.'); return true; }
+      json(res, 200, await readVinPhoto({ mediaType: String(im.mediaType), data: im.data }));
+      return true;
+    }
     if (p === '/api/estimates' && req.method === 'GET') { json(res, 200, await runTool('list_estimates', { limit: 200 })); return true; }
     if (p === '/api/estimates/rate' && req.method === 'POST') {
       const b = await readBody(req, 20_000);

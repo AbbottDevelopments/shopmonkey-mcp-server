@@ -26,6 +26,7 @@ import * as history from './tools/history.js';
 import * as labordata from './tools/labordata.js';
 import * as library from './tools/library.js';
 import * as knowledge from './tools/knowledge.js';
+import * as vin from './tools/vin.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -50,6 +51,7 @@ const toolModules = [
   labordata,
   library,
   knowledge,
+  vin,
 ];
 
 const allDefinitions = toolModules.flatMap(m => m.definitions);

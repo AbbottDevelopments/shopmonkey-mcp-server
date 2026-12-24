@@ -3,6 +3,7 @@
 // Shopmonkey tool handlers in-process. Anything that changes Shopmonkey waits for
 // the advisor to approve it in the page.
 import { runTool } from '../registry.js';
+import { decodeVin } from '../tools/vin.js';
 
 type Row = Record<string, unknown>;
 export type Emit = (event: string, data: unknown) => void;
@@ -61,6 +62,8 @@ Tell the customer:
 Save it?
 
 Show part-by-part detail only if the advisor asks for it. Put the detail (book hours, part costs, sources, assumptions) in create_estimate's summary instead.
+
+VIN: if the advisor gives a VIN (typed or from a VIN photo, shown as "VIN XXXXXXXXXXXXXXXXX"), use it: pass it to research_job (exact labour times), and if the customer's vehicle on file has no VIN, call set_vehicle_vin to save it (approval card). A new vehicle with a VIN goes in with add_vehicle/add_new_customer including vin. Still never ask for a VIN.
 
 MODIFY AN EXISTING ESTIMATE ("Add service to Estimate #5458: rear brakes", "change the labour on #5460", also work orders and invoices)
 1. Call open_estimate with the number; it gives the customer, vehicle, status and current services. If canEdit is false, say why in one line and stop.
@@ -145,7 +148,7 @@ function cannedServices(): Promise<unknown> {
   }
   return cannedCache.data;
 }
-const NEEDS_APPROVAL = new Set(['add_new_customer', 'add_vehicle', 'create_estimate', 'add_to_estimate', 'remove_from_estimate', 'set_part_line', 'set_labor_line']); // run one at a time
+const NEEDS_APPROVAL = new Set(['add_new_customer', 'add_vehicle', 'set_vehicle_vin', 'create_estimate', 'add_to_estimate', 'remove_from_estimate', 'set_part_line', 'set_labor_line']); // run one at a time
 /** Cache everything up to the newest message, so each round only processes what is new. */
 function markCache(messages: Row[]): void {
   for (const m of messages) if (Array.isArray(m.content)) for (const b of m.content as Row[]) delete b.cache_control;
@@ -264,13 +267,20 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_vehicle',
-    description: "Add another vehicle to an EXISTING customer's file (customerId from find_customer): plate, province, year, make, model; VIN optional, never ask for it. Skips it if the customer already has a vehicle with that plate. The advisor must approve.",
+    description: "Add another vehicle to an EXISTING customer's file (customerId from find_customer): plate, province, year, make, model; VIN optional, never ask for it (with a VIN, year/make/model/engine are filled in from it). Skips it if the customer already has a vehicle with that plate. The advisor must approve.",
     input_schema: { type: 'object', properties: {
       customerId: { type: 'string' }, year: { type: 'number' }, make: { type: 'string' }, model: { type: 'string' }, submodel: { type: 'string' }, engine: { type: 'string' },
       licensePlate: { type: 'string' }, licensePlateState: { type: 'string', description: 'Province, default BC' }, vin: { type: 'string' }, color: { type: 'string' },
-      mileage: { type: 'number' }, mileageUnit: { type: 'string', enum: ['Kilometer', 'Mile'] } }, required: ['customerId', 'year', 'make', 'model'] },
+      mileage: { type: 'number' }, mileageUnit: { type: 'string', enum: ['Kilometer', 'Mile'] } }, required: ['customerId'] },
     async run(i, c) {
       const customerId = String(i.customerId);
+      if (i.vin) {
+        try {
+          const d = await decodeVin(i.vin);
+          if (d.valid) { i = { ...i, vin: d.vin, year: i.year ?? d.year, make: i.make ?? d.make, model: i.model ?? d.model, submodel: i.submodel ?? d.trim, engine: i.engine ?? d.engine }; }
+        } catch { /* decoder down: use what we were given */ }
+      }
+      if (!i.year || !i.make || !i.model) throw new Error('Need the year, make and model (or a readable VIN).');
       const plate = typeof i.licensePlate === 'string' ? i.licensePlate.replace(/\s/g, '').toUpperCase() : '';
       const vname = [i.year, i.make, i.model, i.submodel].filter(Boolean).join(' ');
       if (plate) {
@@ -296,6 +306,32 @@ export const TOOLS: ToolDef[] = [
         if (veh?.id) remember(c.memory, 'vehicle', veh.id, vname + (plate ? ' · ' + plate : ''), { year: i.year, make: i.make, model: i.model });
         a.ok(r?.ownerLinked === false ? 'added, owner link not confirmed' : 'added');
         return { created: true, vehicleId: veh?.id, ownerLinked: r?.ownerLinked, note: r?.ownerNote };
+      } catch (e) { a.fail((e as Error).message); throw e; }
+    },
+  },
+  {
+    name: 'set_vehicle_vin',
+    description: "Save a VIN on a vehicle that's already on file (vehicleId from find_customer or open_estimate), e.g. after the advisor sends a VIN or a VIN photo. Checks and decodes it first, and fills the engine and trim if they're missing. The advisor approves on the page.",
+    input_schema: { type: 'object', properties: { vehicleId: { type: 'string' }, vin: { type: 'string' } }, required: ['vehicleId', 'vin'] },
+    async run(i, c) {
+      const d = await decodeVin(i.vin);
+      if (!d.valid) throw new Error(`That VIN could not be decoded (${String(d.error ?? d.note ?? 'unknown')}). Ask the advisor to check it.`);
+      const vid = String(i.vehicleId);
+      const label = c.memory.vehicles[vid]?.label ?? 'this vehicle';
+      const lines = [`VIN: ${String(d.vin)}${d.checkDigitOk ? '' : '  (check digit does not match, confirm it)'}`, `Decodes to: ${[d.year, d.make, d.model, d.trim].filter(Boolean).join(' ')}`, ...(d.engine ? [`Engine: ${String(d.engine)}`] : []), ...(d.drivetrain ? [`Drive: ${String(d.drivetrain)}`] : [])];
+      const ok = await c.approve(`Save this VIN on ${label}?`, lines.join('\n'));
+      if (!ok) throw new Error('The advisor chose not to save the VIN.');
+      const a = activity(c, `Saving VIN on ${label}`);
+      try {
+        let current: Row = {};
+        try { current = (await runTool<Row>('get_vehicle', { id: vid })) ?? {}; } catch { /* fill only the VIN */ }
+        const upd: Row = { id: vid, vin: d.vin };
+        if (!current.engine && d.engine) upd.engine = d.engine;
+        if (!current.submodel && d.trim) upd.submodel = d.trim;
+        await runTool('update_vehicle', upd);
+        const sameCar = (!current.year || Number(current.year) === Number(d.year)) && (!current.make || String(current.make).toLowerCase() === String(d.make).toLowerCase());
+        a.ok(sameCar ? 'saved' : 'saved, but the VIN decodes to a different car');
+        return { saved: true, decoded: d, onFile: { year: current.year, make: current.make, model: current.model }, warning: sameCar ? undefined : 'The VIN decodes to a different year or make than the vehicle on file: tell the advisor.' };
       } catch (e) { a.fail((e as Error).message); throw e; }
     },
   },
