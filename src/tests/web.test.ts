@@ -151,7 +151,7 @@ describe('estimate maker loop', () => {
   });
 
   it('rules carry the shop pricing', () => {
-    assert.match(RULES, /\$180/); assert.match(RULES, /0\.55/); assert.match(RULES, /0\.5 h/); assert.match(RULES, /SCOPE \(locked\)/); assert.match(RULES, /FLAT-RATE SERVICES/);
+    assert.match(RULES, /\$180/); assert.match(RULES, /0\.55/); assert.match(RULES, /0\.5 h/); assert.match(RULES, /SCOPE \(locked\)/); assert.match(RULES, /FLAT-RATE SERVICES/); assert.match(RULES, /BG SERVICES/);
     assert.ok(toolDefinitions().length >= 10);
     assert.ok(toolDefinitions().some((t) => t.name === 'add_vehicle')); assert.match(RULES, /add_vehicle/);
   });
