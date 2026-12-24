@@ -39,3 +39,22 @@ describe('3D walkthroughs', () => {
     assert.deepEqual(a.parts, b.parts);
   });
 });
+
+describe('3D walkthrough shapes', () => {
+  it('keeps extrude, lathe and tube shapes and attaches details to their parent', () => {
+    const m = cleanModel({ parts: [
+      { id: 'pan', shape: 'extrude', profile: [[-0.3, 0], [0.3, 0], [0.28, -0.1], [-0.28, -0.1]], depth: 0.4 },
+      { id: 'bolt', shape: 'cylinder', size: [0.012, 0.02], parent: 'pan', label: false },
+      { id: 'rotor', shape: 'lathe', profile: [[0.02, 0], [0.15, 0], [0.15, 0.03]] },
+      { id: 'hose', shape: 'tube', path: [[0, 0, 0], [0.2, 0.1, 0]], radius: 0.01 },
+      { id: 'bad', shape: 'extrude', profile: [[0, 0]] },
+      { id: 'orphan', shape: 'box', parent: 'later' },
+    ], steps: [{ text: 'x', focus: ['pan'] }] }, 1) as { parts: Array<Record<string, unknown>> };
+    const by = Object.fromEntries(m.parts.map((p) => [p.id, p]));
+    assert.equal(by.pan.shape, 'extrude'); assert.equal((by.pan.profile as unknown[]).length, 4);
+    assert.equal(by.bolt.parent, 'pan'); assert.equal(by.bolt.label, false);
+    assert.equal(by.rotor.shape, 'lathe'); assert.equal(by.hose.shape, 'tube');
+    assert.equal(by.bad.shape, 'box', 'too few points falls back to a box');
+    assert.equal(by.orphan.parent, undefined);
+  });
+});
