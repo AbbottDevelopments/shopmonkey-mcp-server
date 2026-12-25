@@ -68,10 +68,13 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (route === 'board' || route.startsWith('board/')) {
       const boss = currentUser(req);
       if (!boss) throw fail(401, 'Sign in to the estimator first.');
-      if (route === 'board' && get) return json(res, 200, { board: await goal.board(), admin: boss.admin === true });
+      // Profit, wages and overhead are for admins only.
+      const view = (b: Row) => (boss.admin ? b : { ...b, profit: undefined });
+      if (route === 'board' && get) return json(res, 200, { board: view(await goal.board()), admin: boss.admin === true });
       if (!boss.admin) throw fail(403, 'Only admins can change the goal.');
       const b = await body(req);
       if (route === 'board/settings' && post) return json(res, 200, { settings: await goal.saveSettings(b) });
+      if (route === 'board/settings' && get) return json(res, 200, { settings: await goal.getSettings() });
       if (route === 'board/off' && post) { await goal.setOff(String(b.date ?? ''), id(b.techId), b.off === true); return json(res, 200, { board: await goal.board() }); }
       throw fail(404, 'Not found');
     }
