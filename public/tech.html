@@ -850,8 +850,18 @@ function partLib(T, kind, q, mk) {
       add(lathe([[.034, -.048], [hr, -.048], [hr, -.04], [hr + .006, -.004], [R * .64, 0], [R * .64, .004], [hr - .006, .004], [hr - .012, -.036], [.034, -.036]], 64), "cast iron", [-t / 2, 0, 0], toX);
       const n = q.studs || 5; for (let i = 0; i < n; i++) { const an = i * 2 * PI / n; add(cyl(.0075, .014, 16), "black steel", [-t / 2 - .042, hr * .62 * Math.cos(an), hr * .62 * Math.sin(an)], toX); }
       break; }
-    case "caliper": { // sits on top (+Y) of a rotor of diameter d centred at the origin, straddling x = 0
+    case "caliper": { // sits on top (+Y) of a rotor of diameter d centred at the origin, straddling x = 0. variant: floating | fixed
       const R = (q.d || .3) / 2, y = R - .018;
+      if (q.variant === "fixed") { // opposed-piston fixed caliper: pistons on both sides, no slide pins, bolted on radially
+        const n = Math.max(1, Math.round((q.pistons || 4) / 2));
+        for (const sx of [-1, 1]) { add(rbox(.05, .08, .18, .014), "cast aluminum", [sx * .045, y, 0]);
+          for (let i = 0; i < n; i++) add(cyl(.018, .01, 28), "steel", [sx * .017, y - .005, (i - (n - 1) / 2) * .05], toX); }
+        for (const z of [-.07, .07]) add(rbox(.11, .022, .025, .008), "cast aluminum", [0, y + .035, z]); // bridges
+        add(rbox(.07, .02, .05, .006), "cast aluminum", [0, y + .04, 0]);
+        for (const z of [-.075, .075]) { add(cyl(.007, .05, 16), "black steel", [-.045, y - .045, z]); add(hex(.016, .01), "black steel", [-.045, y - .07, z]); }
+        add(cyl(.004, .02, 12), "steel", [-.045, y + .05, .05]); add(hex(.012, .008), "steel", [-.045, y + .062, .05]);
+        break;
+      }
       add(rbox(.11, .075, .15, .016), "cast iron", [-.02, y, 0]); // body (piston side, -X)
       add(rbox(.04, .06, .14, .01), "cast iron", [.035, y, 0]); // outboard fingers
       add(rbox(.025, .03, .14, .008), "cast iron", [.008, y + .03, 0]); // bridge
@@ -859,6 +869,16 @@ function partLib(T, kind, q, mk) {
       for (const z of [-.085, .085]) { add(cyl(.007, .07, 16), "zinc", [-.03, y - .03, z], toX); add(boot(.011, .008, .03, 3), "rubber", [-.06, y - .03, z], [0, 0, PI / 2]); add(hex(.016, .01), "black steel", [-.07, y - .03, z], toX); }
       add(cyl(.004, .02, 12), "steel", [-.04, y + .045, .03]); add(hex(.012, .008), "steel", [-.04, y + .058, .03]); // bleeder
       add(ring(.008, .003), "steel", [-.06, y + .04, -.03], [0, 0, 0]); add(cyl(.005, .03, 12), "rubber", [-.06, y + .06, -.03]); // banjo + hose
+      break; }
+    case "brake_drum": { // axis X like a rotor: backing plate at -X, drum over the shoes
+      const R = (q.d || .23) / 2;
+      add(lathe([[R * .3, -.012], [R * 1.08, -.012], [R * 1.08, -.006], [R * .3, -.006]], 48), "black steel", [0, 0, 0], [0, 0, PI / 2]);
+      for (const sy of [1, -1]) { const pts = []; for (let i = 0; i <= 24; i++) { const a2 = (sy > 0 ? .25 : PI + .25) + i / 24 * (PI - .5); pts.push(new T.Vector3(.01, R * .9 * Math.sin(a2), R * .9 * Math.cos(a2))); }
+        add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 40, .008, 8, false), "friction"); }
+      add(cyl(.012, .06, 16), "steel", [.01, R * .7, 0], [PI / 2, 0, 0]); // wheel cylinder
+      add(new T.TubeGeometry(new T.CatmullRomCurve3([[.01, R * .55, -.03], [.01, R * .4, 0], [.01, R * .55, .03]].map((v) => new T.Vector3(...v))), 16, .002, 6), "zinc"); // spring
+      const drum = add(lathe([[R * .25, .06], [R * .95, .06], [R, .055], [R, 0], [R * 1.04, 0], [R * 1.04, .066], [R * .25, .066]], 56), "cast iron", [0, 0, 0], [0, 0, -PI / 2]);
+      for (let i = 0; i < (q.studs || 5); i++) { const an = i * 2 * PI / (q.studs || 5); add(cyl(.007, .004, 16), "black steel", [0, .063, 0], [0, 0, 0], drum).position.set(.05 * Math.cos(an), .066, .05 * Math.sin(an)); }
       break; }
     case "caliper_bracket": { const R = (q.d || .3) / 2, y = R - .045;
       add(forge([[-.09, 0], [.09, 0], [.08, .06], [.05, .07], [-.05, .07], [-.08, .06]], .014, .024, .007, [[[[-.04, .02], [.04, .02], [.03, .05], [-.03, .05]], .01]]), "cast iron", [-.04, y - .04, 0], [0, PI / 2, 0]);
@@ -891,8 +911,24 @@ function partLib(T, kind, q, mk) {
       add(eye(.016, .009, .03), "cast iron", [-.075 + .13, -.03, -.05]);
       add(eye(.024, .001, .03), "cast iron", [-.075, -.215, 0]); add(eye(.028, .018, .055), "cast iron", [-.075, .235, 0]);
       break; }
-    case "control_arm": { // forged A-arm, horizontal in XZ: bushing eyes at -X (pivot axis along Z), ball joint at +X
-      const L = q.length || .4, k = L / .4, X = (x) => x * k, S = .13, plate = [PI / 2, 0, 0];
+    case "control_arm": { // horizontal in XZ, outer (wheel) end at +X. variant: a_arm | l_arm | link | link_bj
+      const L = q.length || .4, k = L / .4, X = (x) => x * k, S = .13, plate = [PI / 2, 0, 0], vt = q.variant || "a_arm";
+      const bushingEye = (x, z, axis) => { const r = axis === "y" ? [0, 0, 0] : plate; add(eye(.034, .024, .07), "forged", [x, 0, z], r); add(eye(.024, .0125, .076, .004), "rubber", [x, 0, z], r); add(eye(.0125, .0075, .09, .002), "steel", [x, 0, z], r); };
+      const ballJoint = (bx) => { add(eye(.036, .001, .046), "forged", [bx, 0, 0]); add(lathe([[0, 0], [.024, 0], [.03, .004], [.03, .012], [.024, .016], [0, .016]], 40), "steel", [bx, .022, 0]); add(boot(.027, .011, .026, 2), "rubber", [bx, .036, 0]);
+        add(lathe([[0, 0], [.0125, 0], [.0095, .038], [0, .038]], 32), "steel", [bx, .055, 0]); const st = add(cyl(.0075, .022, 20), "steel", [bx, .102, 0]); threads(.0075, .02, .0018, "steel", false, -.009, st); add(hex(.024, .014), "zinc", [bx, .1, 0]); };
+      if (vt === "link" || vt === "link_bj") { // one straight suspension link (multi-link cars have several of these per side)
+        add(forge([[X(-.17), -.016], [X(.17), -.016], [X(.17), .016], [X(-.17), .016]], .012, .03, .009), "forged", [0, 0, 0], plate);
+        add(forge([[X(-.13), -.004], [X(.13), -.004], [X(.13), .004], [X(-.13), .004]], .003, .036, .004), "forged", [0, 0, 0], plate);
+        bushingEye(X(-.2), 0); if (vt === "link_bj") ballJoint(X(.205)); else bushingEye(X(.2), 0);
+        break;
+      }
+      if (vt === "l_arm") { // L-shaped lower arm: front bushing (axis along the car) and a big vertical rear bushing
+        add(forge([[X(-.215), -.05], [X(.15), -.04], [X(.235), -.012], [X(.235), .012], [X(.15), .035], [X(-.02), .05], [X(-.09), .16], [X(-.15), .17], [X(-.17), .12], [X(-.13), .03], [X(-.215), .03]], [.03, .05, .03, .03, .05, .04, .03, .04, .03, .03, .02], .036, .011), "forged", [0, 0, 0], plate);
+        add(forge([[X(-.19), -.006], [X(.16), -.002], [X(.16), .006], [X(-.19), .006]], .003, .046, .006), "forged", [0, 0, 0], plate);
+        bushingEye(X(-.215), -.01); add(eye(.05, .03, .06), "forged", [X(-.135), 0, .175]); add(eye(.03, .014, .066, .004), "rubber", [X(-.135), 0, .175]); add(eye(.014, .008, .08, .002), "steel", [X(-.135), 0, .175]);
+        ballJoint(X(.205));
+        break;
+      }
       // body: one forged piece with a triangular window, thick filleted edges
       const outer = [[X(-.215), -S - .03], [X(.15), -.052], [X(.235), -.012], [X(.235), .012], [X(.15), .052], [X(-.175), S + .03], [X(-.198), S - .03], [X(-.125), 0], [X(-.24), -S + .03]];
       const win = [[X(-.088), -.074], [X(.085), -.004], [X(.085), .004], [X(-.088), .086]];
@@ -930,8 +966,15 @@ function partLib(T, kind, q, mk) {
       add(boot(.016, .008, .022, 2), "rubber", [L / 2 - .02, .018, 0]); add(cyl(.007, .045, 16), "steel", [L / 2 - .02, .055, 0]);
       add(hex(.02, .012), "black steel", [L / 2 - .02, .075, 0]); add(cyl(.0012, .03, 6), "zinc", [L / 2 - .02, .078, 0], [0, 0, PI / 2]);
       break; }
-    case "strut": { // axis Y, bottom at y = 0
+    case "strut": { // axis Y, bottom at y = 0. variant: strut (with spring) | shock (separate shock absorber, no spring)
       const L = q.length || .55;
+      if (q.variant === "shock") {
+        add(eye(.02, .01, .04), "black steel", [0, .02, 0], [PI / 2, 0, 0]); add(eye(.01, .006, .044, .002), "rubber", [0, .02, 0], [PI / 2, 0, 0]);
+        add(cyl(.022, L * .55, 32), "black steel", [0, .04 + L * .275, 0]); add(cyl(.009, L * .35, 16), "steel", [0, .04 + L * .55 + L * .175, 0]);
+        add(boot(.02, .012, L * .25, 6), "rubber", [0, .04 + L * .58, 0]);
+        add(eye(.02, .01, .04), "black steel", [0, .06 + L * .9, 0], [PI / 2, 0, 0]);
+        break;
+      }
       add(cyl(.025, L * .55, 32), "black steel", [0, L * .275, 0]); add(cyl(.011, L * .35, 16), "steel", [0, L * .55 + L * .175, 0]);
       add(rbox(.07, .09, .06, .01), "black steel", [0, .03, 0]); for (const y of [.01, .055]) add(cyl(.007, .075, 16), "zinc", [0, y, 0], [PI / 2, 0, 0]);
       const coils = Math.min(9, q.coils || 6), pts = [], h0 = L * .35, h1 = L * .9;
@@ -947,14 +990,27 @@ function partLib(T, kind, q, mk) {
       add(cyl(d / 2, L, 20), "black steel", [0, L / 2 + d * .4, 0]); threads(d / 2, L * .6, d * .15, "black steel", false, d * .4 + L * .4);
       break; }
     case "nut": case "lug_nut": { const d = q.d || .012;
+      if (kind === "lug_nut" && q.variant === "bolt") { // lug bolt (most European cars): head + seat + threaded shank
+        add(hex(d * 1.6, d * .7), "zinc", [0, 0, 0]); add(lathe([[d * .5, 0], [d * .85, 0], [d * .55, -d * .5], [d * .5, -d * .5]], 24), "zinc", [0, -d * .35, 0]);
+        const sh = add(cyl(d / 2, d * 2.6, 20), "steel", [0, -d * 2.1, 0]); threads(d / 2, d * 2.2, d * .15, "steel", false, -d * 1.1, sh);
+        break;
+      }
       add(hex(d * 1.9, d * .9), kind === "lug_nut" ? "zinc" : "black steel", [0, 0, 0]);
       if (kind === "lug_nut") add(lathe([[d * .55, 0], [d * .95, 0], [d * .62, -d * .5], [d * .55, -d * .5]], 24), "zinc", [0, -d * .45, 0]);
       add(ring(d * .5, d * .06), "black steel", [0, d * .46, 0], [PI / 2, 0, 0]);
       break; }
     case "washer": add(lathe([[(q.d || .012) * .55, 0], [(q.d || .012) * 1.1, 0], [(q.d || .012) * 1.1, .002], [(q.d || .012) * .55, .002]], 32), "zinc"); break;
     case "cotter_pin": add(new T.TubeGeometry(new T.CatmullRomCurve3([[0, -.02, 0], [0, .015, 0], [.004, .02, 0], [.008, .015, 0], [.008, -.02, 0]].map((v) => new T.Vector3(...v))), 24, .0012, 6), "zinc"); break;
-    case "oil_filter": { // axis Y, base (gasket) at y = 0
+    case "oil_filter": { // axis Y, base (gasket) at y = 0. variant: spin_on | cartridge (paper element in a housing with a cap)
       const r = (q.d || .076) / 2, h = q.height || .1;
+      if (q.variant === "cartridge") {
+        add(lathe([[r * .35, 0], [r * .8, 0], [r * .8, h * .9], [r * .35, h * .9]], 48), "ceramic", [0, 0, 0]);
+        for (let i = 0; i < 40; i++) { const an = i * 2 * PI / 40; add(new T.BoxGeometry(.003, h * .86, .006), "ceramic", [r * .8 * Math.cos(an), h * .45, r * .8 * Math.sin(an)], [0, -an, 0]); }
+        for (const y of [0, h * .9]) add(lathe([[r * .3, 0], [r * .84, 0], [r * .84, .004], [r * .3, .004]], 48), "black steel", [0, y, 0]);
+        const cap = add(lathe([[0, h * 1.25], [r * 1.05, h * 1.25], [r * 1.1, h * 1.2], [r * 1.1, h * .55], [r * 1.05, h * .5], [0, h * .5]], 48), "plastic", [0, 0, 0]);
+        add(hex(.032, .018), "plastic", [0, h * 1.25 + .009, 0]); add(ring(r * 1.06, .003), "rubber", [0, h * .52, 0], [PI / 2, 0, 0]);
+        break;
+      }
       add(lathe([[0, h], [r * .8, h], [r, h - .01], [r, .012], [r * .97, .004], [r * .5, 0], [0, 0]], 48), "painted", [0, 0, 0]);
       for (let i = 0; i < 24; i++) { const an = i * 2 * PI / 24; add(new T.BoxGeometry(.004, .018, .004), "painted", [r * Math.cos(an), h - .018, r * Math.sin(an)], [0, -an, 0]); }
       add(ring(r * .78, .0028), "rubber", [0, -.001, 0], [PI / 2, 0, 0]); add(cyl(.012, .004, 24), "steel", [0, -.001, 0]);
@@ -1014,7 +1070,9 @@ async function modelView(orderId, serviceId) {
   const stepTitle = h("div.b", { style: "font-size:18px" }), stepNum = h("span.soft.small.num", {});
   const prev = h("button", { style: "flex:1" }, "Back"), next = h("button.main", { style: "flex:1" }, "Next step");
   let resetView = () => {};
-  show(back, h("div", {}, h("h1", {}, m.title || "3D walkthrough"), h("p.soft.small", {}, "One finger turns it. Two fingers: pinch to zoom, drag to move around. On a computer, right-click drag moves. A model to show the idea, not to scale.")), wrap,
+  show(back, h("div", {}, h("h1", {}, m.title || "3D walkthrough"), h("p.soft.small", {}, "One finger turns it. Two fingers: pinch to zoom, drag to move around. On a computer, right-click drag moves. Not to scale."),
+      m.layoutConfirmed ? h("p.small", { style: "color:var(--ok)" }, "✓ Part layout confirmed for this car by 2+ sources: " + m.layout.map((x) => x.value).join("; "))
+        : h("p.warn.small", {}, "Part layout for this car isn't confirmed by two sources" + (m.layout && m.layout.length ? " (" + m.layout.filter((x) => !x.confirmed).map((x) => x.item).join(", ") + ")" : "") + ", so the drawing may not match how this car's parts look. Check the car before relying on it.")), wrap,
     h("div", { style: "display:flex;flex-direction:column;gap:6px" }, stepNum, stepTitle), h("div", { style: "display:flex;gap:10px" }, prev, next),
     h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => resetView() }, "Reset view"),
       h("button", { style: "flex:1", onclick: () => { try { localStorage.setItem("tj-3d-style", LINE ? "shaded" : "line"); } catch { /* private mode */ } modelView(orderId, serviceId); } }, LINE ? "Shaded view" : "Line drawing")));

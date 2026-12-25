@@ -167,9 +167,9 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (!svc) throw fail(404, 'That job is not on this RO any more.');
       const g = await guideFor({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), job: String(svc.name), note: String(svc.note ?? '') });
       // One 3D walkthrough per vehicle and job (never shared between vehicles: it follows that car's own guide).
-      // Common parts (bolts, nuts, rotors, axles...) come from the shared part library, so they are drawn the same
-      // everywhere without being rebuilt. 'cad3|' = model style version: bump it when the style changes.
-      return json(res, 200, await modelFor('cad3|' + String(g.key), g, ['cad2|' + String(g.key)]));
+      // Common parts come from the shared part library, in the design variant this car's confirmed layout calls for.
+      // 'cad4|' = model style version: bump it when the style changes.
+      return json(res, 200, await modelFor('cad4|' + String(g.key), g));
     }
     if (route === 'mileage' && post) {
       const b = await body(req), unit = b.unit === 'mi' ? 'mi' : 'km';
