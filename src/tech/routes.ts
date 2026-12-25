@@ -166,9 +166,10 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       const svc = (o.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
       if (!svc) throw fail(404, 'That job is not on this RO any more.');
       const g = await guideFor({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), job: String(svc.name), note: String(svc.note ?? '') });
-      // One 3D walkthrough per job, shared by every vehicle (it's a drawing to show the idea, and the parts come from the
-      // part library). 'cad3|' = model style version: bump it when the style changes so models are rebuilt once.
-      return json(res, 200, await modelFor('cad3|job|' + String(g.jobKey || g.key), g, ['cad2|' + String(g.key)]));
+      // One 3D walkthrough per vehicle and job (never shared between vehicles: it follows that car's own guide).
+      // Common parts (bolts, nuts, rotors, axles...) come from the shared part library, so they are drawn the same
+      // everywhere without being rebuilt. 'cad3|' = model style version: bump it when the style changes.
+      return json(res, 200, await modelFor('cad3|' + String(g.key), g, ['cad2|' + String(g.key)]));
     }
     if (route === 'mileage' && post) {
       const b = await body(req), unit = b.unit === 'mi' ? 'mi' : 'km';
