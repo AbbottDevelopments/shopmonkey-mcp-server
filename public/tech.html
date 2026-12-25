@@ -590,7 +590,7 @@ function gGet(o, sv) { try { return JSON.parse(localStorage.getItem(gKey(o, sv))
 function gSet(o, sv, v) { try { localStorage.setItem(gKey(o, sv), JSON.stringify(v)); } catch { /* private mode */ } }
 async function guideView(orderId, serviceId, fresh) {
   const v = ++view, back = h("a.back", { href: "#/job/" + orderId }, "Back to job");
-  show(back, h("h1", {}, "Step-by-step guide"), h("p.soft", {}, "Writing the guide for this vehicle and job. The first time takes about 30 seconds; after that it opens instantly."));
+  show(back, h("h1", {}, "Step-by-step guide"), h("p.soft", {}, "Writing the guide and cross-checking every spec against at least two sources. The first time takes 1–3 minutes; after that it opens instantly."));
   let g;
   try { g = await api("guide?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId) + (fresh ? "&fresh=1" : "")); }
   catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => guideView(orderId, serviceId) }, "Try again")); return; }
@@ -607,7 +607,9 @@ async function guideView(orderId, serviceId, fresh) {
     const row = h("label", { style: "display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer;opacity:" + (done[st.key] ? ".55" : "1") },
       box, h("span", { style: "display:flex;flex-direction:column;gap:6px" },
         h("span", {}, h("span.soft.num", {}, n + ". "), st.text),
-        st.spec && h("span.small", { style: "color:var(--soon)" }, "Spec: " + st.spec),
+        st.spec && (st.spec.confirmed
+          ? h("span.small", { style: "color:var(--ok);font-weight:600" }, "✓ " + st.spec.item + ": " + st.spec.value)
+          : h("span.small", { style: "color:var(--soon)" }, st.spec.item + ": not confirmed, check OEM info")),
         st.caution && h("span.small", { style: "color:var(--bad)" }, "Caution: " + st.caution),
         st.tip && h("span.small.soft", {}, "Tip: " + st.tip)));
     return row;
@@ -615,13 +617,18 @@ async function guideView(orderId, serviceId, fresh) {
   let n = 0;
   show(back,
     h("div", {}, h("h1", {}, g.title || g.job), h("p.soft", {}, [g.vehicle, g.engine, g.bookHours ? "about " + g.bookHours + " h book time" : ""].filter(Boolean).join(", "))),
-    h("p.warn.small", {}, "Written by AI for this vehicle, not the factory procedure. Check torque specs, fluid types and capacities in the OEM service info before you close it up."),
+    h("p.warn.small", {}, "Steps written by AI, not the factory procedure. Specs marked ✓ were confirmed by at least two separate sources (links below). Anything marked not confirmed: look it up in OEM info. No spec is ever guessed."),
     g.summary && h("div.box", {}, g.summary),
     g.confirmFirst.length > 0 && h("div.warn", {}, h("b", {}, "Confirm first"), h("ul", { style: "margin:6px 0 0;padding-left:20px" }, g.confirmFirst.map((x) => h("li", {}, x)))),
     list("Safety", g.safety), list("Tools", g.tools), list("Parts and supplies", g.parts),
     h("div", { style: "position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:flex;flex-direction:column;gap:6px" }, bar, count),
     g.sections.map((sec) => h("section", {}, h("h2", {}, sec.title), sec.steps.map((st) => step(st, ++n)))),
-    g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs to verify"), g.specs.map((x) => h("div.row", { style: "padding:6px 0;border-top:1px solid var(--line)" }, h("span", {}, x.item), h("span.num", { style: "text-align:right" }, x.value, h("span.soft.small", { style: "display:block" }, x.source))))),
+    g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs", h("span.soft.small", { style: "font-weight:400" }, " · " + (g.confirmedCount || 0) + " of " + g.specs.length + " confirmed")),
+      g.specs.map((x) => h("div", { style: "padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px" },
+        h("div.row", {}, h("span.b", {}, x.item), x.confirmed ? h("span.num", { style: "text-align:right;color:var(--ok);font-weight:600" }, "✓ " + x.value) : h("span.small", { style: "text-align:right;color:var(--soon)" }, "Not confirmed, check OEM info")),
+        x.conflict && h("span.small", { style: "color:var(--bad)" }, "Sources disagree: " + x.conflict),
+        x.sources && x.sources.length > 0 && h("span.small.soft", {}, (x.confirmed ? "Confirmed by: " : "Only found in: "),
+          x.sources.map((q, i) => [i ? ", " : "", q.url.startsWith("shop:") ? q.title : h("a", { href: q.url, target: "_blank", rel: "noopener noreferrer" }, q.title || q.url)]))))),
     list("Before it goes back to the customer", g.finalChecks),
     h("div.row", {}, h("button", { onclick: () => { gSet(orderId, serviceId, {}); guideView(orderId, serviceId); } }, "Clear ticks"), h("button", { onclick: () => guideView(orderId, serviceId, true) }, "Rewrite the guide")));
   app.insertBefore(h("a.btn.main", { href: `#/model/${orderId}/${serviceId}`, style: "min-height:56px" }, "3D walkthrough"), app.children[3] || null);
