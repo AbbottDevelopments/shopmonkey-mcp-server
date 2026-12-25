@@ -139,11 +139,11 @@ function render(b) {
       h("label", {}, "Labour rate ($/h)", h("input", { name: "rate", type: "number", min: "50", step: "1", value: b.rate })),
       settingsExtra),
       h("button.main", { type: "submit" }, "Save"));
-  out.replaceChildren(profit, hero,
+  out.replaceChildren(...[profit, hero,
     winners.length > 0 && h("div.win", { role: "status" }, "🔥 " + winners.map((t) => t.name.split(" ")[0]).join(", ") + (winners.length === 1 ? " has" : " have") + " hit the " + $(b.perTech) + " goal today!"),
     h("section", { style: "display:flex;flex-direction:column;gap:12px" }, h("h2", {}, "Techs"), h("div.techs", {}, cards)),
     h("p.soft", { style: "font-size:14px" }, `Counts labour on today's appointments and anything a tech clocked on to today (${b.orders} order${b.orders === 1 ? "" : "s"}). A line counts as done when its tech marks it complete. Updated ${new Date(b.updated).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}, refreshes every minute.`),
-    settings);
+    settings].filter((k) => k != null && k !== false && k !== ""));
 }
 async function load() {
   try { const r = await api("board"); admin = r.admin; if (admin && !profitSettings) profitSettings = (await api("board/settings")).settings; render(r.board); }
