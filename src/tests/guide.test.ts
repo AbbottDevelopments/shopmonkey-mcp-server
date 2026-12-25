@@ -91,4 +91,20 @@ describe('repair guides', () => {
     assert.equal(((b.specs as Array<{ confirmed: boolean }>)[0]).confirmed, true); // banked sources still count
     assert.equal(b.reusedSpecs, 1);
   });
+
+  it('asks again when the reply is cut off, keeping the research', async () => {
+    process.env.ANTHROPIC_API_KEY = 'k'; process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'guide-'));
+    _resetGuides(); _resetBank();
+    let calls = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      if (!String(input).includes('anthropic')) return new Response('{}', { status: 404 });
+      calls++;
+      if (calls === 1) return new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://a.com/x' }, { type: 'web_search_result', url: 'https://b.com/x' }] }, { type: 'text', text: '{"title":"cut' }] }));
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ title: 'Oil pan', sections: [{ title: 'Install', steps: [{ text: 'Torque bolts', spec: 's1' }] }], specs: [{ id: 's1', item: 'Pan bolts', value: '10 N·m', sources: [{ url: 'https://a.com/x' }, { url: 'https://b.com/x' }] }] }) }] }));
+    }) as typeof fetch;
+    const g = await guideFor({ vehicle: '1997 Toyota 4Runner', vin: '', job: 'Oil pan reseal' });
+    assert.equal(calls, 2);
+    assert.equal(g.title, 'Oil pan');
+    assert.equal(((g.specs as Array<{ confirmed: boolean }>)[0]).confirmed, true); // sources from the cut-off round still count
+  });
 });
