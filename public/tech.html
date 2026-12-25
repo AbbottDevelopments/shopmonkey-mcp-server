@@ -912,24 +912,29 @@ async function modelView(orderId, serviceId) {
   catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => modelView(orderId, serviceId) }, "Try again")); return; }
   if (v !== view) return;
   clearInterval(tick); if (!m.cached) { bar.style.width = "100%"; say3.textContent = "Done ✓"; await new Promise((r) => setTimeout(r, 500)); if (v !== view) return; }
-  const T = window.THREE, wrap = h("div", { style: "position:relative;height:58vh;min-height:320px;border-radius:14px;overflow:hidden;background:linear-gradient(#eef1f5,#c8ced6);touch-action:none" });
+  // Line drawing (default): white parts, black outlines, no lighting or shadows. "Shaded" is the older look.
+  let LINE = true; try { LINE = localStorage.getItem("tj-3d-style") !== "shaded"; } catch { /* private mode */ }
+  const T = window.THREE, wrap = h("div", { style: "position:relative;height:58vh;min-height:320px;border-radius:14px;overflow:hidden;background:" + (LINE ? "#fff;border:1px solid #d6dae0" : "linear-gradient(#eef1f5,#c8ced6)") + ";touch-action:none" });
   const labels = h("div", { style: "position:absolute;inset:0;pointer-events:none" });
   const stepTitle = h("div.b", { style: "font-size:18px" }), stepNum = h("span.soft.small.num", {});
   const prev = h("button", { style: "flex:1" }, "Back"), next = h("button.main", { style: "flex:1" }, "Next step");
   let resetView = () => {};
   show(back, h("div", {}, h("h1", {}, m.title || "3D walkthrough"), h("p.soft.small", {}, "One finger turns it. Two fingers: pinch to zoom, drag to move around. On a computer, right-click drag moves. A model to show the idea, not to scale.")), wrap,
     h("div", { style: "display:flex;flex-direction:column;gap:6px" }, stepNum, stepTitle), h("div", { style: "display:flex;gap:10px" }, prev, next),
-    h("button", { onclick: () => resetView() }, "Reset view"));
+    h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => resetView() }, "Reset view"),
+      h("button", { style: "flex:1", onclick: () => { try { localStorage.setItem("tj-3d-style", LINE ? "shaded" : "line"); } catch { /* private mode */ } modelView(orderId, serviceId); } }, LINE ? "Shaded view" : "Line drawing")));
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.outputEncoding = T.sRGBEncoding;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = !LINE; renderer.outputEncoding = T.sRGBEncoding;
   wrap.append(renderer.domElement, labels);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.01, 100);
-  scene.add(new T.HemisphereLight(0xffffff, 0x6d737b, 0.55));
-  const rim = new T.DirectionalLight(0x9fb8ff, 0.45); rim.position.set(-3, 2, -2); scene.add(rim);
-  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-  const sun = new T.DirectionalLight(0xffffff, 1.25); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
-  const ground = new T.Mesh(new T.CircleGeometry(4, 48), new T.ShadowMaterial({ opacity: 0.18 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const grid = new T.GridHelper(4, 40, 0x9aa3ae, 0xb9c0c9); grid.position.y = 0.001; scene.add(grid);
+  if (!LINE) {
+    scene.add(new T.HemisphereLight(0xffffff, 0x6d737b, 0.55));
+    const rim = new T.DirectionalLight(0x9fb8ff, 0.45); rim.position.set(-3, 2, -2); scene.add(rim);
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    const sun = new T.DirectionalLight(0xffffff, 1.25); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
+    const ground = new T.Mesh(new T.CircleGeometry(4, 48), new T.ShadowMaterial({ opacity: 0.18 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  }
+  const grid = LINE ? new T.GridHelper(4, 40, 0xdfe3e8, 0xeef0f3) : new T.GridHelper(4, 40, 0x9aa3ae, 0xb9c0c9); grid.position.y = 0.001; scene.add(grid);
   const outline = (pts) => { const sh = new T.Shape(); pts.forEach(([a, b], i) => (i ? sh.lineTo(a, b) : sh.moveTo(a, b))); sh.closePath(); return sh; };
   const geo = (p) => { const [x, y, z] = p.size; switch (p.shape) {
     case "extrude": { const g = new T.ExtrudeGeometry(outline(p.profile), { depth: p.depth, bevelEnabled: true, bevelThickness: Math.min(0.006, p.depth / 4), bevelSize: 0.004, bevelSegments: 2, curveSegments: 8 }); g.translate(0, 0, -p.depth / 2); return g; }
@@ -952,13 +957,16 @@ async function modelView(orderId, serviceId) {
     const mk = (g, name, colorOverride) => {
       const L = LIBMAT[name] || [colorOverride || p.color, p.metal ? .35 : .02, p.roughness ?? .6];
       const accent = p.accent && !["rubber", "plastic", "friction", "ceramic", "gasket"].includes(name);
-      const mat = new T.MeshStandardMaterial({ color: accent ? "#e0782c" : (colorOverride || L[0]), metalness: L[1], roughness: Math.max(.35, L[2]), transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-      const mesh = new T.Mesh(g, mat); mesh.castShadow = true; mesh.receiveShadow = true;
-      const edges = new T.LineSegments(new T.EdgesGeometry(g, 28), new T.LineBasicMaterial({ color: 0x1b1f24, transparent: true, opacity: .75 })); mesh.add(edges);
+      const soft = ["rubber", "plastic", "gasket"].includes(name), ink = LINE ? (accent ? 0xd9480f : 0x14171b) : 0x1b1f24;
+      const mat = LINE
+        ? new T.MeshBasicMaterial({ color: accent ? "#ffe9d9" : soft ? "#eef0f3" : "#ffffff", transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        : new T.MeshStandardMaterial({ color: accent ? "#e0782c" : (colorOverride || L[0]), metalness: L[1], roughness: Math.max(.35, L[2]), transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const mesh = new T.Mesh(g, mat); mesh.castShadow = !LINE; mesh.receiveShadow = !LINE;
+      const edges = new T.LineSegments(new T.EdgesGeometry(g, 28), new T.LineBasicMaterial({ color: ink, transparent: true, opacity: LINE ? 1 : .75 })); if (LINE) edges.userData.k = 1; mesh.add(edges);
       mats.push(mat); edgeList.push(edges);
       if (!g.boundingSphere) g.computeBoundingSphere();
-      if (g.boundingSphere && g.boundingSphere.radius > .02) { // a thin dark outline around the silhouette, like a CAD drawing
-        const w = Math.min(.0016, g.boundingSphere.radius * .02), hm = new T.MeshBasicMaterial({ color: 0x1b1f24, side: T.BackSide, transparent: true, opacity: 1 });
+      if (g.boundingSphere && g.boundingSphere.radius > (LINE ? .005 : .02)) { // outline around the silhouette, like a CAD drawing
+        const w = LINE ? Math.min(.0036, g.boundingSphere.radius * .05) : Math.min(.0016, g.boundingSphere.radius * .02), hm = new T.MeshBasicMaterial({ color: ink, side: T.BackSide, transparent: true, opacity: 1 });
         hm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normal * " + w.toFixed(5) + ";"); };
         const hull = new T.Mesh(g, hm); hull.userData.k = 1; mesh.add(hull); edgeList.push(hull);
       }
