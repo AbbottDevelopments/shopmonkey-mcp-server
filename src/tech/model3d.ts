@@ -155,10 +155,11 @@ async function askForModel(ask: string, search: boolean): Promise<Row | undefine
 }
 
 /** The 3D walkthrough for a guide: from the store, or built now (once). */
-export async function modelFor(key: string, guide: Row): Promise<Row> {
+/** `also`: older keys to look under first (a model saved before models were shared between vehicles). */
+export async function modelFor(key: string, guide: Row, also: string[] = []): Promise<Row> {
   if (!process.env.ANTHROPIC_API_KEY) throw fail(503, '3D models are not set up yet (ANTHROPIC_API_KEY on Railway).');
   const all = await load();
-  if (all[key]) return { ...all[key], cached: true };
+  for (const k of [...also, key]) if (all[k]) return { ...all[k], cached: true };
   const running = pending.get(key);
   if (running) return running;
   const steps = ((guide.sections ?? []) as Row[]).flatMap((s) => ((s.steps ?? []) as Row[]).map((x) => String(x.text)));

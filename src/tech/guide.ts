@@ -29,7 +29,41 @@ export function _resetGuides(): void { cache = {}; pending.clear(); }
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const GUIDE_VERSION = 'v3'; // bump when the guide style changes, so saved guides are rewritten
-export function guideKey(vehicle: string, engine: string, job: string): string { return [GUIDE_VERSION, norm(vehicle), norm(engine), norm(job)].join('|'); }
+// Same job, different wording ("Replace front brake pads & rotors" / "Front pads and rotors - replace") -> one key,
+// so the guide (and its 3D walkthrough) is shared instead of written again.
+const FILLER = new Set(['replace', 'replacement', 'r', 'rr', 'and', 'the', 'a', 'an', 'of', 'w', 'with', 'service', 'job', 'labor', 'labour', 'install', 'new', 'both', 'set', 'qty', 'perform']);
+export function jobKey(job: string): string {
+  return [...new Set(norm(job.replace(/r\s*&\s*r|r\/r/gi, ' ')).split(' ').filter((w) => w && !FILLER.has(w)).map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)))].sort().join(' ') || norm(job);
+}
+export function guideKey(vehicle: string, engine: string, job: string): string { return [GUIDE_VERSION, norm(vehicle), norm(engine), jobKey(job)].join('|'); }
+
+/* ---- spec bank: specs confirmed once for a vehicle are reused by every other job on it ---- */
+const bankFile = () => path.join(process.env.DATA_DIR || './data', 'spec-bank.json');
+let bank: Record<string, Row[]> | undefined;
+async function loadBank(): Promise<Record<string, Row[]>> {
+  if (bank) return bank;
+  try { bank = JSON.parse(await fs.readFile(bankFile(), 'utf8')) as Record<string, Row[]>; } catch { bank = {}; }
+  return bank;
+}
+async function storeBank(): Promise<void> {
+  const f = bankFile(); await fs.mkdir(path.dirname(f), { recursive: true });
+  await fs.writeFile(`${f}.tmp`, JSON.stringify(bank ?? {})); await fs.rename(`${f}.tmp`, f);
+}
+export function _resetBank(): void { bank = {}; }
+const vehKey = (vehicle: string, engine: string) => [norm(vehicle), norm(engine)].join('|');
+/** Confirmed specs already on file for this vehicle. */
+export async function bankedSpecs(vehicle: string, engine: string): Promise<Row[]> { return (await loadBank())[vehKey(vehicle, engine)] ?? []; }
+/** Add newly confirmed specs to the vehicle's bank (one per item; a newer confirmation replaces an older one). */
+async function addToBank(vehicle: string, engine: string, specs: Row[]): Promise<void> {
+  const b = await loadBank(), k = vehKey(vehicle, engine), list = b[k] ?? [];
+  let changed = false;
+  for (const x of specs.filter((y) => y.confirmed)) {
+    const item = norm(x.item), at = list.findIndex((y) => norm(y.item) === item), row = { item: x.item, kind: x.kind, value: x.value, sources: x.sources, confirmedAt: new Date().toISOString() };
+    if (at >= 0) list[at] = row; else list.push(row);
+    changed = true;
+  }
+  if (changed) { b[k] = list.slice(-200); await storeBank(); }
+}
 
 export function parseGuide(text: string): Row {
   let g: Row;
@@ -120,6 +154,8 @@ fluid capacity, pressure, belt/hose/wire routing and adjustment value must be co
   sources you found and set "conflict" (if they disagree) - the shop will look it up in OEM info. Do not fill in a value from memory.
 - Specs go ONLY in "specs". In steps, refer to one with "spec":"<id>" and write "Torque to spec" style text - no numbers with units
   in step text, parts, cautions or tips (socket/bolt sizes in mm are fine). Fluid types/viscosities also only in specs.
+- "Already confirmed for this vehicle" specs in the request were checked on an earlier job: reuse them as they are (same value and
+  source URLs) instead of searching again, and only research the specs that aren't on that list.
 - Routing and sequences: describe them in the spec value (e.g. "Crisscross from centre out, 2 passes") with their sources.
 Style:
 - Point form only. Each step is ONE short line (max ~12 words), starting with a verb: "Remove 4 x 12 mm pan bolts". No explanations, no filler.
@@ -153,7 +189,9 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const base = await facts(input.vehicle, input.vin, job);
     const shopKeys = new Set<string>([base.fluidSpecs ? 'shop:fluids' : '', base.laborGuide ? 'shop:labor' : '', base.pastJobs ? 'shop:invoices' : ''].filter(Boolean));
     const messages: Row[] = [{ role: 'user', content: `Vehicle: ${input.vehicle}${engine ? ` (${engine})` : ''}${input.vin ? `, VIN ${input.vin}` : ''}\nJob: ${job}${input.note ? `\nAdvisor's note on the job: ${input.note.slice(0, 500)}` : ''}\n\nShop data (JSON):\n${JSON.stringify(base).slice(0, 12_000)}` }];
-    const seen = new Set<string>();
+    const banked = await bankedSpecs(input.vehicle, engine);
+    const seen = new Set<string>(banked.flatMap((x) => ((x.sources ?? []) as Row[]).map((q) => normUrl(String(q.url)))));
+    if (banked.length) (messages[0] as Row).content += `\n\nAlready confirmed for this vehicle (JSON):\n${JSON.stringify(banked.map((x) => ({ item: x.item, kind: x.kind, value: x.value, sources: x.sources }))).slice(0, 8000)}`;
     let text = '';
     for (let round = 0; round < 6; round++) {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -176,7 +214,8 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const g = checkSpecs(parseGuide(text), seen, shopKeys);
     const lg = base.laborGuide as Row | undefined;
     const t = Array.isArray(lg?.laborTimes) ? ((lg!.laborTimes as Row[])[0]) : undefined;
-    const out = { ...g, key, vehicle: input.vehicle, engine: engine || undefined, job, bookHours: t?.hours, madeAt: new Date().toISOString() };
+    await addToBank(input.vehicle, engine, (g.specs ?? []) as Row[]);
+    const out = { ...g, key, jobKey: jobKey(job), reusedSpecs: banked.length, vehicle: input.vehicle, engine: engine || undefined, job, bookHours: t?.hours, madeAt: new Date().toISOString() };
     all[key] = out;
     await store();
     return out;
