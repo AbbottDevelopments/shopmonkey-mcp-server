@@ -397,6 +397,7 @@ async function jobView(id) {
     h("div.soft.small.num", {}, [hours(s.hours) + " quoted", s.techs.join(" and ")].filter(Boolean).join(", ")), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
     s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")),
     h("a.btn", { href: `#/guide/${j.id}/${s.id}`, style: "margin-top:10px;min-height:44px" }, "Step-by-step guide"),
+    s.wiring && h("a.btn", { href: `#/wiring/${j.id}/${s.id}`, style: "margin-top:8px;min-height:44px" }, "Wiring diagram"),
     j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => me.linked ? clockOn(j.id, s.id) : tapJob(s).then(() => false))));
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
@@ -1207,6 +1208,109 @@ async function modelView(orderId, serviceId) {
 }
 
 /* ---- pages ---- */
+/* ---- wiring diagrams: interactive viewer (licensed data only; a labelled demo until a source is connected) ---- */
+const WIRE = { BLK: "#1b1d21", WHT: "#f4f5f7", RED: "#e03131", GRN: "#2f9e44", BLU: "#1c7ed6", YEL: "#f2c94c", BRN: "#8d5a2b", ORG: "#f08c00", VIO: "#8e44ad", PPL: "#8e44ad", GRY: "#8a9099", PNK: "#f783ac", TAN: "#d2b48c", "LT GRN": "#8ce99a", "DK GRN": "#1e6b30", "LT BLU": "#74c0fc", "DK BLU": "#1b3f8f", NCA: "#c9cdd3" };
+const WIRE_NAME = { BLK: "Black", WHT: "White", RED: "Red", GRN: "Green", BLU: "Blue", YEL: "Yellow", BRN: "Brown", ORG: "Orange", VIO: "Violet", PPL: "Purple", GRY: "Grey", PNK: "Pink", TAN: "Tan", "LT GRN": "Light green", "DK GRN": "Dark green", "LT BLU": "Light blue", "DK BLU": "Dark blue" };
+const wireName = (c) => c.split("/").map((x) => WIRE_NAME[x] || x).join(" with " ).replace(/ with (.+)$/, " with $1 stripe");
+async function wiringView(orderId, serviceId) {
+  const v = ++view, back = h("a.back", { href: "#/job/" + orderId }, "Back to job");
+  show(back, h("h1", {}, "Wiring"), h("p.soft", {}, "Loading wiring…"));
+  let r; try { r = await api(`wiring?orderId=${encodeURIComponent(orderId)}&serviceId=${encodeURIComponent(serviceId)}`); } catch (e) { if (v === view) show(back, h("h1", {}, "Wiring"), h("p.err", {}, e.message)); return; }
+  if (v !== view) return;
+  const d = r.diagrams[0];
+  if (!d) { show(back, h("h1", {}, "Wiring"), h("p.soft", {}, "No wiring diagram found for this job.")); return; }
+  const NS = "http://www.w3.org/2000/svg", S = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, x] of Object.entries(attrs)) if (x != null) e.setAttribute(k, x); e.append(...kids.flat().filter(Boolean)); return e; };
+  const [W, H] = d.size || [1000, 640], comp = new Map(d.components.map((c) => [c.id, c]));
+  const pinAt = (cid, pid) => { const c = comp.get(cid), p = c && c.pins.find((x) => x.id === pid); return p ? [c.x + p.x, c.y + p.y] : [0, 0]; };
+  // Electrical nets: wires joined at the same pin (splices join everything on their one pin). Tapping a wire lights its whole net.
+  const node = (end) => end[0] + ":" + end[1], parent = new Map(), find = (x) => { while (parent.has(x) && parent.get(x) !== x) x = parent.get(x); return x; }, join = (a, b) => { parent.set(find(a), find(b)); };
+  for (const w of d.wires) { for (const e of [w.from, w.to]) if (!parent.has(node(e))) parent.set(node(e), node(e)); join(node(w.from), node(w.to)); }
+  const netOf = (w) => find(node(w.from));
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": d.title, style: "width:100%;height:100%;display:block;touch-action:none;background:#fff" });
+  const gWires = S("g"), gComps = S("g"), wireEls = new Map(), compEls = new Map();
+  for (const w of d.wires) {
+    const pts = (w.points && w.points.length ? w.points : [pinAt(...w.from), pinAt(...w.to)]).map((p) => p.join(",")).join(" ");
+    const [base, stripe] = w.color.split("/"), g = S("g", { "data-id": w.id, style: "cursor:pointer" });
+    g.append(S("polyline", { points: pts, fill: "none", stroke: "transparent", "stroke-width": 18 }), // easy to tap
+      S("polyline", { points: pts, fill: "none", stroke: "#111", "stroke-width": 9, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      S("polyline", { points: pts, fill: "none", stroke: WIRE[base] || "#999", "stroke-width": 6, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      stripe && S("polyline", { points: pts, fill: "none", stroke: WIRE[stripe] || "#999", "stroke-width": 6, "stroke-dasharray": "7 11", "stroke-linejoin": "round" }));
+    const mid = (w.points || [])[Math.floor(((w.points || []).length - 1) / 2)] || pinAt(...w.from);
+    g.append(S("text", { x: mid[0] + 6, y: mid[1] - 7, "font-size": 17, "font-weight": 600, fill: "#333", "font-family": "Inter,sans-serif", "paint-order": "stroke", stroke: "#fff", "stroke-width": 4 }, w.color + (w.gauge ? " " + w.gauge : "")));
+    g.addEventListener("click", (e) => { e.stopPropagation(); pickWire(w); });
+    wireEls.set(w.id, g); gWires.append(g);
+  }
+  const ICON = { battery: "▮▯", fuse: "⏛", relay: "◫", motor: "M", module: "▤", sensor: "◎", ground: "⏚", splice: "", switch: "⏻", lamp: "✺", connector: "⊟" };
+  for (const c of d.components) {
+    const g = S("g", { style: "cursor:pointer" });
+    if (c.type === "splice") g.append(S("circle", { cx: c.x + 8, cy: c.y + 8, r: 7, fill: "#111" }));
+    else if (c.type === "ground") g.append(S("path", { d: `M${c.x + 15} ${c.y} v8 M${c.x} ${c.y + 8} h30 M${c.x + 6} ${c.y + 15} h18 M${c.x + 11} ${c.y + 22} h8`, stroke: "#111", "stroke-width": 2.5, fill: "none" }));
+    else g.append(S("rect", { x: c.x, y: c.y, width: c.w, height: c.h, rx: c.type === "module" ? 4 : 10, fill: "#fff", stroke: "#111", "stroke-width": 2, "stroke-dasharray": c.type === "module" ? "" : "" }),
+      S("text", { x: c.x + c.w / 2, y: c.y + c.h / 2 - 2, "text-anchor": "middle", "font-size": 22, fill: "#555" }, ICON[c.type] || ""),
+      S("text", { x: c.x + c.w / 2, y: c.y + c.h / 2 + 20, "text-anchor": "middle", "font-size": 17, "font-weight": 700, fill: "#111", "font-family": "Inter,sans-serif" }, c.name));
+    for (const p of c.pins) if (p.label) g.append(S("circle", { cx: c.x + p.x, cy: c.y + p.y, r: 4.5, fill: "#fff", stroke: "#111", "stroke-width": 2 }),
+      S("text", { x: c.x + p.x + (p.x >= c.w ? 7 : p.x <= 0 ? -7 : 6), y: c.y + p.y + (p.y >= c.h ? 16 : -7), "text-anchor": p.x <= 0 ? "end" : "start", "font-size": 16, "font-weight": 600, fill: "#111", "font-family": "Inter,sans-serif" }, p.label));
+    if (c.type === "ground" || c.type === "splice") g.append(S("text", { x: c.x + 36, y: c.y + 16, "font-size": 15, fill: "#111", "font-family": "Inter,sans-serif" }, c.name));
+    g.addEventListener("click", (e) => { e.stopPropagation(); pickComp(c); });
+    compEls.set(c.id, g); gComps.append(g);
+  }
+  svg.append(gWires, gComps);
+  // Pan and zoom by moving the viewBox: one finger drags, two fingers pinch, mouse wheel zooms.
+  let vb = [0, 0, W, H]; const setVB = () => svg.setAttribute("viewBox", vb.map((n) => n.toFixed(1)).join(" "));
+  const pts = new Map(); let pinch = 0, moved = false;
+  const toSvg = (x, y) => { const b = svg.getBoundingClientRect(); return [vb[0] + (x - b.left) / b.width * vb[2], vb[1] + (y - b.top) / b.height * vb[3]]; };
+  const zoom = (f, cx, cy) => { const [sx, sy] = toSvg(cx, cy), nw = Math.min(W * 2, Math.max(W / 8, vb[2] * f)), k = nw / vb[2]; vb = [sx - (sx - vb[0]) * k, sy - (sy - vb[1]) * k, nw, vb[3] * k]; setVB(); };
+  svg.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  svg.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return; const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) { const b = svg.getBoundingClientRect(), dx = (e.clientX - prev[0]) / b.width * vb[2], dy = (e.clientY - prev[1]) / b.height * vb[3]; if (Math.abs(dx) + Math.abs(dy) > 0.5) moved = true; vb[0] -= dx; vb[1] -= dy; setVB(); }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(pinch / dist, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = dist; moved = true; }
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+  svg.addEventListener("click", (e) => { if (!moved) clear(); }, true);
+  const info = h("div", { style: "border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:76px", "aria-live": "polite" }, h("p.soft.small", {}, "Tap a wire to light up its whole circuit. Tap a part for its pins and location."));
+  const dim = (onWires, onComps) => {
+    for (const [id, g] of wireEls) g.style.opacity = !onWires || onWires.has(id) ? "1" : ".12";
+    for (const [id, g] of compEls) g.style.opacity = !onComps || onComps.has(id) ? "1" : ".25";
+  };
+  function clear() { dim(null, null); info.replaceChildren(h("p.soft.small", {}, "Tap a wire to light up its whole circuit. Tap a part for its pins and location.")); }
+  const endTxt = (e) => (comp.get(e[0]) || {}).name + " pin " + e[1];
+  const put = (...kids) => info.replaceChildren(...kids.flat().filter((k) => k != null && k !== false && k !== ""));
+  function pickWire(w) {
+    const net = netOf(w), on = new Set(d.wires.filter((x) => netOf(x) === net).map((x) => x.id)), cs = new Set(d.wires.filter((x) => on.has(x.id)).flatMap((x) => [x.from[0], x.to[0]]));
+    dim(on, cs);
+    const [base, stripe] = w.color.split("/");
+    put(h("div.row", {}, h("span.b", {}, w.signal || "Wire"), h("span", { style: `display:inline-block;width:46px;height:12px;border-radius:6px;border:1px solid #444;background:${stripe ? `repeating-linear-gradient(90deg,${WIRE[base]} 0 10px,${WIRE[stripe]} 10px 16px)` : WIRE[base]}` })),
+      h("p.small", {}, wireName(w.color) + (w.gauge ? " · " + w.gauge + " gauge" : "") + (w.circuit ? " · circuit " + w.circuit : "")),
+      h("p.small.soft", {}, endTxt(w.from) + " → " + endTxt(w.to)),
+      on.size > 1 && h("p.small.soft", {}, "Lit: " + on.size + " wires on the same circuit node."));
+  }
+  function pickComp(c) {
+    const ws = d.wires.filter((x) => x.from[0] === c.id || x.to[0] === c.id), on = new Set(ws.map((x) => x.id)), cs = new Set([c.id, ...ws.flatMap((x) => [x.from[0], x.to[0]])]);
+    dim(on, cs);
+    put(h("span.b", {}, c.name), c.location && h("p.small.soft", {}, "Location: " + c.location),
+      h("div", { style: "display:flex;flex-direction:column;gap:2px;margin-top:6px" }, c.pins.filter((p) => p.label).map((p) => { const w = ws.find((x) => (x.from[0] === c.id && x.from[1] === p.id) || (x.to[0] === c.id && x.to[1] === p.id));
+        return h("button.text", { style: "justify-content:flex-start;min-height:36px;text-align:left", onclick: () => w && pickWire(w) }, "Pin " + p.label + (w ? ": " + w.color + " · " + (w.signal || "") : ": not used")); })));
+  }
+  const find2 = h("form", { style: "display:flex;gap:8px", onsubmit: (e) => { e.preventDefault(); const q = e.target.q.value.trim().toLowerCase(); if (!q) return clear();
+    const c = d.components.find((x) => x.name.toLowerCase().includes(q)); if (c) return pickComp(c);
+    const w = d.wires.find((x) => String(x.circuit) === q || x.color.toLowerCase() === q || (x.signal || "").toLowerCase().includes(q)); if (w) return pickWire(w);
+    info.replaceChildren(h("p.soft.small", {}, "Nothing on this diagram matches “" + q + "”.")); } },
+    h("input", { name: "q", placeholder: "Part, circuit # or wire colour", "aria-label": "Find on the diagram", autocomplete: "off" }), h("button", { type: "submit" }, "Find"));
+  const used = [...new Set(d.wires.flatMap((w) => w.color.split("/")))];
+  show(back, h("div", {}, h("h1", {}, "Wiring"), h("p.soft", {}, r.vehicle + " · " + r.job)),
+    !r.licensed && h("p.warn", { role: "note" }, "DEMO ONLY. " + r.reason),
+    h("p.b", {}, d.title), find2,
+    h("div", { style: `position:relative;aspect-ratio:${W}/${H};max-height:75vh;border-radius:14px;overflow:hidden;border:1px solid var(--line)` }, svg),
+    innerWidth < 600 && h("p.soft.small", {}, "Pinch to zoom, drag to move. Turn your phone sideways for a bigger view."),
+    h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => { vb = [0, 0, W, H]; setVB(); clear(); } }, "Reset view"), h("button", { style: "flex:1", onclick: () => zoom(1 / 1.4, innerWidth / 2, innerHeight / 2) }, "Zoom in")),
+    info,
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:8px 14px" }, used.map((c) => h("span.small", { style: "display:inline-flex;align-items:center;gap:6px" }, h("i", { style: `display:inline-block;width:22px;height:8px;border-radius:4px;border:1px solid #555;background:${WIRE[c] || "#999"}` }), c + " = " + (WIRE_NAME[c] || c)))),
+    r.licensed && h("p.soft.small", {}, "Source: " + r.source));
+}
+
 function route() {
   stopMic(); stopMic = () => {};
   if (location.hash.startsWith("#/setup/")) return setup(location.hash.slice(8));
@@ -1214,7 +1318,7 @@ function route() {
   if (me.mustChange) return newPassword();
   const [, page, a, b] = location.hash.split("/");
   stopModel();
-  if (page === "job" && a) jobView(a); else if (page === "guide" && b) guideView(a, b); else if (page === "model" && b) modelView(a, b); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else today();
+  if (page === "job" && a) jobView(a); else if (page === "guide" && b) guideView(a, b); else if (page === "model" && b) modelView(a, b); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else if (page === "wiring" && b) wiringView(a, b); else today();
 }
 addEventListener("hashchange", route);
 (async () => { if (location.hash.startsWith("#/setup/")) return route(); try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();

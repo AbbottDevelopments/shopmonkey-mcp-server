@@ -5,6 +5,7 @@ import { editBlock, findOrderByNumber } from '../tools/estimates.js';
 import { load, save } from './store.js';
 import { knownTeam, type TechUser } from './auth.js';
 
+import { wantsWiring } from './wiring.js';
 export type Row = Record<string, unknown>;
 export const STATUSES = ['Green', 'Yellow', 'Red', 'NotApplicable'] as const;
 export const fail = (status: number, msg: string): Error => Object.assign(new Error(msg), { status });
@@ -151,6 +152,7 @@ export async function job(id: string, user?: TechUser): Promise<Row> {
     total: typeof o.totalCostCents === 'number' ? o.totalCostCents / 100 : null, canEdit: !editBlock(o), blocked: editBlock(o),
     services: services.map((s) => ({
       id: s.id, name: str(s.name), note: str(s.note), recommended: s.recommended === true, declined: s.authorizationStatus === 'Declined',
+      wiring: wantsWiring(`${str(s.name)} ${str(s.note)} ${rows(s.labors).map((l) => str(l.name)).join(' ')}`),
       techs: [...new Set(rows(s.labors).map((l) => str(l.technicianId)).filter(Boolean))].map((t) => (t === user?.shopId ? 'You' : knownTeam()?.find((m) => m.id === t)?.name.split(' ')[0] ?? 'Another tech')),
       waiting: rows(s.labors).some((l) => !l.technicianId), laborIds: rows(s.labors).map((l) => l.id),
       hours: rows(s.labors).reduce((n, l) => n + Number(l.hours ?? 0), 0),
