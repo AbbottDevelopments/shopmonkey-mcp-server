@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { parseGuide, guideFor, guideKey, _resetGuides } from '../tech/guide.js';
+import { parseGuide, guideFor, guideKey, _resetGuides, checkSpecs, scrubSpecs } from '../tech/guide.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; delete process.env.ANTHROPIC_API_KEY; });
 
 const reply = { title: 'Lower oil pan reseal', summary: 'Easy', confirmFirst: ['Lower or upper pan?'], tools: ['10 mm socket'], parts: ['FIPG'], safety: [],
-  sections: [{ title: 'Remove', steps: [{ text: 'Drain the oil', tip: 'Warm it first' }, 'Remove the skid plate'] }], specs: [{ item: 'Pan bolts', value: '~7 N·m', source: 'estimate - verify' }], finalChecks: ['No leaks'] };
+  sections: [{ title: 'Remove', steps: [{ text: 'Drain the oil', tip: 'Warm it first' }, 'Remove the skid plate'] }], specs: [{ id: 's1', item: 'Pan bolts', value: '7 N·m', sources: [{ title: 'A', url: 'https://a.com/x' }] }], finalChecks: ['No leaks'] };
 
 describe('repair guides', () => {
   it('parses the guide and keeps it tidy', () => {
@@ -33,5 +33,34 @@ describe('repair guides', () => {
     assert.equal(b.cached, true);
     assert.equal(a.title, b.title);
     assert.equal(guideKey('1997 Toyota 4Runner SR5', '', 'Oil pan reseal'), guideKey('1997 toyota 4runner sr5', '', 'oil-pan reseal'));
+  });
+
+  it('confirms a spec only with two different real sources', () => {
+    const g = parseGuide(JSON.stringify({ title: 't', sections: [{ title: 'Install', steps: [{ text: 'Torque pan bolts to 7 N·m', spec: 's1' }, { text: 'Fill with 4.5 L 0W-20', spec: 's2' }, { text: 'Torque drain plug', spec: 's3' }, { text: 'Fit wheel', spec: 's4' }] }],
+      parts: ['0W-20 oil, 4.4 qt', '12 mm socket'],
+      specs: [
+        { id: 's1', item: 'Pan bolts', value: '10 N·m', sources: [{ title: 'Toyota', url: 'https://www.toyota.com/a#top' }, { title: 'Parts', url: 'https://parts.example.ca/b' }] },
+        { id: 's2', item: 'Oil', value: '0W-20, 4.4 L', sources: [{ title: 'One', url: 'https://a.com/1' }, { title: 'Same site', url: 'https://a.com/2' }] },
+        { id: 's3', item: 'Drain plug', value: '40 N·m', sources: [{ url: 'https://made-up.com/x' }, { url: 'shop:fluids' }] },
+        { id: 's4', item: 'Lug nuts', value: '103 N·m', conflict: 'one says 103, one 108', sources: [{ url: 'https://toyota.com/a' }, { url: 'shop:fluids' }] },
+      ] }));
+    const out = checkSpecs(g, new Set(['https://toyota.com/a', 'https://parts.example.ca/b', 'https://a.com/1', 'https://a.com/2']), new Set(['shop:fluids']));
+    const specs = out.specs as Array<{ confirmed: boolean; value: string; siteCount: number }>;
+    assert.deepEqual(specs.map((x) => x.confirmed), [true, false, false, false]); // 2 sites / same site twice / invented URL / sources disagree
+    assert.equal(specs[0].value, '10 N·m');
+    assert.equal(specs[1].value, ''); // never shown when not confirmed
+    assert.equal(specs[2].siteCount, 1); // the made-up URL was dropped, only shop data left
+    const steps = (out.sections as Array<{ steps: Array<{ text: string; spec?: { confirmed: boolean; value: string } }> }>)[0].steps;
+    assert.doesNotMatch(steps[0].text + steps[1].text, /N·m|4\.5|0W-20/);
+    assert.equal(steps[0].spec?.value, '10 N·m');
+    assert.equal(steps[1].spec?.confirmed, false);
+    assert.deepEqual(out.parts, ['(see spec) oil, (see spec) ', '12 mm socket']);
+    assert.equal(out.confirmedCount, 1);
+  });
+
+  it('scrubs spec numbers but keeps socket sizes', () => {
+    assert.equal(scrubSpecs('Remove 4 x 12 mm bolts'), 'Remove 4 x 12 mm bolts');
+    assert.match(scrubSpecs('Torque to 80 ft-lb then 90°'), /^Torque to \(see spec\) then \(see spec\)/);
+    assert.doesNotMatch(scrubSpecs('Add 5.7 quarts of 5W-30 at 30 psi, 25-30 Nm'), /\d/);
   });
 });

@@ -3,6 +3,7 @@
 // the volume so each vehicle-and-job is only modelled once.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { scrubSpecs } from './guide.js';
 import { fail, type Row } from './shop.js';
 
 const file = () => path.join(process.env.DATA_DIR || './data', 'models3d.json');
@@ -69,7 +70,7 @@ export function cleanModel(raw: Row, stepCount: number): Row {
   });
   const ids = new Set(parts.map((p) => p.id));
   const steps = (Array.isArray(raw.steps) ? (raw.steps as Row[]) : []).slice(0, Math.max(stepCount, 1) + 2).map((s) => ({
-    text: String(s.text ?? '').slice(0, 300),
+    text: scrubSpecs(String(s.text ?? '')).slice(0, 300),
     focus: (Array.isArray(s.focus) ? s.focus : []).map(String).filter((x) => ids.has(x)).slice(0, 8),
     actions: (Array.isArray(s.actions) ? (s.actions as Row[]) : []).slice(0, 20).filter((a) => ids.has(String(a.part))).map((a) => ({
       part: String(a.part),
