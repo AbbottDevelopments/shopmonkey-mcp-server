@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { parseGuide, guideFor, guideKey, _resetGuides, checkSpecs, scrubSpecs } from '../tech/guide.js';
+import { parseGuide, guideFor, guideKey, _resetGuides, checkSpecs, scrubSpecs, jobKey, bankedSpecs, _resetBank } from '../tech/guide.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; delete process.env.ANTHROPIC_API_KEY; });
@@ -62,5 +62,33 @@ describe('repair guides', () => {
     assert.equal(scrubSpecs('Remove 4 x 12 mm bolts'), 'Remove 4 x 12 mm bolts');
     assert.match(scrubSpecs('Torque to 80 ft-lb then 90°'), /^Torque to \(see spec\) then \(see spec\)/);
     assert.doesNotMatch(scrubSpecs('Add 5.7 quarts of 5W-30 at 30 psi, 25-30 Nm'), /\d/);
+  });
+
+  it('treats the same job in different words as one job', () => {
+    assert.equal(jobKey('Replace front brake pads & rotors'), jobKey('Front Brake Pads and Rotors - Replacement'));
+    assert.equal(jobKey('R&R front CV axle'), jobKey('Front CV axle replace'));
+    assert.notEqual(jobKey('Front brake pads'), jobKey('Rear brake pads'));
+  });
+
+  it('banks confirmed specs and reuses them on the next job for the same vehicle', async () => {
+    process.env.ANTHROPIC_API_KEY = 'k'; process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'guide-'));
+    _resetGuides(); _resetBank();
+    const asks: string[] = [];
+    const lug = { id: 's1', kind: 'torque', item: 'Lug nuts', value: '103 N·m', sources: [{ title: 'A', url: 'https://a.com/lug' }, { title: 'B', url: 'https://b.ca/lug' }] };
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).includes('anthropic')) return new Response('{}', { status: 404 });
+      asks.push(String(init?.body));
+      const second = asks.length > 1; // second job: no web search, it reuses the banked spec
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [
+        ...(second ? [] : [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://a.com/lug' }, { type: 'web_search_result', url: 'https://b.ca/lug' }] }]),
+        { type: 'text', text: JSON.stringify({ title: 't', sections: [{ title: 'Install', steps: [{ text: 'Torque lug nuts', spec: 's1' }] }], specs: [lug] }) }] }));
+    }) as typeof fetch;
+    const a = await guideFor({ vehicle: '2015 Honda Civic', vin: '', job: 'Front brake pads' });
+    assert.equal(((a.specs as Array<{ confirmed: boolean }>)[0]).confirmed, true);
+    assert.equal((await bankedSpecs('2015 Honda Civic', '')).length, 1);
+    const b = await guideFor({ vehicle: '2015 Honda Civic', vin: '', job: 'Front strut' });
+    assert.match(asks[1], /Already confirmed for this vehicle/);
+    assert.equal(((b.specs as Array<{ confirmed: boolean }>)[0]).confirmed, true); // banked sources still count
+    assert.equal(b.reusedSpecs, 1);
   });
 });

@@ -26,6 +26,33 @@
 .bp .fillp{fill:#14273f}
 .bp .dim{fill:none;stroke:#5f86b8;stroke-width:.8;stroke-dasharray:3 3}
 .bp text{fill:#7fa6d6;font:600 7px ui-monospace,Menlo,monospace;letter-spacing:.5px}
+.bp svg{transition:opacity .25s}
+.bp .sSpring{animation:sSpring 6s ease-in-out infinite;transform-origin:150px 129px}
+.bp .sHook{animation:sHook 6s ease-in-out infinite}
+.bp .sTop{animation:sTop 6s ease-in-out infinite}
+.bp .sNut{animation:sNut 6s ease-in-out infinite;transform-origin:150px 40px}
+@keyframes sSpring{0%,12%{transform:scaleY(1)}36%,62%{transform:scaleY(.8)}84%,100%{transform:scaleY(1)}}
+@keyframes sHook{0%,12%{transform:translateY(0)}36%,62%{transform:translateY(16px)}84%,100%{transform:translateY(0)}}
+@keyframes sTop{0%,36%{opacity:1;transform:translateY(0)}44%,52%{opacity:0;transform:translateY(-24px)}62%,100%{opacity:1;transform:translateY(0)}}
+@keyframes sNut{0%,36%{opacity:1;transform:rotate(0)}44%,52%{opacity:0}62%{opacity:1;transform:rotate(0)}80%,100%{opacity:1;transform:rotate(360deg)}}
+.bp .kGauge{animation:kGauge 6s ease-in-out infinite}
+.bp .kPlug{animation:kPlug 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .kCoil{animation:kCoil 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .kSpark{animation:kSpark 6s linear infinite;opacity:0}
+@keyframes kGauge{0%{opacity:0;transform:translate(40px,-40px)}10%,22%{opacity:1;transform:translate(-40px,-40px)}30%,100%{opacity:0;transform:translate(40px,-40px)}}
+@keyframes kPlug{0%,24%{transform:translateY(-14px)}34%{transform:translateY(14px)}40%{transform:translateY(12px)}48%,100%{transform:translateY(22px)}}
+@keyframes kCoil{0%,48%{opacity:0;transform:translateY(-6px)}62%,100%{opacity:1;transform:translateY(24px)}}
+@keyframes kSpark{0%,72%{opacity:0}74%{opacity:1}76%{opacity:0}78%{opacity:1}82%,100%{opacity:0}}
+.bp .lCar{animation:lCar 6s ease-in-out infinite}
+.bp .lLock{animation:lLock 6s ease-out infinite;transform-origin:150px 42px}
+@keyframes lCar{0%,18%{transform:translateY(0)}62%,92%{transform:translateY(-52px)}100%{transform:translateY(0)}}
+@keyframes lLock{0%,64%{opacity:0;transform:scale(.4)}70%{opacity:1;transform:scale(1.15)}74%,90%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.bp .dPlug{animation:dPlug 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .dWave{stroke-dasharray:160;animation:dWave 6s linear infinite}
+.bp .dBar{animation:dBar 6s ease-in-out infinite;transform-origin:180px 112px}
+@keyframes dPlug{0%{transform:translateY(-26px)}18%,100%{transform:translateY(16px)}}
+@keyframes dWave{0%,22%{stroke-dashoffset:160}56%,100%{stroke-dashoffset:0}}
+@keyframes dBar{0%,24%{transform:scaleX(0)}72%,100%{transform:scaleX(1)}}
 .bp .rotor{animation:bpRotor 6s cubic-bezier(.2,.8,.2,1) infinite;transform-origin:150px 92px}
 .bp .vent{animation:bpSpin 6s linear infinite;transform-origin:150px 92px}
 .bp .padL{animation:bpPadL 6s cubic-bezier(.2,.8,.2,1) infinite}
@@ -590,11 +617,18 @@ function gGet(o, sv) { try { return JSON.parse(localStorage.getItem(gKey(o, sv))
 function gSet(o, sv, v) { try { localStorage.setItem(gKey(o, sv), JSON.stringify(v)); } catch { /* private mode */ } }
 async function guideView(orderId, serviceId, fresh) {
   const v = ++view, back = h("a.back", { href: "#/job/" + orderId }, "Back to job");
-  show(back, h("h1", {}, "Step-by-step guide"), h("p.soft", {}, "Writing the guide and cross-checking every spec against at least two sources. The first time takes 1–3 minutes; after that it opens instantly."));
+  // Same blueprint loader as the 3D builder. The guide doesn't report progress, so the bar is an estimate over the usual 1–3 minutes.
+  const sayG = h("p.b", { style: "margin:0;min-height:1.5em" }, "Reading the vehicle…"), tookG = h("p.soft.small.num", { style: "margin:0" });
+  const linesG = ["Reading the vehicle…", "Checking labour data…", "Pulling past jobs…", "Searching for torque specs…", "Cross-checking sources…", "Checking fluid types and capacities…", "Writing the steps…", "Final check…"];
+  const loaderG = modelLoader("Writing the guide"), barG = loaderG.querySelector(".prog i"), startedG = Date.now();
+  const tickG = setInterval(() => { if (!sayG.isConnected) return clearInterval(tickG); const sec = Math.round((Date.now() - startedG) / 1000), pct = Math.min(96, Math.round(100 * (1 - Math.exp(-sec / 60))));
+    barG.style.width = pct + "%"; sayG.textContent = linesG[Math.min(linesG.length - 1, Math.floor(sec / 12))]; tookG.textContent = "About " + pct + "% · " + sec + "s · every spec is checked against 2+ sources. The first time takes 1–3 minutes, then it opens instantly for everyone"; }, 1000);
+  show(back, h("h1", {}, "Step-by-step guide"), loaderG, sayG, tookG);
   let g;
   try { g = await api("guide?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId) + (fresh ? "&fresh=1" : "")); }
   catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => guideView(orderId, serviceId) }, "Try again")); return; }
   if (v !== view) return;
+  clearInterval(tickG); if (!g.cached) { barG.style.width = "100%"; sayG.textContent = "Done ✓"; await new Promise((r) => setTimeout(r, 500)); if (v !== view) return; }
   const done = gGet(orderId, serviceId);
   g.sections.forEach((sec, i) => sec.steps.forEach((st, k) => { st.key = i + "." + k; }));
   const all = g.sections.flatMap((sec) => sec.steps);
@@ -619,6 +653,7 @@ async function guideView(orderId, serviceId, fresh) {
     h("div", {}, h("h1", {}, g.title || g.job), h("p.soft", {}, [g.vehicle, g.engine, g.bookHours ? "about " + g.bookHours + " h book time" : ""].filter(Boolean).join(", "))),
     h("p.warn.small", {}, "Steps written by AI, not the factory procedure. Specs marked ✓ were confirmed by at least two separate sources (links below). Anything marked not confirmed: look it up in OEM info. No spec is ever guessed."),
     g.summary && h("div.box", {}, g.summary),
+    g.reusedSpecs > 0 && h("p.soft.small", {}, g.reusedSpecs + " spec" + (g.reusedSpecs === 1 ? "" : "s") + " reused from earlier jobs on this vehicle, already checked."),
     g.confirmFirst.length > 0 && h("div.warn", {}, h("b", {}, "Confirm first"), h("ul", { style: "margin:6px 0 0;padding-left:20px" }, g.confirmFirst.map((x) => h("li", {}, x)))),
     list("Safety", g.safety), list("Tools", g.tools), list("Parts and supplies", g.parts),
     h("div", { style: "position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:flex;flex-direction:column;gap:6px" }, bar, count),
@@ -643,14 +678,14 @@ const BP = {
     return `<text x="10" y="16">TJ AUTO · ASSY DWG 01</text><text x="232" y="172">SCALE NTS</text>
     <g class="rotor"><circle class="fillp" cx="150" cy="92" r="46"/><circle class="ink" cx="150" cy="92" r="46"/><circle class="ink" cx="150" cy="92" r="20"/>
       <g class="vent">${vents}</g><circle class="ink" cx="150" cy="92" r="5"/>${studs}</g>
-    <path class="dim dimdraw" d="M104 150 H196 M104 146 V154 M196 146 V154"/><text class="ok" x="128" y="163">Ø 296 mm</text>
+    <path class="dim dimdraw" d="M104 150 H196 M104 146 V154 M196 146 V154"/><text class="ok" x="133" y="163">Ø ROTOR</text>
     <g class="padL"><rect class="fillp" x="176" y="66" width="7" height="52" rx="2"/><rect class="ink" x="176" y="66" width="7" height="52" rx="2"/></g>
     <g class="padR"><rect class="fillp" x="200" y="66" width="7" height="52" rx="2"/><rect class="ink" x="200" y="66" width="7" height="52" rx="2"/></g>
     <g class="cal"><path class="fillp" d="M170 58 Q192 46 214 58 L218 126 Q192 138 166 126 Z"/><path class="acc" d="M170 58 Q192 46 214 58 L218 126 Q192 138 166 126 Z"/><path class="ink" d="M178 70 H206 M178 114 H206"/></g>
     <g class="bolt"><polygon class="acc" points="217,60 225,60 228,64 225,68 217,68 214,64"/><polygon class="acc" points="217,116 225,116 228,120 225,124 217,124 214,120"/></g>
     <g class="wrench"><path class="ink" style="stroke-width:3" d="M221 64 L280 30"/><circle class="ink" cx="221" cy="64" r="6"/><rect class="fillp" x="270" y="24" width="18" height="10" rx="3" transform="rotate(-30 279 29)"/><rect class="ink" x="270" y="24" width="18" height="10" rx="3" transform="rotate(-30 279 29)"/></g>
     <g class="click"><circle class="acc" cx="221" cy="64" r="11"/><path class="acc" d="M221 47 V51 M238 64 H234 M233 52 L230 55 M209 52 L212 55"/></g>
-    <text class="ok" x="208" y="150">CLICK ✓ 120 N·m</text>`;
+    <text class="ok" x="208" y="150">CLICK ✓ TO SPEC</text>`;
   },
   oil() {
     let ribs = ""; for (let i = 0; i < 6; i++) ribs += `<line class="ink" style="stroke-width:1" x1="${238 + i * 5}" y1="88" x2="${238 + i * 5}" y2="120"/>`;
@@ -661,11 +696,11 @@ const BP = {
       <circle class="acc drip" cx="145" cy="126" r="2"/><circle class="acc drip d2" cx="145" cy="126" r="2"/><circle class="acc drip d3" cx="145" cy="126" r="2"/>
       <path class="dim" d="M118 156 L124 168 H166 L172 156 Z"/>
       <g class="filter"><rect class="fillp" x="234" y="84" width="34" height="40" rx="6"/><rect class="acc" x="234" y="84" width="34" height="40" rx="6"/>${ribs}</g>
-      <g class="bottle"><path class="fillp" d="M134 18 H166 V46 H154 V54 H146 V46 H134 Z"/><path class="ink" d="M134 18 H166 V46 H154 V54 H146 V46 H134 Z"/><text x="138" y="34">5W30</text></g>
+      <g class="bottle"><path class="fillp" d="M134 18 H166 V46 H154 V54 H146 V46 H134 Z"/><path class="ink" d="M134 18 H166 V46 H154 V54 H146 V46 H134 Z"/><text x="141" y="34">OIL</text></g>
       <path class="acc stream" d="M112 46 Q114 52 116 60"/>
       <rect class="ink" x="22" y="40" width="10" height="70" rx="3"/><rect class="acc level" x="24" y="60" width="6" height="48" rx="2" style="fill:#f2c14e55"/>
       <path class="dim" d="M18 64 H36 M18 76 H36"/><text x="38" y="67">FULL</text><text x="38" y="79">ADD</text>
-      <text class="ok" x="188" y="150">FULL ✓ 4.4 L</text>`;
+      <text class="ok" x="196" y="150">LEVEL OK ✓</text>`;
   },
   wheel() {
     const order = [0, 2, 4, 1, 3]; let lugs = "";
@@ -675,7 +710,7 @@ const BP = {
     return `<text x="10" y="16">TJ AUTO · WHEEL TORQUE</text><text x="232" y="172">SCALE NTS</text>
       <g class="tire"><circle class="fillp" cx="150" cy="90" r="74"/><circle class="ink" cx="150" cy="90" r="74"/><circle class="ink" style="stroke-dasharray:4 5" cx="150" cy="90" r="68"/><circle class="ink" cx="150" cy="90" r="58"/>${spokes}<circle class="ink" cx="150" cy="90" r="30"/><circle class="ink" cx="150" cy="90" r="9"/></g>
       ${lugs}<text x="232" y="40">STAR</text><text x="232" y="50">PATTERN</text>
-      <text class="ok" x="220" y="150">140 N·m ✓</text>`;
+      <text class="ok" x="214" y="150">TO SPEC ✓</text>`;
   },
   belt() {
     return `<text x="10" y="16">TJ AUTO · BELT ROUTING</text><text x="232" y="172">SCALE NTS</text>
@@ -687,14 +722,67 @@ const BP = {
       <path class="acc belt" d="M150 162 C 110 164 58 140 58 122 C 58 104 78 70 78 54 C 78 36 104 36 106 50 C 120 40 196 28 214 30 C 236 32 244 90 242 100 C 236 116 180 116 174 138 C 172 160 160 162 150 162 Z"/>
       <text class="ok" x="10" y="172">BELT ROUTED ✓</text>`;
   },
+  strut() {
+    let coils = "M150 52"; for (let i = 0; i < 7; i++) { const y = 52 + i * 11; coils += ` L${i % 2 ? 132 : 168} ${y + 5.5} L150 ${y + 11}`; }
+    return `<text x="10" y="16">TJ AUTO · STRUT ASSY</text><text x="232" y="172">SCALE NTS</text>
+      <rect class="fillp" x="144" y="104" width="12" height="62" rx="2"/><rect class="ink" x="144" y="104" width="12" height="62" rx="2"/><line class="ink" x1="150" y1="40" x2="150" y2="104"/>
+      <path class="ink" d="M126 132 H174"/><text x="180" y="135">LWR SEAT</text>
+      <g class="sSpring"><path class="acc" d="${coils}"/></g>
+      <g class="sTop"><path class="fillp" d="M124 44 H176 L170 52 H130 Z"/><path class="ink" d="M124 44 H176 L170 52 H130 Z"/><text x="180" y="50">TOP MOUNT</text></g>
+      <g class="sNut"><polygon class="acc" points="145,36 155,36 158,40 155,44 145,44 142,40"/></g>
+      <g class="sComp"><path class="ink" style="stroke-width:2.4" d="M104 60 V128 M196 60 V128"/><path class="ink sHook" d="M104 60 H118 M196 60 H182"/><path class="ink" d="M104 128 H118 M196 128 H182"/></g>
+      <text class="ok" x="10" y="172">SPRING SEATED ✓</text>`;
+  },
+  spark() {
+    let threads = ""; for (let i = 0; i < 5; i++) threads += `<line class="ink" style="stroke-width:1" x1="143" y1="${100 + i * 4}" x2="157" y2="${102 + i * 4}"/>`;
+    return `<text x="10" y="16">TJ AUTO · IGNITION</text><text x="232" y="172">SCALE NTS</text>
+      <path class="fillp" d="M50 112 H140 V150 H160 V112 H250 V160 H50 Z"/><path class="ink" d="M50 112 H140 V150 H160 V112 H250 V160 H50 Z"/><text x="60" y="140">CYL HEAD</text>
+      <g class="kGauge"><path class="acc" d="M196 132 L236 126 L236 136 Z"/><text x="200" y="150">GAP</text></g>
+      <g class="kPlug"><rect class="fillp" x="144" y="50" width="12" height="34" rx="4"/><rect class="ink" x="144" y="50" width="12" height="34" rx="4"/>
+        <polygon class="acc" points="140,84 160,84 163,90 160,96 140,96 137,90"/>${threads}<path class="acc" d="M150 120 V126 M146 128 H154"/></g>
+      <g class="kCoil"><rect class="fillp" x="138" y="18" width="24" height="26" rx="3"/><rect class="ink" x="138" y="18" width="24" height="26" rx="3"/><path class="ink" d="M162 26 H190 M162 34 H190"/><text x="194" y="33">COIL</text></g>
+      <path class="acc kSpark" d="M150 150 l-6 8 l8 -2 l-6 10"/>
+      <text class="ok" x="196" y="104">SEATED ✓</text>`;
+  },
+  lift() {
+    let notches = ""; for (let y = 50; y <= 150; y += 10) notches += `<line class="ink" style="stroke-width:1" x1="30" y1="${y}" x2="36" y2="${y}"/><line class="ink" style="stroke-width:1" x1="264" y1="${y}" x2="270" y2="${y}"/>`;
+    return `<text x="10" y="16">TJ AUTO · HOIST</text><text x="232" y="16">SCALE NTS</text>
+      <path class="ink" d="M10 164 H290"/><rect class="fillp" x="24" y="36" width="14" height="128"/><rect class="ink" x="24" y="36" width="14" height="128"/><rect class="fillp" x="262" y="36" width="14" height="128"/><rect class="ink" x="262" y="36" width="14" height="128"/>${notches}
+      <g class="lCar"><path class="fillp" d="M62 140 L70 120 Q100 100 128 98 L176 98 Q204 100 222 118 L238 122 Q244 130 240 140 Z"/><path class="ink" d="M62 140 L70 120 Q100 100 128 98 L176 98 Q204 100 222 118 L238 122 Q244 130 240 140 Z"/>
+        <path class="ink" style="stroke-width:1" d="M108 104 L130 104 L130 118 L96 118 Z M138 104 L174 104 L196 118 L138 118 Z"/>
+        <circle class="fillp" cx="96" cy="142" r="12"/><circle class="ink" cx="96" cy="142" r="12"/><circle class="fillp" cx="206" cy="142" r="12"/><circle class="ink" cx="206" cy="142" r="12"/>
+        <path class="acc" d="M38 150 H84 M262 150 H218"/><rect class="acc" x="80" y="146" width="10" height="6"/><rect class="acc" x="212" y="146" width="10" height="6"/></g>
+      <g class="lLock"><rect class="acc" x="140" y="34" width="20" height="16" rx="2"/><path class="acc" d="M144 34 V28 Q150 20 156 28 V34"/></g>
+      <text class="ok" x="166" y="46">LOCKED ✓</text>`;
+  },
+  scan() {
+    return `<text x="10" y="16">TJ AUTO · DIAGNOSTICS</text><text x="232" y="172">SCALE NTS</text>
+      <path class="fillp" d="M30 78 H96 L90 104 H36 Z"/><path class="ink" d="M30 78 H96 L90 104 H36 Z"/><path class="ink" style="stroke-width:1" d="M42 86 H84 M44 96 H82"/><text x="40" y="120">OBD-II PORT</text>
+      <g class="dPlug"><path class="fillp" d="M38 62 H88 V74 H38 Z"/><path class="acc" d="M38 62 H88 V74 H38 Z"/><path class="acc" d="M63 62 C 63 40 130 40 168 70"/></g>
+      <rect class="fillp" x="168" y="30" width="96" height="120" rx="10"/><rect class="ink" x="168" y="30" width="96" height="120" rx="10"/><rect class="ink" x="178" y="42" width="76" height="58" rx="3"/>
+      <path class="acc dWave" d="M182 80 L190 80 L194 60 L200 92 L206 70 L212 80 L220 80 L224 56 L230 94 L236 72 L242 80 L250 80"/>
+      <rect class="ink" x="178" y="108" width="76" height="8" rx="2"/><rect class="acc dBar" x="180" y="110" width="72" height="4" rx="1" style="fill:#f2c14e"/>
+      <circle class="ink" cx="196" cy="132" r="7"/><circle class="ink" cx="236" cy="132" r="7"/>
+      <text class="ok" x="36" y="150">NO CODES ✓</text>`;
+  },
 };
-const BP_ORDER = ["brake", "oil", "wheel", "belt"];
-let bpLast = -1;
-/** A blueprint loading drawing (a different one each time), with a progress bar along the bottom. */
-function modelLoader() {
-  const box = document.createElement("div"); box.className = "bp"; box.setAttribute("role", "img"); box.setAttribute("aria-label", "Building the 3D model");
-  bpLast = (bpLast + 1 + Math.floor(Math.random() * (BP_ORDER.length - 1))) % BP_ORDER.length;
-  box.innerHTML = `<svg viewBox="0 0 300 180" aria-hidden="true">${bpGrid()}${BP[BP_ORDER[bpLast]]()}</svg><div class="prog"><i></i></div>`;
+const BP_ORDER = ["brake", "oil", "wheel", "belt", "strut", "spark", "lift", "scan"];
+let bpLastName = "";
+/**
+ * Blueprint loading drawing with a progress bar. It changes drawing every `every` seconds and goes through all 8 in
+ * a shuffled order before any repeats (and never starts with the one shown last time).
+ */
+function modelLoader(label = "Building the 3D model", every = 12) {
+  const box = document.createElement("div"); box.className = "bp"; box.setAttribute("role", "img"); box.setAttribute("aria-label", label);
+  box.innerHTML = `<svg viewBox="0 0 300 180" aria-hidden="true"></svg><div class="prog"><i></i></div>`;
+  const svg = box.querySelector("svg"); let queue = [];
+  const next = () => {
+    if (!queue.length) { queue = BP_ORDER.slice().sort(() => Math.random() - .5); if (queue[0] === bpLastName) queue.push(queue.shift()); }
+    bpLastName = queue.shift(); svg.style.opacity = "0";
+    setTimeout(() => { svg.innerHTML = bpGrid() + BP[bpLastName](); svg.style.opacity = "1"; }, svg.innerHTML ? 250 : 0);
+  };
+  next();
+  const t = setInterval(() => { if (!box.isConnected) return clearInterval(t); next(); }, every * 1000);
   return box;
 }
 
