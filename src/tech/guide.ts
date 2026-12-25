@@ -197,12 +197,12 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const banked = await bankedSpecs(input.vehicle, engine);
     const seen = new Set<string>(banked.flatMap((x) => ((x.sources ?? []) as Row[]).map((q) => normUrl(String(q.url)))));
     if (banked.length) (messages[0] as Row).content += `\n\nAlready confirmed for this vehicle (JSON):\n${JSON.stringify(banked.map((x) => ({ item: x.item, kind: x.kind, value: x.value, sources: x.sources }))).slice(0, 8000)}`;
-    let text = '';
-    for (let round = 0; round < 6; round++) {
+    let text = '', cutOff = false;
+    for (let round = 0; round < 7; round++) {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 12000, system: PROMPT, messages,
+        body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 32000, system: PROMPT, messages,
           tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Number(process.env.GUIDE_SEARCHES || 12) }] }),
       });
       const data = (await res.json().catch(() => ({}))) as Row;
@@ -214,6 +214,12 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
       }
       process.stdout.write(`guide ${JSON.stringify({ round, stop: data.stop_reason, urls: seen.size, chars: text.length })}\n`);
       if (data.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: blocks }); continue; }
+      // Cut off mid-reply (a big job with many specs): keep the research and ask once for the whole JSON again, tighter.
+      if (data.stop_reason === 'max_tokens' && !cutOff) {
+        cutOff = true; text = '';
+        messages.push({ role: 'assistant', content: blocks }, { role: 'user', content: 'Your reply was cut off. Do not search again. Reply with the complete guide JSON only, compact: short step text, at most 3 sources per spec, no prose.' });
+        continue;
+      }
       break;
     }
     const g = checkSpecs(parseGuide(text), seen, shopKeys);
