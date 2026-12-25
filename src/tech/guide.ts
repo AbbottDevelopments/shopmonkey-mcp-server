@@ -28,7 +28,7 @@ async function store(): Promise<void> {
 export function _resetGuides(): void { cache = {}; pending.clear(); }
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const GUIDE_VERSION = 'v3'; // bump when the guide style changes, so saved guides are rewritten
+const GUIDE_VERSION = 'v4'; // bump when the guide style changes, so saved guides are rewritten
 // Same job, different wording ("Replace front brake pads & rotors" / "Front pads and rotors - replace") -> one key,
 // so the guide (and its 3D walkthrough) is shared instead of written again.
 const FILLER = new Set(['replace', 'replacement', 'r', 'rr', 'and', 'the', 'a', 'an', 'of', 'w', 'with', 'service', 'job', 'labor', 'labour', 'install', 'new', 'both', 'set', 'qty', 'perform']);
@@ -156,6 +156,11 @@ fluid capacity, pressure, belt/hose/wire routing and adjustment value must be co
   in step text, parts, cautions or tips (socket/bolt sizes in mm are fine). Fluid types/viscosities also only in specs.
 - "Already confirmed for this vehicle" specs in the request were checked on an earlier job: reuse them as they are (same value and
   source URLs) instead of searching again, and only research the specs that aren't on that list.
+- PART LAYOUT: add specs with "kind":"layout" describing how THIS car's parts in the job are physically built, so the 3D drawing
+  matches the car: suspension type and the number/type of arms or links (e.g. "Front lower: two separate links per side (front + rear),
+  aluminum", "One-piece L-shaped lower arm with vertical rear bushing", "5-link rear"), strut vs separate shock and spring, floating vs
+  fixed caliper and piston count, disc vs drum, lug nuts vs lug bolts, spin-on vs cartridge oil filter, belt/hose routing. Same
+  two-source rule, cited the same way.
 - Routing and sequences: describe them in the spec value (e.g. "Crisscross from centre out, 2 passes") with their sources.
 Style:
 - Point form only. Each step is ONE short line (max ~12 words), starting with a verb: "Remove 4 x 12 mm pan bolts". No explanations, no filler.

@@ -93,3 +93,18 @@ describe('part library', () => {
     assert.deepEqual(m.parts[2].params, { studs: 12 });
   });
 });
+
+describe('part design variants', () => {
+  it('keeps a known variant for the part and drops unknown ones', async () => {
+    const { cleanModel } = await import('../tech/model3d.js');
+    const m = cleanModel({ parts: [
+      { id: 'a', name: 'Front lower link', shape: 'lib', kind: 'control_arm', params: { variant: 'link_bj', length: 0.35 }, position: [0, 0, 0] },
+      { id: 'b', name: 'Caliper', shape: 'lib', kind: 'caliper', params: { variant: 'fixed', pistons: 6 }, position: [0, 0, 0] },
+      { id: 'c', name: 'Filter', shape: 'lib', kind: 'oil_filter', params: { variant: 'banana' }, position: [0, 0, 0] },
+    ], steps: [{ text: 'Remove', focus: ['a'] }] }, 1);
+    const ps = m.parts as Array<{ params?: Record<string, unknown> }>;
+    assert.equal(ps[0].params?.variant, 'link_bj');
+    assert.equal(ps[1].params?.pistons, 6);
+    assert.equal(ps[2].params?.variant, undefined);
+  });
+});
