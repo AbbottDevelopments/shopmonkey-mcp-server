@@ -107,4 +107,15 @@ describe('repair guides', () => {
     assert.equal(g.title, 'Oil pan');
     assert.equal(((g.specs as Array<{ confirmed: boolean }>)[0]).confirmed, true); // sources from the cut-off round still count
   });
+
+  it('shows a time saver only with two different real sources', () => {
+    const g = parseGuide(JSON.stringify({ title: 't', sections: [{ title: 'Remove', steps: ['Remove arm'] }], shortcuts: [
+      { tip: 'Reach the rear bolt from the wheel well with a swivel', step: 'Remove arm', saves: '~30 min', sources: [{ url: 'https://forum.a.com/t/1' }, { url: 'https://videos.b.com/w' }] },
+      { tip: 'Skip the alignment', sources: [{ url: 'https://forum.a.com/t/2' }] },
+    ] }));
+    const out = checkSpecs(g, new Set(['https://forum.a.com/t/1', 'https://videos.b.com/w', 'https://forum.a.com/t/2']), new Set());
+    const s = out.shortcuts as Array<{ tip: string; saves: string }>;
+    assert.equal(s.length, 1);
+    assert.match(s[0].tip, /wheel well/);
+  });
 });

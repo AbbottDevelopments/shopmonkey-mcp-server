@@ -28,7 +28,7 @@ async function store(): Promise<void> {
 export function _resetGuides(): void { cache = {}; pending.clear(); }
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const GUIDE_VERSION = 'v4'; // bump when the guide style changes, so saved guides are rewritten
+const GUIDE_VERSION = 'v5'; // bump when the guide style changes, so saved guides are rewritten
 // Same job, different wording ("Replace front brake pads & rotors" / "Front pads and rotors - replace") -> one key,
 // so the guide (and its 3D walkthrough) is shared instead of written again.
 const FILLER = new Set(['replace', 'replacement', 'r', 'rr', 'and', 'the', 'a', 'an', 'of', 'w', 'with', 'service', 'job', 'labor', 'labour', 'install', 'new', 'both', 'set', 'qty', 'perform']);
@@ -88,6 +88,10 @@ export function parseGuide(text: string): Row {
       sources: (Array.isArray(x.sources) ? (x.sources as Row[]) : []).slice(0, 6).map((q) => ({ title: String(q.title ?? '').slice(0, 120), url: String(q.url ?? '').slice(0, 500) })).filter((q) => q.url),
     })).filter((x) => x.item),
     finalChecks: list(g.finalChecks, 12),
+    shortcuts: (Array.isArray(g.shortcuts) ? (g.shortcuts as Row[]) : []).slice(0, 8).map((x) => ({
+      tip: String(x.tip ?? '').slice(0, 300), saves: x.saves ? String(x.saves).slice(0, 60) : undefined, step: x.step ? String(x.step).slice(0, 120) : undefined,
+      sources: (Array.isArray(x.sources) ? (x.sources as Row[]) : []).slice(0, 6).map((q) => ({ title: String(q.title ?? '').slice(0, 120), url: String(q.url ?? '').slice(0, 500) })).filter((q) => q.url),
+    })).filter((x) => x.tip),
   };
 }
 
@@ -104,9 +108,13 @@ const hostOf = (u: string) => { if (u.startsWith('shop:')) return 'shop'; try { 
  * lose any spec-looking numbers, so nothing guessed reaches the tech.
  */
 export function checkSpecs(g: Row, seen: Set<string>, shopKeys: Set<string>): Row {
+  const realSources = (list: unknown) => ((list ?? []) as Row[]).filter((q) => (String(q.url).startsWith('shop:') ? shopKeys.has(String(q.url)) : seen.has(normUrl(String(q.url)))))
+    .map((q) => ({ title: String(q.url).startsWith('shop:') ? SHOP_SOURCES[String(q.url)] ?? 'Shop data' : String(q.title || hostOf(String(q.url))), url: String(q.url) }));
+  // Time savers follow the same rule: only shown when two different sites describe the same shortcut.
+  const shortcuts = ((g.shortcuts ?? []) as Row[]).map((x) => { const real = realSources(x.sources); return { ...x, tip: scrubSpecs(String(x.tip)), sources: real, sites: new Set(real.map((q) => hostOf(q.url)).filter(Boolean)).size }; })
+    .filter((x) => x.sites >= 2).map(({ sites: _s, ...x }) => x);
   const specs = ((g.specs ?? []) as Row[]).map((x) => {
-    const real = ((x.sources ?? []) as Row[]).filter((q) => (String(q.url).startsWith('shop:') ? shopKeys.has(String(q.url)) : seen.has(normUrl(String(q.url)))))
-      .map((q) => ({ title: String(q.url).startsWith('shop:') ? SHOP_SOURCES[String(q.url)] ?? 'Shop data' : String(q.title || hostOf(String(q.url))), url: String(q.url) }));
+    const real = realSources(x.sources);
     const sites = new Set(real.map((q) => hostOf(q.url)).filter(Boolean));
     const confirmed = sites.size >= 2 && !x.conflict && Boolean(String(x.value).trim());
     return { ...x, sources: real, siteCount: sites.size, confirmed, value: confirmed ? x.value : "" } as Row;
@@ -118,7 +126,7 @@ export function checkSpecs(g: Row, seen: Set<string>, shopKeys: Set<string>): Ro
       spec: ref ? { item: ref.item, value: ref.value, confirmed: ref.confirmed } : undefined };
   }) }));
   const clean = (k: string) => ((g[k] ?? []) as unknown[]).map((v) => scrubSpecs(String(v)));
-  return { ...g, sections, specs, parts: clean('parts'), confirmFirst: clean('confirmFirst'), finalChecks: clean('finalChecks'), safety: clean('safety'), summary: scrubSpecs(String(g.summary ?? '')),
+  return { ...g, sections, specs, shortcuts, parts: clean('parts'), confirmFirst: clean('confirmFirst'), finalChecks: clean('finalChecks'), safety: clean('safety'), summary: scrubSpecs(String(g.summary ?? '')),
     confirmedCount: specs.filter((x) => x.confirmed).length, specCount: specs.length };
 }
 
@@ -161,6 +169,11 @@ fluid capacity, pressure, belt/hose/wire routing and adjustment value must be co
   aluminum", "One-piece L-shaped lower arm with vertical rear bushing", "5-link rear"), strut vs separate shock and spring, floating vs
   fixed caliper and piston count, disc vs drum, lug nuts vs lug bolts, spin-on vs cartridge oil filter, belt/hose routing. Same
   two-source rule, cited the same way.
+- TIME SAVERS ("shortcuts"): look for real, proven ways techs do this job faster on THIS car (e.g. a bolt reachable from the wheel
+  well with a swivel instead of removing a part, a part that comes out without pulling the subframe, a known trick for a seized bolt,
+  doing an overlapping job at the same time). Each needs 2+ sources from different sites (technician forums and video write-ups are fine
+  here), cited like specs. NEVER a shortcut that skips a torque spec, a safety step, a one-time-use part or a required procedure (e.g.
+  bleeding, relearn, alignment). Say which step it applies to and roughly what it saves. Leave the list empty if you find none.
 - Routing and sequences: describe them in the spec value (e.g. "Crisscross from centre out, 2 passes") with their sources.
 Style:
 - Point form only. Each step is ONE short line (max ~12 words), starting with a verb: "Remove 4 x 12 mm pan bolts". No explanations, no filler.
@@ -176,6 +189,7 @@ Reply with JSON only:
 {"title":"...","summary":"one line","confirmFirst":["..."],"tools":["..."],"parts":["..."],"safety":[],
  "sections":[{"title":"Install","steps":[{"text":"Torque pan bolts to spec","spec":"s1"}]}],
  "specs":[{"id":"s1","kind":"torque","item":"Oil pan bolts","value":"10 N·m (89 in·lb), centre out","sources":[{"title":"...","url":"https://..."},{"title":"...","url":"https://..."}]}],
+ "shortcuts":[{"tip":"...","step":"Remove the lower arm","saves":"~30 min","sources":[{"title":"...","url":"https://..."},{"title":"...","url":"https://..."}]}],
  "finalChecks":["..."]}`;
 
 /** The guide for this vehicle and job: from the cache, or written now. */
