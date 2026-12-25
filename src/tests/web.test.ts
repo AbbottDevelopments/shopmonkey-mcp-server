@@ -91,17 +91,19 @@ describe('estimate maker loop', () => {
 
   it('a declined approval never calls the write tool and tells Claude so', async () => {
     const seen = fakeClaude([
-      { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'add_vehicle', input: { customerId: 'c1', year: 2006, make: 'Ford', model: 'F-350' } }] },
+      { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'remove_from_estimate', input: { orderId: 'o1', serviceId: 's1', itemType: 'service', description: 'Brake flush' } }] },
       { stop_reason: 'end_turn', content: [{ type: 'text', text: 'OK, what should I change?' }] },
     ]);
     let asked = '';
-    await runTurn(newConversation(), 'add it', () => {}, async (title) => { asked = title; return false; });
-    assert.match(asked, /Add this vehicle/);
-    assert.match(JSON.stringify(seen[1].messages), /chose not to add this vehicle/);
+    await runTurn(newConversation(), 'remove the flush', () => {}, async (title) => { asked = title; return false; });
+    assert.match(asked, /Remove from/);
+    assert.match(JSON.stringify(seen[1].messages), /chose not to remove it/);
   });
 
-  it('saving an estimate asks for no approval card', () => {
-    assert.match(RULES, /Saving needs no approval card/);
+  it('estimates, and the customer or vehicle they need, are saved without asking', () => {
+    assert.match(RULES, /made and saved in Shopmonkey straight away/);
+    assert.doesNotMatch(RULES, /wait for the advisor's yes/);
+    for (const n of ['add_new_customer', 'add_vehicle', 'set_vehicle_vin']) assert.match(String(toolDefinitions().find((t) => t.name === n)?.description), /without an approval card/, n);
   });
 
   it('off-topic messages get one line; the estimate maker is stopped and its answer never used', async () => {
