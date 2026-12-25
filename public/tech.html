@@ -648,7 +648,7 @@ async function guideView(orderId, serviceId, fresh) {
   let n = 0;
   show(back,
     h("div", {}, h("h1", {}, g.title || g.job), h("p.soft", {}, [g.vehicle, g.engine, g.bookHours ? "about " + g.bookHours + " h book time" : ""].filter(Boolean).join(", "))),
-    h("p.warn.small", {}, "Steps written by AI, not the factory procedure. Specs marked ✓ were confirmed by at least two separate sources (links below). Anything marked not confirmed: look it up in OEM info. No spec is ever guessed."),
+    h("p.warn.small", {}, "Steps written by AI, not the factory procedure. Specs marked ✓ were confirmed by at least two separate sources. Anything marked not confirmed: look it up in OEM info. No spec is ever guessed."),
     g.summary && h("div.box", {}, g.summary),
     g.reusedSpecs > 0 && h("p.soft.small", {}, g.reusedSpecs + " spec" + (g.reusedSpecs === 1 ? "" : "s") + " reused from earlier jobs on this vehicle, already checked."),
     g.confirmFirst.length > 0 && h("div.warn", {}, h("b", {}, "Confirm first"), h("ul", { style: "margin:6px 0 0;padding-left:20px" }, g.confirmFirst.map((x) => h("li", {}, x)))),
@@ -656,17 +656,14 @@ async function guideView(orderId, serviceId, fresh) {
       h("h2", { style: "margin-top:0" }, "⚡ Time savers"),
       h("p.soft.small", { style: "margin:0 0 6px" }, "Proven shortcuts for this car, each from 2+ sources. Never skip a torque spec or a safety step."),
       g.shortcuts.map((x) => h("div", { style: "padding:8px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px" },
-        h("span.b", {}, x.tip), (x.step || x.saves) && h("span.small", { style: "color:var(--ok)" }, [x.step && "At: " + x.step, x.saves && "Saves " + x.saves].filter(Boolean).join(" · ")),
-        h("span.small.soft", {}, "From: ", x.sources.map((q, i) => [i ? ", " : "", q.url.startsWith("shop:") ? q.title : h("a", { href: q.url, target: "_blank", rel: "noopener noreferrer" }, q.title || q.url)]))))),
+        h("span.b", {}, x.tip), (x.step || x.saves) && h("span.small", { style: "color:var(--ok)" }, [x.step && "At: " + x.step, x.saves && "Saves " + x.saves].filter(Boolean).join(" · "))))),
     list("Safety", g.safety), list("Tools", g.tools), list("Parts and supplies", g.parts),
     h("div", { style: "position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:flex;flex-direction:column;gap:6px" }, bar, count),
     g.sections.map((sec) => h("section", {}, h("h2", {}, sec.title), sec.steps.map((st) => step(st, ++n)))),
     g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs", h("span.soft.small", { style: "font-weight:400" }, " · " + (g.confirmedCount || 0) + " of " + g.specs.length + " confirmed")),
       g.specs.map((x) => h("div", { style: "padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px" },
         h("div.row", {}, h("span.b", {}, x.item), x.confirmed ? h("span.num", { style: "text-align:right;color:var(--ok);font-weight:600" }, "✓ " + x.value) : h("span.small", { style: "text-align:right;color:var(--soon)" }, "Not confirmed, check OEM info")),
-        x.conflict && h("span.small", { style: "color:var(--bad)" }, "Sources disagree: " + x.conflict),
-        x.sources && x.sources.length > 0 && h("span.small.soft", {}, (x.confirmed ? "Confirmed by: " : "Only found in: "),
-          x.sources.map((q, i) => [i ? ", " : "", q.url.startsWith("shop:") ? q.title : h("a", { href: q.url, target: "_blank", rel: "noopener noreferrer" }, q.title || q.url)]))))),
+        x.conflict && h("span.small", { style: "color:var(--bad)" }, "Sources disagree: " + x.conflict)))),
     list("Before it goes back to the customer", g.finalChecks),
     h("div.row", {}, h("button", { onclick: () => { gSet(orderId, serviceId, {}); guideView(orderId, serviceId); } }, "Clear ticks"), h("button", { onclick: () => guideView(orderId, serviceId, true) }, "Rewrite the guide")));
   app.insertBefore(h("a.btn.main", { href: `#/model/${orderId}/${serviceId}`, style: "min-height:56px" }, "3D walkthrough"), app.children[3] || null);
