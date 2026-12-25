@@ -315,6 +315,21 @@ function jobRow(j) {
     h("span.soft.small.num", { style: "text-align:right" }, j.id ? "RO " + j.number : "No RO yet", j.hours ? h("span", { style: "display:block" }, hours(j.hours)) : "")];
   return j.id ? h("a.job", { href: "#/job/" + j.id }, inside) : h("div.job", {}, inside);
 }
+/* ---- daily labour goal: the shop's progress and the tech's own ---- */
+function goalCard() {
+  const box = h("section", { style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px", "aria-live": "polite" }, h("p.soft.small", {}, "Today's goal…"));
+  const $ = (n) => "$" + Math.round(n).toLocaleString("en-CA"), hh = (n) => (Math.round(n * 10) / 10) + " h";
+  const bar = (pct, color) => h("div", { style: "height:12px;border-radius:8px;background:var(--line);overflow:hidden" }, h("i", { style: `display:block;height:100%;width:${Math.min(100, pct)}%;background:${pct >= 100 ? "linear-gradient(90deg,#ff9f43,#ffd166)" : color};border-radius:8px;transition:width .8s` }));
+  api("goal").then((g) => {
+    const m = g.mine, kids = [h("div.row", {}, h("span.b", {}, "Shop today"), h("span.num.small", {}, $(g.done) + " of " + $(g.goal))), bar(g.goal ? 100 * g.done / g.goal : 0, "var(--ok)")];
+    if (m) kids.push(h("div.row", { style: "margin-top:4px" }, h("span.b", {}, "You"), h("span.num.small", {}, $(m.done) + " of " + $(g.perTech))), bar(m.pct, "#4ea3ff"),
+      h("p.small", { style: m.hitGoal ? "color:#ff9f43;font-weight:600" : m.hitMinimum ? "color:var(--ok)" : "color:var(--soft)" },
+        m.hitGoal ? "Goal hit 🔥 Nice work." : m.hitMinimum ? "Minimum ✓ " + hh((g.perTech - m.done) / g.rate) + " more to the goal." : hh((g.minPerTech - m.done) / g.rate) + " to your minimum, " + hh((g.perTech - m.done) / g.rate) + " to the goal" + (m.booked ? " · " + hh(m.booked) + " on your board" : "") + "."));
+    else kids.push(h("p.soft.small", {}, hh(g.hoursLeft) + " of labour left to the shop's goal."));
+    box.replaceChildren(...kids);
+  }).catch(() => box.remove());
+  return box;
+}
 async function today() {
   const v = ++view, list = h("div", { style: "display:flex;flex-direction:column;gap:22px" }, h("p.soft", {}, "Loading today's jobs…")), err = h("p.err.small", { role: "alert" });
   const found = h("div", { style: "display:flex;flex-direction:column;gap:10px" });
@@ -332,6 +347,7 @@ async function today() {
     b.disabled = false; b.textContent = "Find";
   };
   show(h("img", { src: "/tech/logo.png", alt: "TJ Auto Group", width: "640", height: "319", style: "width:min(160px,42vw);height:auto;display:block;margin:4px auto 0" }), h("div.row", {}, h("h1", {}, "Today"), me.role === "advisor" && h("button.text", { style: "margin-left:auto", onclick: login }, "Tech sign-in"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
+    goalCard(),
     h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", "aria-label": "RO number, customer or vehicle", placeholder: "RO #, customer or vehicle", required: true, autocomplete: "off" }), h("button.main", { type: "submit" }, "Find")), err,
     h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: (e) => week("this", e.currentTarget) }, "This week"), h("button", { style: "flex:1", onclick: (e) => week("last", e.currentTarget) }, "Last week")),
     found, h("div", { id: "clk" }), list);

@@ -34,6 +34,15 @@ function zoned(t: number): { y: number; m: number; d: number; wd: number; h: num
   const f = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return { y: +f.year, m: +f.month, d: +f.day, wd: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(f.weekday), h: +f.hour, mi: +f.minute };
 }
+/** Midnight in the shop's time zone, `daysBack` days ago, as a timestamp, plus its date as YYYY-MM-DD. */
+export function dayStart(now: Date, daysBack = 0): { at: number; date: string } {
+  const z = zoned(now.getTime());
+  const guess = Date.UTC(z.y, z.m - 1, z.d - daysBack);
+  const g = zoned(guess);
+  const at = guess - (Date.UTC(g.y, g.m - 1, g.d, g.h, g.mi) - guess);
+  const d = zoned(at + 3600_000);
+  return { at, date: `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}` };
+}
 /** Monday 00:00 in the shop's time zone, `weeksBack` weeks ago, as a timestamp (works whatever the server's zone). */
 export function weekStart(now: Date, weeksBack: number): number {
   const z = zoned(now.getTime());
