@@ -6,6 +6,7 @@ import { currentUser, isSecure } from '../web/auth.js';
 import { acceptInvite, checkInvite, choosePassword, clearTechCookie, invite, listTeam, removeAccount, techLogin, techUser, type TechUser } from './auth.js';
 import * as clock from './clock.js';
 import * as goal from './goal.js';
+import { wiringFor } from './wiring.js';
 import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
@@ -108,6 +109,11 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (route !== 'password' || !post) throw fail(403, 'Choose your own password first.');
       const r = await choosePassword(user, String((await body(req)).password ?? ''));
       return json(res, 200, who(r.user), { 'Set-Cookie': r.cookie(secure) });
+    }
+    if (route === 'wiring' && get) {
+      const j = await job(id(url.searchParams.get('orderId')), user), s = (j.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
+      if (!s) throw fail(404, 'That job is gone from the order.');
+      return json(res, 200, { vehicle: j.vehicle, job: s.name, ...(await wiringFor({ vin: String(j.vin ?? ''), vehicle: String(j.vehicle ?? ''), job: String(s.name ?? '') })) });
     }
     if (route === 'today' && get) return json(res, 200, await today(user, url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''));
     // A tech sees the shop's progress and their own line, not everyone's numbers.
