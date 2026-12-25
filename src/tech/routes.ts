@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentUser, isSecure } from '../web/auth.js';
 import { acceptInvite, checkInvite, choosePassword, clearTechCookie, invite, listTeam, removeAccount, techLogin, techUser, type TechUser } from './auth.js';
 import * as clock from './clock.js';
+import * as goal from './goal.js';
 import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
@@ -16,7 +17,7 @@ import { recentJobs, searchJobs } from './recent.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
 const FILES: Record<string, [string, string]> = {
-  '/tech': ['tech.html', 'text/html; charset=utf-8'], '/tech/bay': ['bay.html', 'text/html; charset=utf-8'],
+  '/tech': ['tech.html', 'text/html; charset=utf-8'], '/tech/bay': ['bay.html', 'text/html; charset=utf-8'], '/tech/goal': ['goal.html', 'text/html; charset=utf-8'],
   '/tech/manifest.webmanifest': ['tech.webmanifest', 'application/manifest+json'], '/tech/icon.png': ['tech-icon.png', 'image/png'], '/tech/logo.png': ['logo.png', 'image/png'],
   '/tech/icon-192.png': ['tech-icon-192.png', 'image/png'], '/tech/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
 };
@@ -62,6 +63,18 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     }
     if (route === 'logout' && post) return json(res, 200, { ok: true }, { 'Set-Cookie': clearTechCookie(secure) });
 
+    /* ---- daily goal board (office): estimator sign-in; settings and days off for admins ---- */
+    if (route === 'board' || route.startsWith('board/')) {
+      const boss = currentUser(req);
+      if (!boss) throw fail(401, 'Sign in to the estimator first.');
+      if (route === 'board' && get) return json(res, 200, { board: await goal.board(), admin: boss.admin === true });
+      if (!boss.admin) throw fail(403, 'Only admins can change the goal.');
+      const b = await body(req);
+      if (route === 'board/settings' && post) return json(res, 200, { settings: await goal.saveSettings(b) });
+      if (route === 'board/off' && post) { await goal.setOff(String(b.date ?? ''), id(b.techId), b.off === true); return json(res, 200, { board: await goal.board() }); }
+      throw fail(404, 'Not found');
+    }
+
     /* ---- advisors only: uses the estimator's own sign-in ---- */
     if (route === 'bay' || route.startsWith('bay/')) {
       const boss = currentUser(req);
@@ -97,6 +110,11 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       return json(res, 200, who(r.user), { 'Set-Cookie': r.cookie(secure) });
     }
     if (route === 'today' && get) return json(res, 200, await today(user, url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''));
+    // A tech sees the shop's progress and their own line, not everyone's numbers.
+    if (route === 'goal' && get) {
+      const g = await goal.board(), mine = (g.techs as Row[]).find((t) => t.id === user.shopId);
+      return json(res, 200, { goal: g.goal, done: g.done, hoursLeft: g.hoursLeft, perTech: g.perTech, minPerTech: g.minPerTech, rate: g.rate, mine: mine ?? null });
+    }
     if (route === 'clock' && get) return json(res, 200, { clock: await clock.status(user) });
     if (route === 'clock/on' && post) { const b = await body(req); return json(res, 200, await clock.on(user, id(b.orderId), id(b.serviceId), { mode: b.mode ? String(b.mode) : undefined, swap: b.swap === true })); }
     if (route === 'clock/off' && post) { await body(req); return json(res, 200, { clock: await clock.off(user) }); }

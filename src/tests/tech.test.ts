@@ -11,6 +11,7 @@ import { handleWeb } from '../web/routes.js';
 import { _resetAuth, team } from '../tech/auth.js';
 import { _reset, load, save } from '../tech/store.js';
 import { _clear } from '../tech/shop.js';
+import { _resetGoal } from '../tech/goal.js';
 import { tick, startQueue, checkJob, plainJob, pricingRules } from '../tech/price.js';
 import { _setHistory } from '../tools/history.js';
 import { _resetKnowledge } from '../tools/knowledge.js';
@@ -89,6 +90,25 @@ describe('technician tool', () => {
   it('starts one inspection even on a double tap, and does not count template defaults as checked', async () => {
     const [a, b] = await Promise.all([start(), start()]); assert.equal(a.id, b.id); assert.equal(f.inspections.length, 1);
     assert.deepEqual(a.items.map((x: Row) => x.status), [null, null, null, null]);
+  });
+  it('daily goal: shop goal from techs working, booked and done labour, each tech only sees their own line', async () => {
+    _resetGoal();
+    let r = await send('/tech/api/board', undefined, admin); const b = r.body.board;
+    assert.equal(r.status, 200); assert.equal(b.techsWorking, 2); assert.equal(b.goal, 2000); assert.equal(b.goalHours, 11.11);
+    assert.equal(b.done, 0); assert.equal(b.booked, 2.5); assert.equal(b.unassigned, 1); assert.equal(b.toBook, 8.61);
+    // Kamal finishes his brake job today: it moves from booked to done, at its own rate.
+    Object.assign(f.services[ID.open][0].labors[0], { completed: true, completedDate: new Date().toISOString(), rateCents: 18000 });
+    _resetGoal(); r = await send('/tech/api/board', undefined, admin);
+    const k = r.body.board.techs.find((t: Row) => t.id === ID.kamal);
+    assert.equal(r.body.board.done, 270); assert.equal(k.done, 270); assert.equal(k.pct, 27); assert.equal(r.body.board.booked, 1);
+    // Mike is off today: the goal drops to one tech.
+    r = await send('/tech/api/board/off', { date: r.body.board.date, techId: ID.mike, off: true }, admin);
+    assert.equal(r.body.board.techsWorking, 1); assert.equal(r.body.board.goal, 1000);
+    assert.equal((await send('/tech/api/board/off', { date: r.body.board.date, techId: ID.mike, off: false }, advisor)).status, 403, 'only admins change it');
+    // The tech's own view: the shop's numbers and their line, nobody else's.
+    const mine = (await send('/tech/api/goal')).body;
+    assert.equal(mine.mine.done, 270); assert.equal(mine.techs, undefined); assert.equal(mine.goal, 1000);
+    assert.equal((await send('/tech/api/board')).status, 401, 'a tech login cannot open the office board');
   });
   it('adds another inspection on request, once even on a double tap', async () => {
     await start();
