@@ -6,13 +6,18 @@ import path from 'node:path';
 import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from '../client.js';
 import { team } from './auth.js';
 import { dayStart } from './recent.js';
+import { orderListSnapshot } from '../tools/history.js';
 import { fail, type Row } from './shop.js';
 
 const rows = (x: unknown): Row[] => (Array.isArray(x) ? (x as Row[]) : []);
 const str = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : String(x));
 
-export interface GoalSettings { perTech: number; minPerTech: number; rate: number; skip: string[]; off: Record<string, string[]> }
-const DEFAULTS: GoalSettings = { perTech: 1000, minPerTech: 800, rate: 180, skip: [], off: {} };
+export interface GoalSettings {
+  perTech: number; minPerTech: number; rate: number; skip: string[]; off: Record<string, string[]>;
+  // Profit: daily goal, each tech's hourly wage (default for anyone not set), paid hours a day, and overhead.
+  profitGoal: number; wages: Record<string, number>; defaultWage: number; paidHours: number; overheadMonthly: number; workDays: number;
+}
+const DEFAULTS: GoalSettings = { perTech: 1000, minPerTech: 800, rate: 180, skip: [], off: {}, profitGoal: 10000, wages: {}, defaultWage: 40, paidHours: 8, overheadMonthly: 0, workDays: 22 };
 const file = () => path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'tech', 'goal.json');
 let settings: GoalSettings | undefined;
 export function _resetGoal(): void { settings = undefined; cache.clear(); }
@@ -33,6 +38,12 @@ export async function saveSettings(b: Row): Promise<GoalSettings> {
   if (b.minPerTech !== undefined) s.minPerTech = money(b.minPerTech, 0, 10_000);
   if (b.rate !== undefined) s.rate = money(b.rate, 50, 1000);
   if (Array.isArray(b.skip)) s.skip = (b.skip as unknown[]).map(str).filter(Boolean).slice(0, 50);
+  if (b.profitGoal !== undefined) s.profitGoal = money(b.profitGoal, 0, 1_000_000);
+  if (b.defaultWage !== undefined) s.defaultWage = money(b.defaultWage, 0, 500);
+  if (b.paidHours !== undefined) s.paidHours = money(b.paidHours, 0, 24);
+  if (b.overheadMonthly !== undefined) s.overheadMonthly = money(b.overheadMonthly, 0, 10_000_000);
+  if (b.workDays !== undefined) s.workDays = money(b.workDays, 1, 31);
+  if (b.wages && typeof b.wages === 'object') for (const [k, v] of Object.entries(b.wages as Row)) { if (v === null || v === '') delete s.wages[k]; else s.wages[str(k)] = money(v, 0, 500); }
   await store(); cache.clear(); return s;
 }
 /** Mark a tech off (or back on) for one day, so the shop's goal for that day leaves them out. */
@@ -75,6 +86,57 @@ async function ordersForDay(from: number, to: number): Promise<string[]> {
   return [...ids];
 }
 
+/* ---- profit, from Shopmonkey's own numbers on the orders INVOICED today (like Shopmonkey's sales reports) ---- */
+const cents = (x: unknown) => Number(x ?? 0) / 100;
+let whereWorks: boolean | undefined; // does GET /order honour a where filter? learned on first use
+async function invoicedOn(from: number, to: number, candidates: string[]): Promise<{ orders: Row[]; complete: boolean }> {
+  const inDay = (o: Row) => { const t = Date.parse(str(o.invoicedDate)); return t >= from && t < to && o.deleted !== true; };
+  const found = new Map<string, Row>();
+  if (whereWorks !== false) {
+    try {
+      const list = rows(await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { where: JSON.stringify({ invoicedDate: { gte: new Date(from).toISOString(), lt: new Date(to).toISOString() } }), limit: '100' }));
+      // If Shopmonkey ignored the filter we'd get a random page: then fall back to the orders we know were worked on.
+      whereWorks = list.length === 0 ? whereWorks : list.every(inDay);
+      process.stdout.write(`profit ${JSON.stringify({ where: whereWorks, got: list.length })}\n`);
+      if (whereWorks) for (const o of list) found.set(str(o.id), o);
+    } catch { whereWorks = false; }
+  }
+  // Orders worked on today or recently changed (appointments, clock-ins, the order index) - read fresh, keep the invoiced ones.
+  const recent = orderListSnapshot().filter((o) => Date.parse(o.updated) >= from - 3 * 86400_000 && o.status !== 'Estimate').map((o) => o.id);
+  const ids = [...new Set([...candidates, ...recent])].filter((id) => !found.has(id)).slice(0, 60);
+  for (let i = 0; i < ids.length; i += 3) {
+    const got = await Promise.all(ids.slice(i, i + 3).map((id) => shopmonkeyRequest<Row>('GET', `/order/${sp(id)}`).catch(() => undefined)));
+    for (const o of got) if (o && inDay(o)) found.set(str(o.id), o);
+  }
+  return { orders: [...found.values()], complete: whereWorks === true };
+}
+
+function profitOf(orders: Row[], s: GoalSettings, working: Array<{ id: string; name: string }>): Row {
+  let labourSales = 0, labourDiscount = 0, partsSales = 0, partsCost = 0, partsProfit = 0, tiresSales = 0, tiresProfit = 0, subProfit = 0, supplies = 0, discounts = 0, sales = 0;
+  for (const o of orders) {
+    const p = (o.profitability ?? {}) as Row, L = (p.labor ?? {}) as Row, P = (p.parts ?? {}) as Row, T = (p.tires ?? {}) as Row, U = (p.subcontracts ?? {}) as Row;
+    labourSales += cents(L.retailCents); labourDiscount += cents(L.discountCents);
+    partsSales += cents(P.retailCents) - cents(P.discountCents); partsCost += cents(P.wholesaleCents); partsProfit += cents(P.profitCents);
+    tiresSales += cents(T.retailCents) - cents(T.discountCents); tiresProfit += cents(T.profitCents); subProfit += cents(U.profitCents);
+    supplies += cents(o.shopSuppliesCents); discounts += cents(p.totalDiscountCents); sales += cents(o.totalCostCents) - cents(o.taxCents);
+  }
+  // Labour is counted at its sale price; the real cost of labour is the techs' pay for the day (below), not Shopmonkey's labour cost field.
+  const labour = labourSales - labourDiscount;
+  const wages = working.map((m) => ({ id: m.id, name: m.name, wage: s.wages[m.id] ?? s.defaultWage, cost: (s.wages[m.id] ?? s.defaultWage) * s.paidHours }));
+  const techPay = wages.reduce((n, w) => n + w.cost, 0), overhead = s.overheadMonthly / s.workDays;
+  const gross = labour + partsProfit + tiresProfit + subProfit + supplies;
+  const net = gross - techPay - overhead, r2 = (n: number) => Math.round(n * 100) / 100;
+  // Discounts not tied to labour/parts/tires (order-level) come off too.
+  const otherDiscount = Math.max(0, discounts - labourDiscount - orders.reduce((n, o) => { const p = (o.profitability ?? {}) as Row; return n + cents(((p.parts ?? {}) as Row).discountCents) + cents(((p.tires ?? {}) as Row).discountCents); }, 0));
+  return {
+    invoices: orders.length, sales: r2(sales), labour: r2(labour), partsSales: r2(partsSales), partsCost: r2(partsCost), partsProfit: r2(partsProfit),
+    partsMargin: partsSales > 0 ? Math.round(1000 * partsProfit / partsSales) / 10 : 0, tiresSales: r2(tiresSales), tiresProfit: r2(tiresProfit), subcontractProfit: r2(subProfit), supplies: r2(supplies),
+    otherDiscount: r2(otherDiscount), techPay: r2(techPay), overhead: r2(overhead), gross: r2(gross - otherDiscount), net: r2(net - otherDiscount),
+    goal: s.profitGoal, leftToGoal: r2(Math.max(0, s.profitGoal - (net - otherDiscount))), wages, overheadSet: s.overheadMonthly > 0,
+    list: orders.map((o) => ({ number: str(o.number), vehicle: str(o.generatedVehicleName), total: r2(cents(o.totalCostCents)), profit: r2(cents(((o.profitability ?? {}) as Row).totalProfitCents)) })),
+  };
+}
+
 async function build(from: number, to: number, date: string): Promise<Row> {
   const s = await getSettings();
   const people = (await team()).filter((m) => m.tech && m.active && !s.skip.includes(m.id));
@@ -103,6 +165,9 @@ async function build(from: number, to: number, date: string): Promise<Row> {
     }
   }
   const working = people.filter((m) => !off.has(m.id) || per.get(m.id)?.done);
+  let profit: Row;
+  try { const inv = await invoicedOn(from, to, orderIds); profit = { ...profitOf(inv.orders, s, working), complete: inv.complete }; }
+  catch (e) { profit = { error: (e as Error).message }; }
   const goal = working.length * s.perTech, goalHours = goal / s.rate, r2 = (n: number) => Math.round(n * 100) / 100;
   return {
     date, rate: s.rate, perTech: s.perTech, minPerTech: s.minPerTech, techsWorking: working.length,
@@ -115,6 +180,7 @@ async function build(from: number, to: number, date: string): Promise<Row> {
     techs: people.map((m) => { const t = per.get(m.id) ?? blank(); return { id: m.id, name: m.name, off: off.has(m.id) && !t.done, done: r2(t.done), doneHours: r2(t.doneHours), booked: r2(t.booked), pending: r2(t.pending),
       pct: Math.round(100 * t.done / s.perTech), hitMinimum: t.done >= s.minPerTech, hitGoal: t.done >= s.perTech }; })
       .sort((a, b) => Number(a.off) - Number(b.off) || b.done - a.done || b.booked - a.booked),
+    profit,
     updated: new Date().toISOString(),
   };
 }

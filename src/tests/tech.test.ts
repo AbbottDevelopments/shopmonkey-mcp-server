@@ -110,6 +110,20 @@ describe('technician tool', () => {
     assert.equal(mine.mine.done, 270); assert.equal(mine.techs, undefined); assert.equal(mine.goal, 1000);
     assert.equal((await send('/tech/api/board')).status, 401, 'a tech login cannot open the office board');
   });
+  it('daily profit uses Shopmonkey\'s numbers on orders invoiced today, minus tech pay and overhead (admins only)', async () => {
+    _resetGoal();
+    Object.assign(f.orders.find((o) => o.id === ID.open)!, { invoicedDate: new Date().toISOString(), status: 'Invoice', shopSuppliesCents: 2000, totalCostCents: 60000, taxCents: 5000,
+      profitability: { labor: { retailCents: 36000, discountCents: 0, wholesaleCents: 9999 }, parts: { retailCents: 20000, discountCents: 0, wholesaleCents: 11000, profitCents: 9000 }, tires: {}, subcontracts: {}, totalDiscountCents: 0, totalProfitCents: 35001 } });
+    const day = (await send('/tech/api/board', undefined, admin)).body.board.date;
+    await send('/tech/api/board/off', { date: day, techId: ID.mike, off: false }, admin);
+    await send('/tech/api/board/settings', { overheadMonthly: 22000, workDays: 22, paidHours: 8, defaultWage: 40, wages: { [ID.mike]: 35 }, profitGoal: 10000 }, admin);
+    const P = (await send('/tech/api/board', undefined, admin)).body.board.profit;
+    assert.equal(P.invoices, 1); assert.equal(P.labour, 360); assert.equal(P.partsProfit, 90); assert.equal(P.partsSales, 200); assert.equal(P.partsCost, 110); assert.equal(P.partsMargin, 45);
+    assert.equal(P.supplies, 20); assert.equal(P.techPay, 8 * 40 + 8 * 35); assert.equal(P.overhead, 1000);
+    assert.equal(P.net, 360 + 90 + 20 - 600 - 1000); assert.equal(P.sales, 550);
+    assert.equal((await send('/tech/api/board', undefined, advisor)).body.board.profit, undefined, 'advisors do not see profit or wages');
+    assert.equal((await send('/tech/api/goal')).body.profit, undefined);
+  });
   it('adds another inspection on request, once even on a double tap', async () => {
     await start();
     const [a, b] = await Promise.all([send('/tech/api/start', { orderId: ID.open, another: true }), send('/tech/api/start', { orderId: ID.open, another: true })]);

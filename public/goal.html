@@ -39,7 +39,7 @@ input{min-height:44px;border-radius:10px;border:1px solid var(--edge);background
 .techs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .tech{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .tech.off{opacity:.45}
-.tech .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.row,.tech .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .rank{font-size:14px;font-weight:700;color:var(--bg);background:var(--soft);border-radius:999px;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;margin-right:8px}
 .rank.r1{background:#ffd166}.rank.r2{background:#d9dde3}.rank.r3{background:#e0a16b}
 .badges{display:flex;gap:6px;flex-wrap:wrap}
@@ -80,7 +80,7 @@ function bar(pct, minPct, bookedPct) {
     h("i" + (pct >= 100 ? ".over" : ""), { style: `width:${Math.min(100, pct)}%` }),
     minPct != null && minPct < 100 && h("span.mark", { style: `left:${minPct}%`, title: "Minimum" }));
 }
-let admin = false, last = null;
+let admin = false, last = null, profitSettings = null;
 function render(b) {
   last = b;
   const pct = b.goal ? 100 * b.done / b.goal : 0, bookedPct = b.goalHours ? 100 * (b.doneHours + b.booked) / b.goalHours : 0;
@@ -97,6 +97,22 @@ function render(b) {
       h("div.stat", {}, h("b.num", {}, hrs(b.pending)), h("span", {}, "waiting on customer OK")),
       h("div.stat", {}, h("b.num", { style: b.toBook > 0 ? "color:var(--soon)" : "color:var(--ok)" }, b.toBook > 0 ? hrs(b.toBook) : "Covered ✓"), h("span", {}, b.toBook > 0 ? "more to book to reach goal" : "booked work reaches the goal"))));
   const winners = working.filter((t) => t.hitGoal);
+  const P = b.profit, line = (label, val, minus, strong) => h("div.row", { style: "padding:6px 0;border-top:1px solid var(--line)" + (strong ? ";font-weight:700" : "") }, h("span", { style: minus ? "color:var(--soft)" : "" }, label), h("span.num", { style: minus ? "color:var(--bad)" : "" }, (minus ? "− " : "") + $(val)));
+  const profit = P && (P.error ? h("p.err", {}, "Profit couldn't load: " + P.error) : h("section.hero", {},
+    h("div", { style: "display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap" },
+      h("div", {}, h("p.soft", {}, "Net profit today (invoiced orders)"), h("div.big.num", { style: P.net < 0 ? "color:var(--bad)" : "" }, $(P.net), h("span.soft", { style: "font-size:22px;font-weight:500" }, " of " + $(P.goal)))),
+      h("div", { style: "text-align:right" }, h("div.num", { style: "font-size:22px;font-weight:700" }, P.leftToGoal > 0 ? $(P.leftToGoal) + " to go" : "Profit goal hit! 🏆"), h("p.soft.num", {}, P.invoices + " invoice" + (P.invoices === 1 ? "" : "s") + " · " + $(P.sales) + " sales before tax"))),
+    bar(P.goal ? 100 * Math.max(0, P.net) / P.goal : 0, null, null),
+    !P.overheadSet && h("p.warn", { style: "font-size:14px;color:var(--soon)" }, "Overhead isn't set yet, so this is before overhead. Add it under Goal settings for the real figure."),
+    h("div.stats", { style: "grid-template-columns:repeat(3,1fr)" },
+      h("div.stat", {}, h("b.num", {}, $(P.partsProfit)), h("span", {}, "parts profit · " + P.partsMargin + "% margin")),
+      h("div.stat", {}, h("b.num", {}, $(P.partsSales)), h("span", {}, "parts sales · " + $(P.partsCost) + " cost")),
+      h("div.stat", {}, h("b.num", {}, $(P.labour)), h("span", {}, "labour sales"))),
+    h("details", {}, h("summary", { style: "cursor:pointer;color:var(--soft)" }, "How it adds up"),
+      h("div", { style: "margin-top:8px" }, line("Labour sales (after labour discounts)", P.labour), line("Parts profit (sale − cost)", P.partsProfit), P.tiresSales > 0 && line("Tire profit", P.tiresProfit), P.subcontractProfit !== 0 && line("Sublet profit", P.subcontractProfit), line("Shop supplies", P.supplies),
+        P.otherDiscount > 0 && line("Other discounts", P.otherDiscount, true), line("Tech pay today (" + P.wages.length + " techs × hours × wage)", P.techPay, true), line("Overhead (monthly ÷ working days)", P.overhead, true), line("Net profit", P.net, false, true),
+        h("p.soft", { style: "font-size:13px;margin-top:6px" }, "Sales, parts cost and discounts are Shopmonkey's own figures on each order invoiced today. Tax and EPA aren't counted as income."),
+        P.list.length > 0 && h("div", { style: "margin-top:8px;font-size:14px" }, P.list.map((o) => h("div.row.soft", {}, h("span", {}, "RO " + o.number + " · " + o.vehicle), h("span.num", {}, $(o.total) + " · profit " + $(o.profit)))))))));
   const cards = b.techs.map((t, i) => {
     const pos = working.indexOf(t);
     return h("article.tech" + (t.off ? ".off" : ""), {},
@@ -107,21 +123,30 @@ function render(b) {
         !t.hitMinimum && !t.off && h("span.soft", { style: "font-size:14px" }, hrs(Math.max(0, (b.minPerTech - t.done) / b.rate)) + " to minimum, " + hrs(Math.max(0, (b.perTech - t.done) / b.rate)) + " to goal")),
       admin && h("button", { style: "align-self:flex-start;min-height:36px;font-size:14px", onclick: async (e) => { e.currentTarget.disabled = true; try { render((await api("board/off", { date: b.date, techId: t.id, off: !t.off })).board); } catch (x) { alert(x.message); } } }, t.off ? "Working today" : "Off today"));
   });
+  const S = profitSettings, settingsExtra = S && h("div", { style: "display:flex;gap:14px;flex-wrap:wrap;width:100%;padding-top:10px;border-top:1px solid var(--line)" },
+    h("label", {}, "Profit goal a day ($)", h("input", { name: "pgoal", type: "number", min: "0", step: "100", value: S.profitGoal })),
+    h("label", {}, "Overhead a month ($)", h("input", { name: "over", type: "number", min: "0", step: "100", value: S.overheadMonthly, title: "Rent, utilities, insurance, office and advisor pay, software, loans..." })),
+    h("label", {}, "Working days a month", h("input", { name: "days", type: "number", min: "1", max: "31", step: "1", value: S.workDays })),
+    h("label", {}, "Paid hours a day per tech", h("input", { name: "phours", type: "number", min: "0", max: "24", step: "0.5", value: S.paidHours })),
+    h("label", {}, "Default tech wage ($/h)", h("input", { name: "dwage", type: "number", min: "0", step: "0.5", value: S.defaultWage })),
+    h("div", { style: "width:100%;display:flex;gap:14px;flex-wrap:wrap" }, b.techs.map((t) => h("label", {}, t.name.split(" ")[0] + " wage ($/h)", h("input", { "data-wage": t.id, type: "number", min: "0", step: "0.5", placeholder: String(S.defaultWage), value: S.wages[t.id] ?? "" })))));
   const settings = admin && h("details", {}, h("summary", { style: "cursor:pointer;color:var(--soft)" }, "Goal settings"),
     h("form.settings", { style: "margin-top:12px", onsubmit: async (e) => { e.preventDefault(); const f = e.target, btn = f.querySelector("button"); btn.disabled = true;
-      try { await api("board/settings", { perTech: +f.per.value, minPerTech: +f.min.value, rate: +f.rate.value }); await load(); } catch (x) { alert(x.message); btn.disabled = false; } } },
+      const extra = profitSettings ? { profitGoal: +f.pgoal.value, defaultWage: +f.dwage.value, paidHours: +f.phours.value, overheadMonthly: +f.over.value, workDays: +f.days.value, wages: Object.fromEntries([...f.querySelectorAll("input[data-wage]")].map((i) => [i.dataset.wage, i.value === "" ? null : +i.value])) } : {};
+      try { await api("board/settings", { perTech: +f.per.value, minPerTech: +f.min.value, rate: +f.rate.value, ...extra }); profitSettings = null; await load(); } catch (x) { alert(x.message); btn.disabled = false; } } },
       h("label", {}, "Goal per tech ($)", h("input", { name: "per", type: "number", min: "50", step: "10", value: b.perTech })),
       h("label", {}, "Minimum per tech ($)", h("input", { name: "min", type: "number", min: "0", step: "10", value: b.minPerTech })),
       h("label", {}, "Labour rate ($/h)", h("input", { name: "rate", type: "number", min: "50", step: "1", value: b.rate })),
-      h("button.main", { type: "submit" }, "Save")));
-  out.replaceChildren(hero,
+      settingsExtra),
+      h("button.main", { type: "submit" }, "Save"));
+  out.replaceChildren(profit, hero,
     winners.length > 0 && h("div.win", { role: "status" }, "🔥 " + winners.map((t) => t.name.split(" ")[0]).join(", ") + (winners.length === 1 ? " has" : " have") + " hit the " + $(b.perTech) + " goal today!"),
     h("section", { style: "display:flex;flex-direction:column;gap:12px" }, h("h2", {}, "Techs"), h("div.techs", {}, cards)),
     h("p.soft", { style: "font-size:14px" }, `Counts labour on today's appointments and anything a tech clocked on to today (${b.orders} order${b.orders === 1 ? "" : "s"}). A line counts as done when its tech marks it complete. Updated ${new Date(b.updated).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}, refreshes every minute.`),
     settings);
 }
 async function load() {
-  try { const r = await api("board"); admin = r.admin; render(r.board); }
+  try { const r = await api("board"); admin = r.admin; if (admin && !profitSettings) profitSettings = (await api("board/settings")).settings; render(r.board); }
   catch (e) { if (!last) out.replaceChildren(h("p.err", { role: "alert" }, e.message), h("button", { onclick: load }, "Try again")); }
 }
 load(); setInterval(() => { if (document.visibilityState === "visible") load(); }, 60_000);
