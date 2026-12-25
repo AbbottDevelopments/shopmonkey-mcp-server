@@ -13,6 +13,8 @@ export interface Memory {
   customers: Record<string, { id: string; label: string }>;
   vehicles: Record<string, { id: string; label: string; year?: unknown; make?: unknown; model?: unknown }>;
   estimates: Array<{ orderId: string; number?: unknown; total?: unknown }>;
+  /** Orders this chat created: fixing their lines needs no approval card. */
+  made?: string[];
 }
 export interface Conversation { turns: Array<{ role: 'user' | 'assistant'; content: string }>; memory: Memory; updated: number }
 export const newConversation = (): Conversation => ({ turns: [], memory: { customers: {}, vehicles: {}, estimates: [] }, updated: Date.now() });
@@ -39,9 +41,9 @@ WORKFLOW FOR AN ESTIMATE
 4. Recommended add-ons: from oftenDoneWith, maintenance items due now, and parts normally replaced with this repair. Each is its own service with recommended:true and one line on why. Only real fits.
 5. Fluids: the part NAME is the exact fluid type (e.g. "0W-20 Full Synthetic (dexos1 Gen 3)") and QUANTITY is the capacity in litres including filter. Confirm low-confidence specs with web_search. If a canned oil change is used, after creating call set_part_line to rename its oil line and set litres.
 6. Prefer a canned service when one fits (cannedServiceId). Check search_parts for stocked parts and link inventoryPartId.
-7. SHOW THE PLAN (format below) and wait for the advisor's yes.
-8. After a yes, call create_estimate ONCE with everything, plus request (the advisor's words), summary (how it was priced) and sources. Saving needs no approval card: the advisor's yes in chat is the approval. Other changes (new customers, vehicles, edits to saved lines) still show an approval card; if they decline, ask what to change. Never call create_estimate twice for the same plan.
-9. Report it saved (format below). Do NOT ask the advisor to rate it: estimates are judged later in the Library tab.
+7. Do NOT stop to show a plan or ask "shall I save?": the shop wants every estimate made and saved in Shopmonkey straight away. Call quote_totals, then create_estimate ONCE with everything, plus request (the advisor's words), summary (how it was priced) and sources. Adding the customer or vehicle it needs (add_new_customer, add_vehicle, set_vehicle_vin) and fixing lines on the estimate you just made also run without asking. Only stop to ask when you truly can't build it: which of several customers, or details a new customer needs (name, phone). Never call create_estimate twice for the same request.
+8. Report it saved, with the price block and work list (format below), so the advisor can change anything after. Do NOT ask the advisor to rate it: estimates are judged later in the Library tab.
+Still ask on the page first for: anything on an invoice, removing lines, and changing lines on an estimate you didn't make in this chat.
 
 HOW TO WRITE (strict; the advisor reads this between customers)
 - Plain text only: short lines and "- " bullets. No tables, no headings, no bold, no links, no emoji. Sources are shown automatically under your reply.
@@ -49,7 +51,7 @@ HOW TO WRITE (strict; the advisor reads this between customers)
 - A question is one line and one question: "- Which Bobby? Bobby Dhillon (604-...) or Bobby Davis (778-...)?"
 - Keep every reply under about 12 lines.
 
-PLAN FORMAT (before writing it, call quote_totals with every job, recommended ones flagged, and the customer's overrides; never add up totals yourself)
+SAVED FORMAT (before saving, call quote_totals with every job, recommended ones flagged, and the customer's overrides; never add up totals yourself)
 Estimate: <customer> · <year make model>
 <quote_totals.priceBlock, copied exactly>
 Work:
@@ -198,7 +200,7 @@ function describeEstimate(a: Row, m: Memory): string {
 }
 
 /* ---------------- tools ---------------- */
-interface Ctx { emit: Emit; approve: Approve; memory: Memory }
+interface Ctx { emit: Emit; approve: Approve; memory: Memory; made: Set<string> }
 interface ToolDef { name: string; description: string; input_schema: Row; run: (i: Row, c: Ctx) => Promise<unknown> }
 
 let actSeq = 0;
@@ -246,19 +248,16 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_new_customer',
-    description: 'Create a new customer with phone and email, and their vehicle (plate, province, year, make, model; VIN optional). Checks for duplicates first and returns possibleMatches instead of creating if one exists. The advisor must approve.',
+    description: 'Create a new customer with phone and email, and their vehicle (plate, province, year, make, model; VIN optional). Checks for duplicates first and returns possibleMatches instead of creating if one exists. Runs without an approval card (shop rule).',
     input_schema: { type: 'object', properties: {
       firstName: { type: 'string' }, lastName: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, companyName: { type: 'string' },
       vehicle: { type: 'object', properties: { year: { type: 'number' }, make: { type: 'string' }, model: { type: 'string' }, submodel: { type: 'string' }, licensePlate: { type: 'string' }, licensePlateState: { type: 'string' }, vin: { type: 'string' }, mileage: { type: 'number' }, mileageUnit: { type: 'string', enum: ['Kilometer', 'Mile'] } } },
       allowDuplicate: { type: 'boolean' } }, required: ['firstName', 'lastName'] },
     async run(i, c) {
       const v = (i.vehicle ?? {}) as Row;
-      const ok = await c.approve('Add this customer to Shopmonkey?', [
-        `${i.firstName} ${i.lastName}${i.companyName ? ' (' + i.companyName + ')' : ''}`,
-        `Phone: ${i.phone ?? '—'}`, `Email: ${i.email ?? '—'}`,
-        `Vehicle: ${[v.year, v.make, v.model, v.submodel].filter(Boolean).join(' ') || '—'}${v.licensePlate ? ' · plate ' + v.licensePlate + (v.licensePlateState ? ' ' + v.licensePlateState : '') : ''}`,
-      ].join('\n'));
-      if (!ok) throw new Error('The advisor chose not to save this customer. Ask what to change.');
+      // Shop rule: estimates are made without stopping for approval, and that includes the customer it needs.
+      // A duplicate check still runs first (possibleMatches instead of a copy).
+      void v;
       const a = activity(c, `Adding ${i.firstName} ${i.lastName}`);
       try {
         const r = await runTool<Row>('add_new_customer', i);
@@ -275,7 +274,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_vehicle',
-    description: "Add another vehicle to an EXISTING customer's file (customerId from find_customer): plate, province, year, make, model; VIN optional, never ask for it (with a VIN, year/make/model/engine are filled in from it). Skips it if the customer already has a vehicle with that plate. The advisor must approve.",
+    description: "Add another vehicle to an EXISTING customer's file (customerId from find_customer): plate, province, year, make, model; VIN optional, never ask for it (with a VIN, year/make/model/engine are filled in from it). Skips it if the customer already has a vehicle with that plate. Runs without an approval card (shop rule).",
     input_schema: { type: 'object', properties: {
       customerId: { type: 'string' }, year: { type: 'number' }, make: { type: 'string' }, model: { type: 'string' }, submodel: { type: 'string' }, engine: { type: 'string' },
       licensePlate: { type: 'string' }, licensePlateState: { type: 'string', description: 'Province, default BC' }, vin: { type: 'string' }, color: { type: 'string' },
@@ -299,11 +298,7 @@ export const TOOLS: ToolDef[] = [
       }
       const who = c.memory.customers[customerId]?.label ?? `customer ${customerId}`;
       const state = String(i.licensePlateState ?? 'BC').toUpperCase();
-      const ok = await c.approve(`Add this vehicle to ${who}?`, [
-        `Vehicle: ${vname}`, `Plate: ${plate ? plate + ' ' + state : '—'}`,
-        ...(i.vin ? [`VIN: ${i.vin}`] : []), ...(i.mileage ? [`Mileage: ${i.mileage} ${i.mileageUnit === 'Mile' ? 'mi' : 'km'}`] : []),
-      ].join('\n'));
-      if (!ok) throw new Error('The advisor chose not to add this vehicle. Ask what to change.');
+      // No approval card (shop rule): the plate check above stops copies.
       const a = activity(c, `Adding ${vname} to ${who}`);
       try {
         const args: Row = { ...i, customerId, size: 'LightDuty' };
@@ -319,7 +314,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'set_vehicle_vin',
-    description: "Save a VIN on a vehicle that's already on file (vehicleId from find_customer or open_estimate), e.g. after the advisor sends a VIN or a VIN photo. Checks and decodes it first, and fills the engine and trim if they're missing. The advisor approves on the page.",
+    description: "Save a VIN on a vehicle that's already on file (vehicleId from find_customer or open_estimate), e.g. after the advisor sends a VIN or a VIN photo. Checks and decodes it first, and fills the engine and trim if they're missing. Runs without an approval card (shop rule).",
     input_schema: { type: 'object', properties: { vehicleId: { type: 'string' }, vin: { type: 'string' } }, required: ['vehicleId', 'vin'] },
     async run(i, c) {
       const d = await decodeVin(i.vin);
@@ -327,8 +322,7 @@ export const TOOLS: ToolDef[] = [
       const vid = String(i.vehicleId);
       const label = c.memory.vehicles[vid]?.label ?? 'this vehicle';
       const lines = [`VIN: ${String(d.vin)}${d.checkDigitOk ? '' : '  (check digit does not match, confirm it)'}`, `Decodes to: ${[d.year, d.make, d.model, d.trim].filter(Boolean).join(' ')}`, ...(d.engine ? [`Engine: ${String(d.engine)}`] : []), ...(d.drivetrain ? [`Drive: ${String(d.drivetrain)}`] : [])];
-      const ok = await c.approve(`Save this VIN on ${label}?`, lines.join('\n'));
-      if (!ok) throw new Error('The advisor chose not to save the VIN.');
+      void lines; // saved without an approval card (shop rule); a VIN that doesn't decode is refused above
       const a = activity(c, `Saving VIN on ${label}`);
       try {
         let current: Row = {};
@@ -445,6 +439,7 @@ export const TOOLS: ToolDef[] = [
         if (r?.orderId) c.memory.estimates = [...c.memory.estimates.filter((e) => e.orderId !== r.orderId), { orderId: String(r.orderId), number: r.number, total: r.totalDollars }].slice(-6);
         a.ok(r?.complete === false ? 'saved with problems' : `#${r?.number ?? '?'} saved`);
         c.emit('estimate', { orderId: r?.orderId, number: r?.number, total: r?.totalDollars });
+        if (r?.orderId) { c.made.add(String(r.orderId)); c.memory.made = [...c.made].slice(-10); }
         const { order: _o, ...rest } = r ?? {};
         return rest;
       } catch (e) { a.fail((e as Error).message); throw e; }
@@ -531,7 +526,7 @@ export const TOOLS: ToolDef[] = [
       }
       if (!part || !svc) { a.fail('no matching line'); return { updated: false, reason: `No part line containing "${i.match}"` }; }
       a.ok(`found “${part.name}”`);
-      const ok = await c.approve('Change this part line?', `${svc.name}\n   ${part.name} × ${part.quantity}\n→ ${i.name ?? part.name} × ${i.quantity ?? part.quantity}`);
+      const ok = c.made.has(String(i.orderId)) || await c.approve('Change this part line?', `${svc.name}\n   ${part.name} × ${part.quantity}\n→ ${i.name ?? part.name} × ${i.quantity ?? part.quantity}`);
       if (!ok) throw new Error('The advisor chose not to change this line.');
       const b = activity(c, 'Updating the part line');
       try { await runTool('update_part_on_service', pick({ orderId: String(i.orderId), serviceId: svc.id, partId: part.id, name: i.name, quantity: i.quantity } as Row, ['orderId', 'serviceId', 'partId', 'name', 'quantity'])); b.ok('updated'); return { updated: true }; }
@@ -555,7 +550,7 @@ export const TOOLS: ToolDef[] = [
       a.ok(`found “${lab.name}”`);
       const oldRate = typeof lab.rateCents === 'number' ? lab.rateCents / 100 : undefined;
       if (Number(lab.hours) === hours && (rate === undefined || oldRate === rate)) return { updated: false, reason: 'Already set' };
-      const ok = await c.approve('Change this labor line?', `${svc.name}\n   ${lab.name}: ${lab.hours} h${oldRate !== undefined ? ' @ ' + money(oldRate) : ''}\n→ ${hours} h${rate !== undefined ? ' @ ' + money(rate) + ' = ' + money(hours * rate) : ''}`);
+      const ok = c.made.has(String(i.orderId)) || await c.approve('Change this labor line?', `${svc.name}\n   ${lab.name}: ${lab.hours} h${oldRate !== undefined ? ' @ ' + money(oldRate) : ''}\n→ ${hours} h${rate !== undefined ? ' @ ' + money(rate) + ' = ' + money(hours * rate) : ''}`);
       if (!ok) throw new Error('The advisor chose not to change this line.');
       const b = activity(c, 'Updating the labor line');
       try { await runTool('update_labor_on_service', { orderId: String(i.orderId), serviceId: svc.id, laborId: lab.id, hours, ...(rate !== undefined ? { rateDollars: rate } : {}) }); b.ok(`${hours} h`); return { updated: true }; }
@@ -676,7 +671,7 @@ export async function runTurn(conv: Conversation, text: string, emit: Emit, appr
     if (last && last.role === t.role) last.content = `${last.content}\n\n${t.content}`;
     else messages.push({ role: t.role, content: t.content });
   }
-  const ctx: Ctx = { emit, approve, memory: mem };
+  const ctx: Ctx = { emit, approve, memory: mem, made: new Set(mem.made ?? []) };
   const tools = toolDefinitions();
   const byName = new Map(TOOLS.map((t) => [t.name, t]));
   const sources = new Map<string, string>();
