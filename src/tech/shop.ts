@@ -182,10 +182,15 @@ export async function editable(id: string, fresh = false): Promise<Row> {
   return o;
 }
 
-export const startInspection = (orderId: string, templateId?: string): Promise<Row> => inOrder(orderId, async () => {
+/** Start an inspection. `another`: add one even though the order already has some (a second template, a re-check). */
+export const startInspection = (orderId: string, templateId?: string, another = false): Promise<Row> => inOrder(orderId, async () => {
   const o = await editable(orderId, true);
   const have = await getInspections(o, true);
-  if (have.length) return inspectionOut(have[0]);
+  if (have.length && !another) return inspectionOut(have[0]);
+  // A double tap must not make two: an unfinished inspection from the same template is reused.
+  const wanted = templateId ? (await listTemplates()).find((x) => x.id === templateId)?.name : 'Vehicle inspection';
+  const same = have.find((i) => i.completed !== true && str(i.name) === str(wanted));
+  if (same) return inspectionOut(same);
   const loc = getDefaultLocationId();
   const body: Row = { orderId, ...(loc ? { locationId: loc } : {}) };
   if (templateId) {

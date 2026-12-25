@@ -117,7 +117,7 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" });
       res.end(data); return true;
     }
-    if (route === 'start' && post) { const b = await body(req); return json(res, 200, await startInspection(id(b.orderId), b.templateId ? id(b.templateId) : undefined)); }
+    if (route === 'start' && post) { const b = await body(req); return json(res, 200, await startInspection(id(b.orderId), b.templateId ? id(b.templateId) : undefined, b.another === true)); }
     if (route === 'item' && post) {
       const b = await body(req);
       const r = await saveItem(user, id(b.orderId), id(b.inspectionId), id(b.itemId), b.status == null ? null : String(b.status), String(b.note ?? ''));
