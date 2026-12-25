@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
 const FILES: Record<string, [string, string]> = {
   '/tech': ['tech.html', 'text/html; charset=utf-8'], '/tech/bay': ['bay.html', 'text/html; charset=utf-8'],
-  '/tech/manifest.webmanifest': ['tech.webmanifest', 'application/manifest+json'], '/tech/icon.png': ['tech-icon.png', 'image/png'],
+  '/tech/manifest.webmanifest': ['tech.webmanifest', 'application/manifest+json'], '/tech/icon.png': ['tech-icon.png', 'image/png'], '/tech/logo.png': ['logo.png', 'image/png'],
   '/tech/icon-192.png': ['tech-icon-192.png', 'image/png'], '/tech/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
 };
 
