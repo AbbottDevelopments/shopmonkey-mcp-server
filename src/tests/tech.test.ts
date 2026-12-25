@@ -90,6 +90,12 @@ describe('technician tool', () => {
     const [a, b] = await Promise.all([start(), start()]); assert.equal(a.id, b.id); assert.equal(f.inspections.length, 1);
     assert.deepEqual(a.items.map((x: Row) => x.status), [null, null, null, null]);
   });
+  it('adds another inspection on request, once even on a double tap', async () => {
+    await start();
+    const [a, b] = await Promise.all([send('/tech/api/start', { orderId: ID.open, another: true }), send('/tech/api/start', { orderId: ID.open, another: true })]);
+    assert.equal(a.status, 200); assert.equal(a.body.id, b.body.id); assert.equal(f.inspections.length, 2);
+    assert.equal((await send('/tech/api/start', { orderId: ID.open })).body.id !== a.body.id, true, 'a plain start still opens the first one');
+  });
   it('never starts a second inspection when Shopmonkey hides the first', async () => {
     await start(); _clear(); f.w.ignoreWhere = true;
     assert.equal((await send('/tech/api/start', { orderId: ID.open })).status, 502); assert.equal(f.inspections.length, 1);

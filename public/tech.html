@@ -387,25 +387,22 @@ async function jobView(id) {
     j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
     j.canEdit && mustLeft(j).length > 0 && h("p.warn.small", {}, "Before you start: " + mustLeft(j).map((m) => m.label.toLowerCase()).join(", ") + "."),
     insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
+    insp.length > 0 && j.canEdit && !j.inspectionProblem && h("button", { style: "min-height:54px", onclick: () => pick(j, true) }, "+ Add another inspection"),
     j.inspectionProblem && h("p.err.small", {}, j.inspectionProblem), err,
     h("section", {}, h("h2", {}, "Work on this job"), real.length ? real.map(line) : h("p.soft", {}, "Nothing added yet."),
       me.linked && j.canEdit && real.some((s) => s.waiting) && h("button", { style: "margin-top:12px;width:100%", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("assign", { orderId: j.id }); say("Assigned to you"); jobView(id); } catch (x) { say(x.message, 8000); b.disabled = false; } } }, "Assign this job to me")),
     rec.length > 0 && h("section", {}, h("h2", {}, "Recommended"), rec.map(line)),
-    j.total != null && h("div.row.b", {}, h("span", {}, "Total with tax"), h("span.num", {}, money(j.total))),
-    h("button", { style: "min-height:54px", onclick: () => {
-      window.open("https://my.alldata.com", "_blank", "noopener");
-      if (j.vin) copy(j.vin).then((ok) => say(ok ? "VIN copied" : "VIN: " + j.vin, 9000)); else say("No VIN on this vehicle in Shopmonkey.");
-    } }, j.vin ? "Copy VIN and open ALLDATA" : "Open ALLDATA"));
+    j.total != null && h("div.row.b", {}, h("span", {}, "Total with tax"), h("span.num", {}, money(j.total))));
   scrollTo(0, 0);
 }
-async function pick(j) {
+async function pick(j, another = false) {
   const v = ++view; const back = h("button.text", { style: "align-self:flex-start", onclick: () => jobView(j.id) }, "Back to job"), err = h("p.err.small", { role: "alert" });
-  show(back, h("h1", {}, "Which inspection?"), h("p.soft", {}, "Loading your templates…"));
+  show(back, h("h1", {}, another ? "Add which inspection?" : "Which inspection?"), h("p.soft", {}, "Loading your templates…"));
   let list = []; try { list = (await api("templates")).templates; } catch { err.textContent = "Shopmonkey's templates didn't load. You can use the basic check."; }
   if (v !== view) return;
   const go = async (t, b) => { app.querySelectorAll("button").forEach((x) => { x.disabled = true; }); b.textContent = "Starting…";
-    try { const i = await api("start", { orderId: j.id, templateId: t }); state.job = null; location.hash = `#/insp/${j.id}/${i.id}`; } catch (e) { await pick(j); app.append(h("p.err", { role: "alert" }, e.message)); } };
-  show(back, h("h1", {}, "Which inspection?"), h("div", { style: "display:flex;flex-direction:column;gap:10px" },
+    try { const i = await api("start", { orderId: j.id, templateId: t, another }); state.job = null; location.hash = `#/insp/${j.id}/${i.id}`; } catch (e) { await pick(j, another); app.append(h("p.err", { role: "alert" }, e.message)); } };
+  show(back, h("h1", {}, another ? "Add which inspection?" : "Which inspection?"), another && h("p.soft.small", {}, "It's added to RO " + j.number + " alongside the inspection already there."), h("div", { style: "display:flex;flex-direction:column;gap:10px" },
     list.map((t) => h("button", { style: "min-height:60px;justify-content:space-between;text-align:left", onclick: (e) => go(t.id, e.currentTarget) }, h("span", {}, t.name), t.items ? h("span.soft.num", { style: "font-weight:400" }, t.items + " items") : "")),
     h("button", { style: "min-height:60px;justify-content:space-between", onclick: (e) => go(undefined, e.currentTarget) }, h("span", {}, "Basic check"), h("span.soft.num", { style: "font-weight:400" }, "8 items"))), err);
 }
