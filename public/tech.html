@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="TJ Tech">
+<title>TJ Auto tech tool</title>
+<link rel="manifest" href="/tech/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/tech/icon.png">
+<link rel="icon" href="/tech/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--s2:#1d1f24;--line:#24262b;--edge:#5d616a;--ink:#ecedef;--soft:#a3a7b0;--ok:#6fd3a5;--soon:#f2c14e;--bad:#ff8a8f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+/* 3D loading: a brake corner assembling itself on a blueprint, then a torque wrench clicks it to spec */
+.bp{position:relative;border-radius:14px;overflow:hidden;background:#0d1a2b;border:1px solid #1f3552}
+.bp svg{display:block;width:100%;height:auto}
+.bp .grid{stroke:#1c3150;stroke-width:.5}
+.bp .ink{fill:none;stroke:#9cc4ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.bp .acc{fill:none;stroke:#f2c14e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bp .fillp{fill:#14273f}
+.bp .dim{fill:none;stroke:#5f86b8;stroke-width:.8;stroke-dasharray:3 3}
+.bp text{fill:#7fa6d6;font:600 7px ui-monospace,Menlo,monospace;letter-spacing:.5px}
+.bp svg{transition:opacity .25s}
+.bp .sSpring{animation:sSpring 6s ease-in-out infinite;transform-origin:150px 129px}
+.bp .sHook{animation:sHook 6s ease-in-out infinite}
+.bp .sTop{animation:sTop 6s ease-in-out infinite}
+.bp .sNut{animation:sNut 6s ease-in-out infinite;transform-origin:150px 40px}
+@keyframes sSpring{0%,12%{transform:scaleY(1)}36%,62%{transform:scaleY(.8)}84%,100%{transform:scaleY(1)}}
+@keyframes sHook{0%,12%{transform:translateY(0)}36%,62%{transform:translateY(16px)}84%,100%{transform:translateY(0)}}
+@keyframes sTop{0%,36%{opacity:1;transform:translateY(0)}44%,52%{opacity:0;transform:translateY(-24px)}62%,100%{opacity:1;transform:translateY(0)}}
+@keyframes sNut{0%,36%{opacity:1;transform:rotate(0)}44%,52%{opacity:0}62%{opacity:1;transform:rotate(0)}80%,100%{opacity:1;transform:rotate(360deg)}}
+.bp .kGauge{animation:kGauge 6s ease-in-out infinite}
+.bp .kPlug{animation:kPlug 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .kCoil{animation:kCoil 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .kSpark{animation:kSpark 6s linear infinite;opacity:0}
+@keyframes kGauge{0%{opacity:0;transform:translate(40px,-40px)}10%,22%{opacity:1;transform:translate(-40px,-40px)}30%,100%{opacity:0;transform:translate(40px,-40px)}}
+@keyframes kPlug{0%,24%{transform:translateY(-14px)}34%{transform:translateY(14px)}40%{transform:translateY(12px)}48%,100%{transform:translateY(22px)}}
+@keyframes kCoil{0%,48%{opacity:0;transform:translateY(-6px)}62%,100%{opacity:1;transform:translateY(24px)}}
+@keyframes kSpark{0%,72%{opacity:0}74%{opacity:1}76%{opacity:0}78%{opacity:1}82%,100%{opacity:0}}
+.bp .lCar{animation:lCar 6s ease-in-out infinite}
+.bp .lLock{animation:lLock 6s ease-out infinite;transform-origin:150px 42px}
+@keyframes lCar{0%,18%{transform:translateY(0)}62%,92%{transform:translateY(-52px)}100%{transform:translateY(0)}}
+@keyframes lLock{0%,64%{opacity:0;transform:scale(.4)}70%{opacity:1;transform:scale(1.15)}74%,90%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.bp .dPlug{animation:dPlug 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .dWave{stroke-dasharray:160;animation:dWave 6s linear infinite}
+.bp .dBar{animation:dBar 6s ease-in-out infinite;transform-origin:180px 112px}
+@keyframes dPlug{0%{transform:translateY(-26px)}18%,100%{transform:translateY(16px)}}
+@keyframes dWave{0%,22%{stroke-dashoffset:160}56%,100%{stroke-dashoffset:0}}
+@keyframes dBar{0%,24%{transform:scaleX(0)}72%,100%{transform:scaleX(1)}}
+.bp .rotor{animation:bpRotor 6s cubic-bezier(.2,.8,.2,1) infinite;transform-origin:150px 92px}
+.bp .vent{animation:bpSpin 6s linear infinite;transform-origin:150px 92px}
+.bp .padL{animation:bpPadL 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .padR{animation:bpPadR 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .cal{animation:bpCal 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .bolt{animation:bpBolt 6s cubic-bezier(.2,.8,.2,1) infinite}
+.bp .wrench{animation:bpWrench 6s ease-in-out infinite;transform-origin:221px 64px}
+.bp .click{animation:bpClick 6s ease-out infinite;transform-origin:221px 64px}
+.bp .dimdraw{stroke-dasharray:120;animation:bpDraw 6s ease-out infinite}
+.bp .ok{animation:bpOk 6s ease-out infinite}
+@keyframes bpRotor{0%{opacity:0;transform:scale(.6)}10%,90%{opacity:1;transform:scale(1)}100%{opacity:0}}
+@keyframes bpSpin{0%,20%{transform:rotate(0)}40%{transform:rotate(180deg)}100%{transform:rotate(180deg)}}
+@keyframes bpPadL{0%,14%{opacity:0;transform:translateX(-60px)}28%,90%{opacity:1;transform:translateX(0)}100%{opacity:0}}
+@keyframes bpPadR{0%,18%{opacity:0;transform:translateX(60px)}32%,90%{opacity:1;transform:translateX(0)}100%{opacity:0}}
+@keyframes bpCal{0%,30%{opacity:0;transform:translate(70px,-30px)}46%,90%{opacity:1;transform:translate(0,0)}100%{opacity:0}}
+@keyframes bpBolt{0%,46%{opacity:0;transform:translateY(-26px)}56%,90%{opacity:1;transform:translateY(0)}100%{opacity:0}}
+@keyframes bpWrench{0%,54%{opacity:0;transform:rotate(-40deg)}60%{opacity:1;transform:rotate(-40deg)}74%{transform:rotate(18deg)}77%{transform:rotate(14deg)}80%{transform:rotate(18deg)}88%{opacity:1}94%,100%{opacity:0;transform:rotate(18deg)}}
+@keyframes bpClick{0%,73%{opacity:0;transform:scale(.3)}75%{opacity:1;transform:scale(1)}84%,100%{opacity:0;transform:scale(1.8)}}
+@keyframes bpDraw{0%,8%{stroke-dashoffset:120;opacity:1}26%,90%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes bpOk{0%,76%{opacity:0}80%,90%{opacity:1}100%{opacity:0}}
+
+/* more blueprint loaders: oil change, wheel torque (star pattern), serpentine belt */
+.bp .plug{animation:oPlug 6s ease-in infinite}
+.bp .drip{animation:oDrip 6s linear infinite;opacity:0}
+.bp .drip.d2{animation-delay:.25s}.bp .drip.d3{animation-delay:.5s}
+.bp .filter{animation:oFilter 6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.bp .bottle{animation:oBottle 6s ease-in-out infinite;transform-origin:150px 40px}
+.bp .stream{animation:oStream 6s linear infinite;opacity:0}
+.bp .level{animation:oLevel 6s ease-out infinite;transform-box:fill-box;transform-origin:bottom}
+@keyframes oPlug{0%,6%{transform:translateY(0);opacity:1}18%{transform:translateY(34px);opacity:1}24%,100%{opacity:0;transform:translateY(34px)}}
+@keyframes oDrip{0%,16%{opacity:0;transform:translateY(0)}17%{opacity:1}24%{opacity:1;transform:translateY(30px)}25%{opacity:0;transform:translateY(0)}26%{opacity:1}33%{opacity:1;transform:translateY(30px)}34%{opacity:0;transform:translateY(0)}35%{opacity:1}42%{opacity:1;transform:translateY(30px)}43%,100%{opacity:0}}
+@keyframes oFilter{0%,40%{transform:translateX(0) rotate(0)}46%{transform:translateX(26px) rotate(-90deg);opacity:.3}52%{transform:translateX(0) rotate(0);opacity:1}100%{transform:none}}
+@keyframes oBottle{0%,56%{opacity:0;transform:rotate(0)}60%{opacity:1;transform:rotate(0)}66%,78%{opacity:1;transform:rotate(-55deg)}84%{opacity:0;transform:rotate(0)}100%{opacity:0}}
+@keyframes oStream{0%,65%{opacity:0}67%,77%{opacity:1}79%,100%{opacity:0}}
+@keyframes oLevel{0%,64%{transform:scaleY(.08);opacity:1}80%,92%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+.bp .lug{opacity:0}
+.bp .lug.n1{animation:wLug1 6s infinite}.bp .lug.n2{animation:wLug2 6s infinite}.bp .lug.n3{animation:wLug3 6s infinite}.bp .lug.n4{animation:wLug4 6s infinite}.bp .lug.n5{animation:wLug5 6s infinite}
+@keyframes wLug1{0%,8%{opacity:0}12%,92%{opacity:1}100%{opacity:0}}
+@keyframes wLug2{0%,22%{opacity:0}26%,92%{opacity:1}100%{opacity:0}}
+@keyframes wLug3{0%,36%{opacity:0}40%,92%{opacity:1}100%{opacity:0}}
+@keyframes wLug4{0%,50%{opacity:0}54%,92%{opacity:1}100%{opacity:0}}
+@keyframes wLug5{0%,64%{opacity:0}68%,92%{opacity:1}100%{opacity:0}}
+.bp .ring{opacity:0;transform-box:fill-box;transform-origin:center}
+.bp .ring.n1{animation:wRing 6s infinite .6s}.bp .ring.n2{animation:wRing 6s infinite 1.44s}.bp .ring.n3{animation:wRing 6s infinite 2.28s}.bp .ring.n4{animation:wRing 6s infinite 3.12s}.bp .ring.n5{animation:wRing 6s infinite 3.96s}
+@keyframes wRing{0%{opacity:1;transform:scale(.4)}8%{opacity:0;transform:scale(1.9)}100%{opacity:0}}
+.bp .tire{animation:wTire 6s cubic-bezier(.2,.8,.2,1) infinite;transform-origin:150px 90px}
+@keyframes wTire{0%{opacity:0;transform:scale(.7) rotate(-40deg)}10%,92%{opacity:1;transform:none}100%{opacity:0}}
+.bp .belt{stroke-dasharray:528;animation:bBelt 6s ease-in-out infinite}
+@keyframes bBelt{0%,10%{stroke-dashoffset:528;opacity:1}55%,92%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.bp .crank{animation:bSpin 6s linear infinite;transform-box:fill-box;transform-origin:center}
+.bp .pul{animation:bSpin2 6s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes bSpin{0%,55%{transform:rotate(0)}100%{transform:rotate(540deg)}}
+@keyframes bSpin2{0%,55%{transform:rotate(0)}100%{transform:rotate(-900deg)}}
+.bp .tens{animation:bTens 6s ease-in-out infinite;transform-origin:206px 128px}
+@keyframes bTens{0%,8%{transform:rotate(-28deg)}14%,50%{transform:rotate(-28deg)}58%,100%{transform:rotate(0)}}
+.bp .prog{height:6px;background:#14273f;border-top:1px solid #1f3552}
+.bp .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5f86b8,#f2c14e);transition:width 1s linear}
+@media (prefers-reduced-motion:reduce){.bp *{animation:none!important;opacity:1!important;transform:none!important}}
+
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(110px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;min-height:100dvh}
+h1{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.2;margin:0;overflow-wrap:anywhere}
+h2{font-size:15px;font-weight:500;color:var(--soft);margin:0 0 2px}
+p{margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button,.btn{min-height:48px;border-radius:12px;border:1px solid var(--edge);background:transparent;padding:0 16px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);touch-action:manipulation}
+button:disabled{opacity:.5;cursor:default}
+.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.text{border-color:transparent;color:var(--soft);font-weight:500;padding:0 8px}
+input,textarea{width:100%;min-height:52px;background:var(--s1);border:1px solid var(--edge);border-radius:12px;padding:12px 14px;font-size:16px}
+textarea{resize:vertical;min-height:110px}
+::placeholder{color:var(--soft)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+label{display:block;font-size:14px;color:var(--soft);margin-bottom:6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.soft{color:var(--soft)}.small{font-size:15px}.b{font-weight:600}
+.err{color:var(--bad)}
+.num{font-variant-numeric:tabular-nums}
+.job{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.job .when{width:76px;flex-shrink:0;white-space:nowrap;font-size:15px;color:var(--soft)}
+.grow{flex:1}
+.box{background:var(--s1);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.warn{border:1px solid var(--soon);border-radius:12px;padding:12px 14px}
+.line{padding:12px 0;border-bottom:1px solid var(--line)}
+.back{min-height:44px;display:inline-flex;align-items:center;color:var(--soft);text-decoration:none}
+.item{padding:10px 0;border-bottom:1px solid var(--line)}
+.name{border:0;background:none;padding:0;min-height:46px;text-align:left;display:block;font-weight:600;flex:1;overflow-wrap:anywhere;border-radius:6px}
+.name small{display:block;font-size:14px;font-weight:400;color:var(--soft)}
+.opts{display:flex;gap:6px;flex-shrink:0}
+.opts button{width:52px;min-height:46px;padding:0;border-radius:10px;font-size:14px}
+.opts [data-s=Green][aria-pressed=true],.tag.Green{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.opts [data-s=Yellow][aria-pressed=true],.tag.Yellow{background:var(--soon);border-color:var(--soon);color:var(--bg)}
+.opts [data-s=Red][aria-pressed=true],.tag.Red{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+.tag{min-width:52px;text-align:center;border-radius:8px;padding:6px 8px;font-weight:600;font-size:14px;background:var(--s2);flex-shrink:0}
+.more{display:flex;flex-direction:column;gap:10px;padding:8px 0 10px}
+.pics{display:flex;gap:8px;flex-wrap:wrap}
+.pic{position:relative;width:84px;height:84px;padding:0;border-radius:10px;overflow:hidden;background:var(--s2)}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic span{position:absolute;inset:auto 0 0;background:#0c0d0fcc;font-size:12px;font-weight:500;padding:2px}
+.foot{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:12px 20px calc(14px + env(safe-area-inset-bottom));z-index:3}
+.foot>div{max-width:520px;margin:0 auto;display:flex;gap:10px}
+.foot button,.foot .btn{flex:1;min-height:54px}
+#note{position:fixed;inset:auto 12px calc(92px + env(safe-area-inset-bottom));max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;z-index:9;font-weight:500}
+dialog{width:min(100% - 24px,560px);max-height:92dvh;background:var(--s1);color:var(--ink);border:1px solid var(--edge);border-radius:14px;padding:12px}
+dialog::backdrop{background:#000c}
+dialog img{width:100%;max-height:68dvh;object-fit:contain;display:block;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main id="app" aria-live="off"><p class="soft">Loading…</p></main>
+<div id="note" role="status" hidden></div>
+<dialog id="viewer" aria-label="Photo"></dialog>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s), app = $("#app");
+let me = null, view = 0;
+const state = { job: null, insp: null, open: null, heard: null, draft: "" };
+
+/* ---- small helpers: all text goes in as text, never as HTML ---- */
+function h(tag, attrs, ...kids) {
+  const [name, ...cls] = tag.split("."), el = document.createElement(name || "div");
+  if (cls.length) el.className = cls.join(" ");
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else if (k in el && k !== "list" && typeof v !== "string") el[k] = v; else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k);
+  return el;
+}
+const show = (...kids) => { app.replaceChildren(...kids.flat().filter(Boolean)); };
+let noteT; function say(text, ms = 4000) { const n = $("#note"); n.textContent = text; n.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { n.hidden = true; }, ms); }
+const money = (n) => "$" + Number(n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+const hours = (n) => (Math.round(n * 10) / 10) + " h";
+const LABEL = { Green: "OK", Yellow: "Soon", Red: "Fail", NotApplicable: "N/A" };
+
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch("/tech/api/" + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw Object.assign(new Error("No signal. Try again in a moment."), { offline: true }); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "login" && !path.startsWith("setup")) { me = null; login(); throw Object.assign(new Error("Please sign in again."), { status: 401 }); }
+  if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong. Try again."), { status: r.status, code: d.code });
+  return d;
+}
+
+/* ---- outbox: changes wait on the phone until the server has them ---- */
+let dbp; const mem = new Map();
+function db() {
+  return dbp ??= new Promise((ok) => {
+    try {
+      const r = indexedDB.open("tj-tech", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("out", { keyPath: "key" });
+      r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
+    } catch { ok(null); }
+  });
+}
+async function box(mode, fn) {
+  const d = await db(); if (!d) return fn(null);
+  return new Promise((ok, no) => { const t = d.transaction("out", mode), q = fn(t.objectStore("out")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
+}
+const outAll = async () => ((await box("readonly", (s) => s ? s.getAll() : null)) || [...mem.values()]).sort((a, b) => a.at - b.at);
+const outPut = async (x) => { try { await box("readwrite", (s) => s ? s.put(x) : void mem.set(x.key, x)); } catch { mem.set(x.key, x); } };
+const outGet = async (key) => (await outAll()).find((x) => x.key === key);
+const outDel = async (key) => { mem.delete(key); await box("readwrite", (s) => s && s.delete(key)); };
+let sending = null, pending = 0;
+async function count() { pending = (await outAll()).length; const el = $("#pending"); if (el) el.textContent = pending ? `Saving ${pending}…` : "Saved"; }
+function flush() {
+  sending ??= (async () => {
+    for (;;) {
+      const next = (await outAll())[0]; if (!next || !me || me.mustChange) break;
+      try {
+        const r = await api(next.path, next.body);
+        const now = await outGet(next.key);
+        if (now && now.v === next.v) await outDel(next.key); // changed again while sending: send the newer one too
+        if (next.path === "item" || next.path === "item/new") merged(r);
+        if (next.path === "photo") photoSaved(next.body);
+      } catch (e) {
+        if (e.offline || !e.status || e.status >= 500 && e.status !== 507 || e.status === 429 || e.status === 401) { const el = $("#pending"); if (el) el.textContent = `${(await outAll()).length} waiting to save`; if (!e.offline && e.status !== 401) say("Shopmonkey is slow to answer. Your work is kept on this phone."); break; }
+        await outDel(next.key); say(`${next.label} wasn't saved: ${e.message}`, 9000);
+      }
+      await count();
+    }
+  })().catch(() => {}).finally(() => { sending = null; });
+  return sending;
+}
+async function queue(key, path, body, label) { const had = await outGet(key); await outPut({ key, path, body, label, at: had ? had.at : Date.now(), v: Math.random() }); await count(); void (sending ? sending.then(flush) : flush()); }
+addEventListener("online", flush); setInterval(async () => { if ((await outAll()).length) flush(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) flush(); });
+
+/* ---- sign in ---- */
+function login() {
+  view++;
+  const err = h("p.err.small", { role: "alert" });
+  show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
+    try { me = await api("login", { email: f.u.value, password: f.p.value }); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+  } }, h("img", { src: "/tech/logo.png", alt: "TJ Auto Group", width: "640", height: "319", style: "width:min(220px,60vw);height:auto;display:block;margin:0 auto 4px" }), h("h1", { style: "text-align:center" }, "Tech tool"),
+  h("div", {}, h("label", { for: "u" }, "Shopmonkey email"), h("input", { id: "u", name: "u", type: "email", autocomplete: "username", autocapitalize: "none", required: true })),
+  h("div", {}, h("label", { for: "p" }, "Password"), h("input", { id: "p", name: "p", type: "password", autocomplete: "current-password", required: true })),
+  h("button.main", { type: "submit" }, "Sign in"), err, h("p.soft.small", {}, "First time, or forgot your password? Ask the office for a sign-in link.")));
+}
+async function setup(token) {
+  const v = ++view, err = h("p.err.small", { role: "alert" }); show(h("p.soft", {}, "Checking your link…"));
+  let who; try { who = await api("setup/check", { token }); } catch (e) { if (v === view) show(h("h1", { style: "margin-top:14vh" }, "This link doesn't work"), h("p", {}, e.message), h("button", { onclick: () => { location.hash = "#/"; } }, "Go to sign in")); return; }
+  if (v !== view) return;
+  show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
+    try { me = await api("setup", { token, password: f.p.value }); history.replaceState(null, "", "/tech#/"); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+  } }, h("h1", {}, "Hi " + who.name.split(" ")[0]), h("p.soft", {}, "Choose a password for the tech tool. Don't reuse your Shopmonkey one."),
+  h("div", {}, h("label", { for: "u" }, "Shopmonkey email"), h("input", { id: "u", name: "u", type: "email", autocomplete: "username", value: who.email, readonly: true })),
+  h("div", {}, h("label", { for: "p" }, "New password, 6 characters or more"), h("input", { id: "p", name: "p", type: "password", autocomplete: "new-password", minlength: "6", required: true })),
+  h("button.main", { type: "submit" }, "Save and open"), err));
+}
+
+function newPassword() {
+  view++; const err = h("p.err.small", { role: "alert" });
+  show(h("form", { style: "margin:14vh 0 auto;display:flex;flex-direction:column;gap:16px", onsubmit: async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"); b.disabled = true; err.textContent = "";
+    try { me = await api("password", { password: f.p.value }); route(); flush(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+  } }, h("h1", {}, "Hi " + (me.name.split(" ")[0] || "there")), h("p.soft", {}, "Choose your own password. You only do this once, and this phone stays signed in."),
+  h("div", {}, h("label", { for: "p" }, "New password, 6 characters or more"), h("input", { id: "p", name: "p", type: "password", autocomplete: "new-password", minlength: "6", required: true })),
+  h("button.main", { type: "submit" }, "Save and open"), err));
+}
+
+/* ---- time clock ---- */
+let clk = null;
+const ran = () => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(clk.since)) / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
+setInterval(() => { if (clk) document.querySelectorAll(".ran").forEach((x) => { x.textContent = ran(); }); }, 10000);
+function choose(text, ...opts) {
+  return new Promise((ok) => {
+    const d = $("#viewer"), end = (x) => { d.onclose = null; d.close(); ok(x); }; d.onclose = () => ok(null);
+    d.setAttribute("aria-label", "Clock on"); d.replaceChildren(h("p", { style: "padding:8px 6px 16px;font-weight:600" }, text), h("div", { style: "display:flex;flex-direction:column;gap:10px" }, opts.map(([label, val], n) => h(n ? "button" : "button.main", { onclick: () => end(val) }, label)), h("button.text", { onclick: () => end(null) }, "Cancel")));
+    d.showModal();
+  });
+}
+async function clockOn(id, serviceId, opt = {}) {
+  try { const r = await api("clock/on", { orderId: id, serviceId, ...opt }); clk = r.clock; say(r.warning || "Clocked on"); return true; }
+  catch (e) {
+    if (e.code === "assigned") { const mode = await choose(e.message, ["Take it over", "take"], ["Help out, leave it with them", "help"]); return mode ? clockOn(id, serviceId, { ...opt, mode }) : false; }
+    if (e.code === "active") return (await choose(e.message + " Switch to this one?", ["Switch", true])) ? clockOn(id, serviceId, { ...opt, swap: true }) : false;
+    say(e.message, 8000); return false;
+  }
+}
+async function clockOff() { try { await api("clock/off", {}); clk = null; say("Clocked off"); return true; } catch (e) { say(e.message, 8000); return false; } }
+function clockCard(done) {
+  if (!clk) return null;
+  return h("div", { style: "background:var(--ink);color:var(--bg);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px" },
+    h("div.row", { style: "align-items:flex-start" }, h("div", {}, h("div.small", { style: "color:#4b4f58" }, clk.number ? "Clocked on, RO " + clk.number : "Clocked in"), h("div", { style: "font-size:18px;font-weight:600" }, clk.vehicle || "Shop time")), h("div.num.ran", { style: "font-size:26px;font-weight:600;line-height:1.2" }, ran())),
+    h("div", { style: "display:flex;gap:10px" }, clk.orderId && h("a.btn", { href: "#/job/" + clk.orderId, style: "flex:1;background:var(--bg);border-color:var(--bg)" }, "Open job"),
+      h("button", { style: "flex:1;color:var(--bg)", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await clockOff()) done(); else b.disabled = false; } }, "Clock off")));
+}
+
+/* ---- today ---- */
+function jobRow(j) {
+  const insp = j.inspection === "Completed" ? "Inspection done" : j.inspection === "NotCompleted" ? "Inspection started" : "";
+  const inside = [h("span.when.num", {}, j.earlier ? "Since " + new Date(j.start).toLocaleDateString("en-CA", { weekday: "short" }) : clock(j.start)),
+    h("span.grow", {}, h("span.b", { style: "display:block" }, j.vehicle), h("span.soft.small", { style: "display:block;overflow-wrap:anywhere" }, [j.first, j.title].filter(Boolean).join(", ")), (insp || j.techs.length > 0) && h("span.soft.small", { style: "display:block" }, [j.techs.join(" and "), insp].filter(Boolean).join(", "))),
+    h("span.soft.small.num", { style: "text-align:right" }, j.id ? "RO " + j.number : "No RO yet", j.hours ? h("span", { style: "display:block" }, hours(j.hours)) : "")];
+  return j.id ? h("a.job", { href: "#/job/" + j.id }, inside) : h("div.job", {}, inside);
+}
+/* ---- daily labour goal: the shop's progress and the tech's own ---- */
+function goalCard() {
+  const box = h("section", { style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px", "aria-live": "polite" }, h("p.soft.small", {}, "Today's goal…"));
+  const $ = (n) => "$" + Math.round(n).toLocaleString("en-CA"), hh = (n) => (Math.round(n * 10) / 10) + " h";
+  const bar = (pct, color) => h("div", { style: "height:12px;border-radius:8px;background:var(--line);overflow:hidden" }, h("i", { style: `display:block;height:100%;width:${Math.min(100, pct)}%;background:${pct >= 100 ? "linear-gradient(90deg,#ff9f43,#ffd166)" : color};border-radius:8px;transition:width .8s` }));
+  api("goal").then((g) => {
+    const m = g.mine, kids = [h("div.row", {}, h("span.b", {}, "Shop today"), h("span.num.small", {}, $(g.done) + " of " + $(g.goal))), bar(g.goal ? 100 * g.done / g.goal : 0, "var(--ok)")];
+    if (m) kids.push(h("div.row", { style: "margin-top:4px" }, h("span.b", {}, "You"), h("span.num.small", {}, $(m.done) + " of " + $(g.perTech))), bar(m.pct, "#4ea3ff"),
+      h("p.small", { style: m.hitGoal ? "color:#ff9f43;font-weight:600" : m.hitMinimum ? "color:var(--ok)" : "color:var(--soft)" },
+        m.hitGoal ? "Goal hit 🔥 Nice work." : m.hitMinimum ? "Minimum ✓ " + hh((g.perTech - m.done) / g.rate) + " more to the goal." : hh((g.minPerTech - m.done) / g.rate) + " to your minimum, " + hh((g.perTech - m.done) / g.rate) + " to the goal" + (m.booked ? " · " + hh(m.booked) + " on your board" : "") + "."));
+    else kids.push(h("p.soft.small", {}, hh(g.hoursLeft) + " of labour left to the shop's goal."));
+    box.replaceChildren(...kids);
+  }).catch(() => box.remove());
+  return box;
+}
+async function today() {
+  const v = ++view, list = h("div", { style: "display:flex;flex-direction:column;gap:22px" }, h("p.soft", {}, "Loading today's jobs…")), err = h("p.err.small", { role: "alert" });
+  const found = h("div", { style: "display:flex;flex-direction:column;gap:10px" });
+  const pastRow = (j) => h("a.job", { href: "#/job/" + j.id },
+    h("span.grow", {}, h("span.b", { style: "display:block" }, j.vehicle), h("span.soft.small", { style: "display:block;overflow-wrap:anywhere" }, [j.customer, j.status === "Invoice" ? "Invoiced" : j.status === "RepairOrder" ? "Work order" : j.status].filter(Boolean).join(", "))),
+    h("span.soft.small.num", { style: "text-align:right" }, "RO " + j.number, h("span", { style: "display:block" }, j.date ? new Date(j.date).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "")));
+  const showList = (title, jobs, empty) => found.replaceChildren(h("div.row", {}, h("h2", {}, title), h("button.text", { onclick: () => found.replaceChildren() }, "Close")), ...(jobs.length ? jobs.map(pastRow) : [h("p.soft", {}, empty)]));
+  const week = async (which, b) => { b.disabled = true; try { const r = await api("recent?week=" + which); showList(which === "last" ? "Last week" : "This week", r.jobs, "No jobs found for that week."); } catch (x) { err.textContent = x.message; } b.disabled = false; };
+  const go = async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector("button"), q = f.q.value.trim(); err.textContent = ""; b.disabled = true; b.textContent = "Looking…";
+    try {
+      if (/^#?\d+$/.test(q)) { const r = await api("find?q=" + encodeURIComponent(q.replace("#", ""))); location.hash = "#/job/" + r.id; }
+      else { const r = await api("search?q=" + encodeURIComponent(q)); if (r.jobs.length === 1) location.hash = "#/job/" + r.jobs[0].id; else showList("Matches for “" + q + "”", r.jobs, "Nothing found. Try the last name, or the model like “civic”."); }
+    } catch (x) { err.textContent = x.message; }
+    b.disabled = false; b.textContent = "Find";
+  };
+  show(h("img", { src: "/tech/logo.png", alt: "TJ Auto Group", width: "640", height: "319", style: "width:min(160px,42vw);height:auto;display:block;margin:4px auto 0" }), h("div.row", {}, h("h1", {}, "Today"), me.role === "advisor" && h("button.text", { style: "margin-left:auto", onclick: login }, "Tech sign-in"), h("button.text", { onclick: async () => { if ((await outAll()).length && !confirm("Some work hasn't saved yet. Sign out anyway?")) return; await api("logout", {}).catch(() => {}); if (me && me.role === "advisor") location.href = "/app"; else { me = null; login(); } } }, me.role === "advisor" ? "Estimator" : "Sign out")),
+    goalCard(),
+    h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", "aria-label": "RO number, customer or vehicle", placeholder: "RO #, customer or vehicle", required: true, autocomplete: "off" }), h("button.main", { type: "submit" }, "Find")), err,
+    h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: (e) => week("this", e.currentTarget) }, "This week"), h("button", { style: "flex:1", onclick: (e) => week("last", e.currentTarget) }, "Last week")),
+    found, h("div", { id: "clk" }), list);
+  const drawClock = () => { const c = $("#clk"); if (c && v === view) { c.replaceChildren(...[clockCard(drawClock)].filter(Boolean)); c.hidden = !clk; } };
+  drawClock(); if (me.linked) api("clock").then((r) => { clk = r.clock; drawClock(); }).catch(() => {});
+  const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setHours(23, 59, 59, 999);
+  try {
+    const d = await api(`today?from=${encodeURIComponent(a.toISOString())}&to=${encodeURIComponent(b.toISOString())}`); if (v !== view) return;
+    const part = (t, xs) => xs.length && h("section", {}, h("h2", {}, t), xs.map(jobRow));
+    const parts = [me.linked && part("Your jobs", d.mine), part("No tech assigned", d.open), part(me.linked ? "Other techs" : "Assigned", d.others)].filter(Boolean);
+    list.replaceChildren(...(parts.length ? parts : [h("p.soft", {}, "Nothing on the calendar today. Open a job by its RO number.")]));
+  } catch (e) { if (v === view) list.replaceChildren(h("p.err", {}, e.message), h("button", { onclick: today }, "Try again")); }
+}
+
+/* ---- one job ---- */
+async function loadJob(id) {
+  const j = await api("job?id=" + id);
+  for (const o of await outAll()) { // put unsaved changes from this phone back on top
+    if (o.body.orderId !== id) continue;
+    if (o.path === "item") for (const i of j.inspections) for (const it of i.items) if (it.id === o.body.itemId) { if (o.body.status) it.status = o.body.status; it.note = o.body.note; }
+    if (o.path === "item/new") for (const i of j.inspections) if (i.id === o.body.inspectionId && !i.items.some((x) => x.name.toLowerCase() === o.body.name.toLowerCase())) i.items.push({ id: o.key, name: o.body.name, status: o.body.status, note: o.body.note, pending: true });
+    if (o.path === "photo" && !j.photos.some((p) => p.id === o.body.id)) j.photos.push({ id: o.body.id, itemId: o.body.itemId, mine: true, local: "data:image/jpeg;base64," + o.body.data });
+  }
+  state.job = j; return j;
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+/* ---- safety recalls for the vehicle (NHTSA, by year/make/model) ---- */
+function recallCard(orderId) {
+  const box = h("section", { "aria-live": "polite" });
+  api(`recalls?orderId=${encodeURIComponent(orderId)}`).then((r) => {
+    if (!r.recalls.length) { box.replaceChildren(h("p.soft.small", {}, "No safety recalls on file for this model (" + r.source + ").")); return; }
+    const urgent = r.recalls.filter((x) => x.parkIt || x.parkOutside);
+    box.replaceChildren(h("details", { style: `border:2px solid ${urgent.length ? "var(--bad)" : "var(--soon)"};border-radius:14px;padding:12px 14px` },
+      h("summary", { style: "cursor:pointer;font-weight:700;color:" + (urgent.length ? "var(--bad)" : "var(--soon)") },
+        (urgent.length ? "⚠ DO NOT DRIVE recall · " : "⚠ ") + r.recalls.length + " safety recall" + (r.recalls.length === 1 ? "" : "s") + " for this model"),
+      h("p.soft.small", { style: "margin:6px 0 0" }, "From " + r.source + ". Recalls are fixed free at the dealer; they confirm by VIN whether this car's was already done."),
+      r.recalls.map((x) => h("div", { style: "padding:10px 0;border-top:1px solid var(--line);margin-top:8px;display:flex;flex-direction:column;gap:3px" },
+        h("span.b", {}, (x.parkIt ? "DO NOT DRIVE · " : x.parkOutside ? "PARK OUTSIDE · " : "") + x.component),
+        h("span.small", {}, x.summary), x.remedy && h("span.small.soft", {}, "Fix: " + x.remedy), h("span.small.soft", {}, "Campaign " + x.campaign + (x.date ? " · " + x.date : ""))))));
+  }).catch(() => box.remove());
+  return box;
+}
+async function jobView(id) {
+  const v = ++view; show(h("a.back", { href: "#/" }, "Back to today"), h("p.soft", {}, "Opening the job…"));
+  let j; const ck = me.linked ? api("clock").then((r) => { clk = r.clock; }).catch(() => {}) : null;
+  try { j = await loadJob(id); await ck; } catch (e) { if (v === view) show(h("a.back", { href: "#/" }, "Back to today"), h("p.err", {}, e.message), h("button", { onclick: () => jobView(id) }, "Try again")); return; }
+  if (v !== view) return;
+  const err = h("p.err.small", { role: "alert" });
+  const insp = j.inspections.map((i) => {
+    const n = i.items.filter((x) => x.status).length;
+    return h("a.btn.main", { href: `#/insp/${j.id}/${i.id}`, style: "min-height:60px;justify-content:space-between" }, h("span", {}, i.name), h("span.num", { style: "font-weight:500" }, i.completed ? "Done" : `${n} of ${i.items.length}`));
+  });
+  const real = j.services.filter((s) => !s.recommended && !s.declined), rec = j.services.filter((s) => s.recommended && !s.declined);
+  const onIt = (s) => clk && clk.orderId === j.id && (clk.serviceId === s.id || s.laborIds.includes(clk.laborId));
+  const press = (label, main, fn) => h(main ? "button.main" : "button", { style: "min-width:116px", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await fn()) jobView(id); else b.disabled = false; } }, label);
+  const tapJob = async (s) => {
+    if (!me.linked) { const x = await choose("Sign in as a tech to clock on. You're using the office login, which has no Shopmonkey name attached.", ["Sign in as a tech", true]); if (x) login(); return; }
+    if (onIt(s) ? (await choose(`Clock off ${s.name}?`, ["Clock off", true])) && (await clockOff()) : (await choose(`Clock on to ${s.name}?`, ["Clock on", true])) && (await clockOn(j.id, s.id))) jobView(id);
+  };
+  const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, j.canEdit && !s.recommended ? h("button.name", { style: "min-height:0", onclick: () => tapJob(s) }, s.name) : h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
+    h("div.soft.small.num", {}, [hours(s.hours) + " quoted", s.techs.join(" and ")].filter(Boolean).join(", ")), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
+    s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")),
+    h("a.btn", { href: `#/guide/${j.id}/${s.id}`, style: "margin-top:10px;min-height:44px" }, "Step-by-step guide"),
+    s.wiring && h("a.btn", { href: `#/wiring/${j.id}/${s.id}`, style: "margin-top:8px;min-height:44px" }, "Wiring diagram"),
+    j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => me.linked ? clockOn(j.id, s.id) : tapJob(s).then(() => false))));
+  show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
+    h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
+    j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
+    recallCard(j.id),
+    j.canEdit && mustLeft(j).length > 0 && h("p.warn.small", {}, "Before you start: " + mustLeft(j).map((m) => m.label.toLowerCase()).join(", ") + "."),
+    insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
+    insp.length > 0 && j.canEdit && !j.inspectionProblem && h("button", { style: "min-height:54px", onclick: () => pick(j, true) }, "+ Add another inspection"),
+    j.inspectionProblem && h("p.err.small", {}, j.inspectionProblem), err,
+    h("section", {}, h("h2", {}, "Work on this job"), real.length ? real.map(line) : h("p.soft", {}, "Nothing added yet."),
+      me.linked && j.canEdit && real.some((s) => s.waiting) && h("button", { style: "margin-top:12px;width:100%", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await api("assign", { orderId: j.id }); say("Assigned to you"); jobView(id); } catch (x) { say(x.message, 8000); b.disabled = false; } } }, "Assign this job to me")),
+    rec.length > 0 && h("section", {}, h("h2", {}, "Recommended"), rec.map(line)),
+    j.total != null && h("div.row.b", {}, h("span", {}, "Total with tax"), h("span.num", {}, money(j.total))));
+  scrollTo(0, 0);
+}
+async function pick(j, another = false) {
+  const v = ++view; const back = h("button.text", { style: "align-self:flex-start", onclick: () => jobView(j.id) }, "Back to job"), err = h("p.err.small", { role: "alert" });
+  show(back, h("h1", {}, another ? "Add which inspection?" : "Which inspection?"), h("p.soft", {}, "Loading your templates…"));
+  let list = []; try { list = (await api("templates")).templates; } catch { err.textContent = "Shopmonkey's templates didn't load. You can use the basic check."; }
+  if (v !== view) return;
+  const go = async (t, b) => { app.querySelectorAll("button").forEach((x) => { x.disabled = true; }); b.textContent = "Starting…";
+    try { const i = await api("start", { orderId: j.id, templateId: t, another }); state.job = null; location.hash = `#/insp/${j.id}/${i.id}`; } catch (e) { await pick(j, another); app.append(h("p.err", { role: "alert" }, e.message)); } };
+  show(back, h("h1", {}, another ? "Add which inspection?" : "Which inspection?"), another && h("p.soft.small", {}, "It's added to RO " + j.number + " alongside the inspection already there."), h("div", { style: "display:flex;flex-direction:column;gap:10px" },
+    list.map((t) => h("button", { style: "min-height:60px;justify-content:space-between;text-align:left", onclick: (e) => go(t.id, e.currentTarget) }, h("span", {}, t.name), t.items ? h("span.soft.num", { style: "font-weight:400" }, t.items + " items") : "")),
+    h("button", { style: "min-height:60px;justify-content:space-between", onclick: (e) => go(undefined, e.currentTarget) }, h("span", {}, "Basic check"), h("span.soft.num", { style: "font-weight:400" }, "8 items"))), err);
+}
+
+/* ---- every-car checklist (shop rule: on every vehicle, before the job) ---- */
+const MUST = [
+  { key: "dash", label: "Photo of the dash cluster", why: "Shows any warning lights before we start. The photo also reads the mileage.", auto: () => false },
+  { key: "brakes", label: "Check brakes and tires", why: "Pad/shoe thickness, tread depth, tire condition", auto: (j) => { const set = (re) => j.inspections.some((i) => i.items.some((it) => re.test(it.name) && it.status && it.status !== "None")); return set(/brake|pad|rotor|shoe/i) && set(/tire|tread/i); } },
+  { key: "miles", label: "Record the mileage", why: "Odometer reading as it came in", auto: () => false },
+];
+const mustKey = (j) => "tj-must-" + j.id;
+function mustGet(j) { try { return JSON.parse(localStorage.getItem(mustKey(j)) || "{}"); } catch { return {}; } }
+function mustSet(j, v) { try { localStorage.setItem(mustKey(j), JSON.stringify(v)); } catch { /* private mode */ } }
+function mustLeft(j) { const v = mustGet(j); return MUST.filter((m) => !v[m.key] && !m.auto(j)); }
+// Snap the dash: reads the odometer and warning lights, then the tech confirms the mileage before it saves.
+function dashButton(j, refresh) {
+  const file = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+  const btn = h("button", { type: "button", style: "margin-top:8px", onclick: () => file.click() }, "Snap the dash");
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0]; file.value = "";
+    if (!f) return;
+    btn.disabled = true; btn.textContent = "Reading the dash…";
+    try {
+      const data = (await shrink(f)).split(",")[1];
+      const r = await api("dash", { orderId: j.id, id: uuid(), data });
+      const v = mustGet(j); v.dash = true; v.lights = r.lights || []; v.reading = r; mustSet(j, v);
+      refresh();
+    } catch (e) { say(e.message, 6000); btn.disabled = false; btn.textContent = "Snap the dash"; }
+  });
+  return h("div", {}, btn, file);
+}
+function mileageBox(j, refresh) {
+  const v = mustGet(j), r = v.reading || {};
+  const inp = h("input", { type: "number", inputmode: "numeric", value: r.odometer ? String(r.odometer) : "", placeholder: "Odometer", "aria-label": "Mileage", style: "min-height:44px;max-width:160px" });
+  const unit = h("select", { "aria-label": "Unit", style: "min-height:44px" }, h("option", { value: "km" }, "km"), h("option", { value: "mi" }, "mi"));
+  unit.value = r.unit === "mi" ? "mi" : "km";
+  const go = h("button.main", { type: "button", onclick: async () => {
+    const n = Math.round(Number(inp.value));
+    if (!(n > 0)) { say("Type the mileage first."); return; }
+    go.disabled = true; go.textContent = "Saving…";
+    try { await api("mileage", { orderId: j.id, mileage: n, unit: unit.value }); const nv = mustGet(j); nv.miles = true; nv.savedMiles = n + " " + unit.value; mustSet(j, nv); say("Mileage saved to Shopmonkey"); refresh(); }
+    catch (e) { say(e.message, 6000); go.disabled = false; go.textContent = "Save mileage"; }
+  } }, "Save mileage");
+  return h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px" }, inp, unit, go,
+    r.unsure && h("span.soft.small", { style: "flex-basis:100%" }, "Check it: " + r.unsure),
+    r.odometer && h("span.soft.small", { style: "flex-basis:100%" }, "Read from the dash photo. Fix it if it's wrong, then save."));
+}
+function mustCard(j) {
+  const v = mustGet(j), left = mustLeft(j);
+  const card = h("div", { class: left.length ? "warn" : "box", role: "group", "aria-label": "Every car" },
+    h("div.row", {}, h("b", {}, "Every car, every time"), h("span.soft.small", {}, left.length ? left.length + " to do" : "All done")),
+    MUST.map((m) => {
+      const done = Boolean(v[m.key]) || m.auto(j);
+      const refresh = () => card.replaceWith(mustCard(j));
+      const extra = m.key === "dash" ? (v.lights ? h("div.small", { style: "margin-top:6px" }, v.lights.length ? "Lights on: " + v.lights.join(", ") : "No warning lights seen.") : null)
+        : m.key === "miles" ? (v.savedMiles ? h("div.small.soft", { style: "margin-top:6px" }, "Saved: " + v.savedMiles) : v.reading || !done ? mileageBox(j, refresh) : null) : null;
+      return h("div", { style: "padding:10px 0" },
+        h("label", { style: "display:flex;gap:12px;align-items:flex-start;min-height:44px;cursor:pointer" },
+          h("input", { type: "checkbox", style: "width:24px;height:24px;flex-shrink:0;margin-top:2px", checked: done, onchange: (e) => { const nv = mustGet(j); nv[m.key] = e.target.checked; mustSet(j, nv); refresh(); } }),
+          h("span", {}, h("span.b", {}, m.label), h("span.soft.small", { style: "display:block" }, m.why))),
+        h("div", { style: "margin-left:36px" }, extra, m.key === "dash" && j.canEdit && dashButton(j, refresh)));
+    }));
+  return card;
+}
+
+/* ---- inspection ---- */
+const cur = () => state.job && state.job.inspections.find((i) => i.id === state.insp);
+function merged(r) { // server's answer: keep anything changed on this phone since
+  const i = cur(); if (!i || i.id !== r.id) return;
+  const was = i.completed; i.completed = r.completed;
+  const known = new Set(i.items.map((x) => x.id)), names = new Set(r.items.map((x) => x.name.toLowerCase()));
+  const fresh = r.items.filter((x) => !known.has(x.id));
+  if (fresh.length || i.items.some((x) => x.pending && names.has(x.name.toLowerCase()))) { i.items = i.items.filter((x) => !(x.pending && names.has(x.name.toLowerCase()))).concat(fresh); const l = $("#items"); if (l) l.replaceChildren(...i.items.map(itemEl)); }
+  if (!was && r.completed) { say("All checked. Marked complete in Shopmonkey."); }
+  if (location.hash.startsWith("#/insp/")) head();
+}
+function photoSaved(b) { if (state.job && state.job.id === b.orderId) { const p = state.job.photos.find((x) => x.id === b.id); if (p) p.saved = true; } }
+function save(it) { return queue("item:" + it.id, "item", { orderId: state.job.id, inspectionId: state.insp, itemId: it.id, status: it.status, note: it.note }, it.name); }
+function addNew(name, status, note) { return queue("new:" + uuid(), "item/new", { orderId: state.job.id, inspectionId: state.insp, name, status, note }, name); }
+async function addAsk() {
+  const d = $("#viewer"), n = h("input", { id: "nn", placeholder: "Oil pan, front brakes…", maxlength: "80" }), t = h("textarea", { id: "nt", placeholder: "What did you find?", style: "min-height:76px" }), err = h("p.err.small", { role: "alert" });
+  const go = async (s) => {
+    const name = n.value.trim(); if (!name) { err.textContent = "Give it a name first."; n.focus(); return; }
+    const i = cur(); d.close();
+    if (!i.items.some((x) => x.name.toLowerCase() === name.toLowerCase())) i.items.push({ id: "new:" + name, name, status: s, note: t.value.trim(), pending: true });
+    $("#items").replaceChildren(...i.items.map(itemEl)); head(); await addNew(name, s, t.value.trim());
+  };
+  d.onclose = null; d.setAttribute("aria-label", "Add something else");
+  d.replaceChildren(h("div", { style: "display:flex;flex-direction:column;gap:12px;padding:6px" }, h("div", {}, h("label", { for: "nn" }, "What is it?"), n), h("div", {}, h("label", { for: "nt" }, "Note"), t), err,
+    h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button.tag." + s, { style: "flex:1;width:auto;min-height:52px", onclick: () => go(s) }, LABEL[s]))), h("button.text", { onclick: () => d.close() }, "Cancel")));
+  d.showModal();
+}
+function head() {
+  const i = cur(), done = i.items.filter((x) => x.status).length, bad = i.items.filter((x) => x.status === "Yellow" || x.status === "Red");
+  const c = $("#prog"); if (c) c.textContent = i.completed ? "Done" : `${done} of ${i.items.length}`;
+  const f = $("#sum"); if (!f) return;
+  const nopic = bad.filter((x) => !state.job.photos.some((p) => p.itemId === x.id)).length;
+  f.replaceChildren(...[state.job.canEdit && h("button", { style: "width:100%;margin-bottom:14px", onclick: addAsk }, "Add something else"),
+    h("p.soft.small", {}, (i.completed ? "Marked complete. " : "Marked complete when every item is checked. ") + (bad.length ? "Fail and Soon items are priced onto the estimate about a minute after your last change." : "Saves as you go.")),
+    nopic > 0 && h("p.small", { style: "margin-top:6px" }, `${nopic} ${nopic === 1 ? "item needs" : "items need"} a photo.`)].filter(Boolean));
+}
+function itemEl(it) {
+  const j = state.job, el = h("div.item", { "data-i": it.id });
+  const draw = () => {
+    const pics = j.photos.filter((p) => p.itemId === it.id), open = state.open === it.id;
+    const sub = [it.status === "NotApplicable" && "N/A", it.note, pics.length && `${pics.length} photo${pics.length > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    const set = (s) => { it.status = s; if (s === "Yellow" || s === "Red") state.open = it.id; save(it); redraw(); head(); };
+    el.replaceChildren(...[h("div.row", {}, h("button.name", { "aria-expanded": String(open), onclick: () => { if (it.pending) return; state.open = open ? null : it.id; redraw(); } }, it.name, h("small", {}, it.pending ? "Saving…" : sub || (it.status ? "Add a note or photo" : "Not checked"))),
+      h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button", { "data-s": s, "aria-pressed": String(it.status === s), "aria-label": `${it.name}: ${LABEL[s]}`, disabled: !j.canEdit || it.pending, onclick: () => set(s) }, LABEL[s])))),
+      open && h("div.more", {}, h("div", {}, h("label", { for: "n" + it.id }, "Note"), h("textarea", { id: "n" + it.id, value: null, disabled: !j.canEdit, placeholder: "What did you find?", style: "min-height:76px", oninput: (e) => { it.note = e.target.value; clearTimeout(el.t); el.t = setTimeout(() => save(it), 900); }, onchange: (e) => { it.note = e.target.value; clearTimeout(el.t); save(it); } }, it.note)),
+        pics.length > 0 && h("div.pics", {}, pics.map((p) => h("button.pic", { "aria-label": "Open photo", onclick: () => see(p) }, h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Photo of " + it.name })))),
+        j.canEdit && h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => shoot(it) }, "Take photo"), h("button", { style: "flex:1", onclick: () => set("NotApplicable"), disabled: it.status === "NotApplicable" }, "Doesn't apply")))].filter(Boolean));
+  };
+  const redraw = () => { app.querySelectorAll(".item").forEach((x) => x.draw()); };
+  el.draw = draw; draw(); return el;
+}
+function see(p) {
+  const d = $("#viewer"), j = state.job;
+  d.replaceChildren(h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Inspection photo" }), h("div", { style: "display:flex;gap:10px" },
+    (p.mine || me.role === "advisor") && j.canEdit && h("button", { style: "flex:1", onclick: async () => { try { await outDel("photo:" + p.id); await api("photo/delete", { id: p.id }); j.photos = j.photos.filter((x) => x.id !== p.id); d.close(); app.querySelectorAll(".item").forEach((x) => x.draw()); head(); count(); } catch (e) { say(e.message); } } }, "Delete photo"),
+    h("button.main", { style: "flex:1", onclick: () => d.close() }, "Close")));
+  d.showModal();
+}
+async function shrink(file) {
+  let bmp; const url = URL.createObjectURL(file);
+  try { bmp = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("That photo couldn't be opened.")); i.src = url; }); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+  const k = Math.min(1, 1400 / Math.max(bmp.naturalWidth, bmp.naturalHeight)), c = document.createElement("canvas");
+  c.width = Math.round(bmp.naturalWidth * k); c.height = Math.round(bmp.naturalHeight * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.72);
+}
+const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+function shoot(it) {
+  const j = state.job;
+  const inp = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: async () => {
+    const f = inp.files[0]; inp.remove(); if (!f) return;
+    try {
+      const url = await shrink(f), id = uuid();
+      j.photos.push({ id, itemId: it.id, mine: true, local: url });
+      await queue("photo:" + id, "photo", { id, orderId: j.id, itemId: it.id, data: url.split(",")[1] }, "A photo of " + it.name);
+      app.querySelectorAll(".item").forEach((x) => x.draw()); head();
+    } catch (e) { say(e.message); }
+  } });
+  document.body.append(inp); inp.click();
+}
+async function inspView(id, iid) {
+  const v = ++view; state.insp = iid; state.open = null;
+  if (!state.job || state.job.id !== id || !cur()) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.soft", {}, "Opening the inspection…")); }
+  try { await loadJob(id); } catch (e) { if (v !== view) return; if (!state.job || state.job.id !== id) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, e.message), h("button", { onclick: () => inspView(id, iid) }, "Try again")); return; } say(e.message); }
+  if (v !== view) return; const i = cur();
+  if (!i) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, "That inspection is gone from Shopmonkey.")); return; }
+  const j = state.job;
+  show(h("div.row", {}, h("a.back", { href: "#/job/" + id }, "Back to job"), h("span.soft.small", { id: "pending", role: "status" })),
+    h("div", {}, h("div.row", { style: "align-items:baseline" }, h("h1", {}, i.name), h("span.soft.num", { id: "prog", style: "flex-shrink:0" })), h("p.soft", {}, j.vehicle)),
+    j.blocked && h("p.warn", {}, j.blocked), j.canEdit && mustCard(j), h("div", { id: "items" }, i.items.map(itemEl)), h("div", { id: "sum" }),
+    j.canEdit && h("div.foot", {}, h("div", {}, h("a.btn.main", { href: `#/talk/${id}/${iid}` }, "Talk through it"))));
+  head(); count();
+}
+
+/* ---- talk through it ---- */
+async function talkView(id, iid) {
+  const v = ++view; state.insp = iid;
+  if (!state.job || state.job.id !== id || !cur()) { show(h("p.soft", {}, "Opening…")); try { await loadJob(id); } catch (e) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, e.message)); return; } if (v !== view) return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, err = h("p.err.small", { role: "alert" });
+  const box = h("textarea", { id: "said", style: "min-height:200px", placeholder: "Front brakes 7 mm, rears are metal on metal, battery's good…", oninput: () => { state.draft = box.value; } }, state.draft);
+  let rec = null, on = false;
+  const mic = SR && h("button", { onclick: () => {
+    if (on) { on = false; rec.stop(); return; }
+    rec = new SR(); rec.lang = "en-CA"; rec.continuous = true; rec.interimResults = true;
+    let base = box.value ? box.value.trimEnd() + " " : "";
+    rec.onresult = (e) => { let fin = "", tmp = ""; for (let n = e.resultIndex; n < e.results.length; n++) (e.results[n].isFinal ? (fin += e.results[n][0].transcript) : (tmp += e.results[n][0].transcript)); base += fin; box.value = base + tmp; state.draft = box.value; };
+    rec.onerror = (e) => { if (e.error === "no-speech") return; on = false; err.textContent = e.error === "not-allowed" ? "The microphone is blocked. Allow it for this site, or use the mic on your keyboard." : "Listening stopped. Tap to go on, or use the mic on your keyboard."; };
+    rec.onend = () => { if (on && v === view) { base = box.value.trimEnd() + " "; try { rec.start(); return; } catch { on = false; } } mic.textContent = "Start talking"; mic.setAttribute("aria-pressed", "false"); };
+    err.textContent = ""; on = true; mic.textContent = "Stop"; mic.setAttribute("aria-pressed", "true"); try { rec.start(); } catch { on = false; mic.textContent = "Start talking"; }
+  } }, "Start talking");
+  stopMic = () => { on = false; if (rec) rec.stop(); };
+  const go = h("button.main", { onclick: async () => {
+    stopMic(); if (!box.value.trim()) { err.textContent = "Say or type what you found first."; return; }
+    go.disabled = true; go.textContent = "Sorting…"; err.textContent = "";
+    try { state.heard = await api("sort", { orderId: id, inspectionId: iid, text: box.value }); if (v === view) heardView(id, iid); } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = "Sort it"; }
+  } }, "Sort it");
+  show(h("a.back", { href: `#/insp/${id}/${iid}` }, "Back to inspection"), h("h1", {}, "Talk through it"), h("p.soft", {}, "Say what you checked and what you found, in any order. You check it before it saves."),
+    h("div", {}, h("label", { for: "said" }, "What you found"), box), !SR && h("p.soft.small", {}, "Tap the box and use the mic on your keyboard."), err, h("div.foot", {}, h("div", {}, mic, go)));
+}
+let stopMic = () => {};
+function heardView(id, iid) {
+  view++; const r = state.heard, i = cur();
+  const lines = r.results.map((x) => {
+    const old = i.items.find((n) => n.id === x.itemId), order = ["Green", "Yellow", "Red", "NotApplicable"];
+    const tag = h("button.tag." + x.status, { style: "min-height:44px", "aria-label": `${x.name}: ${LABEL[x.status]}. Tap to change`, onclick: () => { x.status = order[(order.indexOf(x.status) + 1) % 4]; heardView(id, iid); } }, LABEL[x.status]);
+    return h("div.line", { style: "display:flex;gap:12px;align-items:flex-start" }, tag, h("div.grow", {}, x.itemId ? h("div.b", {}, x.name) : h("div", {}, h("input", { class: "nm", "aria-label": "Name", maxlength: "80", style: "min-height:44px;padding:8px 10px;font-weight:600", oninput: (e) => { x.name = e.target.value; } }), h("div.soft.small", { style: "margin-top:4px" }, "New line on this inspection")), h("textarea", { "aria-label": "Note for " + x.name, rows: "2", style: "min-height:64px;margin-top:4px;padding:8px 10px", oninput: (e) => { x.note = e.target.value; } }),
+      old && old.status && old.status !== x.status && h("div.soft.small", { style: "margin-top:4px" }, "Was " + LABEL[old.status])), h("button.text", { "aria-label": "Leave out " + x.name, onclick: () => { r.results = r.results.filter((n) => n !== x); heardView(id, iid); } }, "Skip"));
+  });
+  lines.forEach((l, n) => { l.querySelector("textarea").value = r.results[n].note; const nm = l.querySelector(".nm"); if (nm) nm.value = r.results[n].name; });
+  show(h("button.text", { style: "align-self:flex-start;padding:0", onclick: () => talkView(id, iid) }, "Back to what you said"), h("h1", {}, "Check what I heard"),
+    lines.length ? h("div", {}, h("p.soft", {}, "Tap a result to change it. Fail and Soon become recommended jobs."), lines) : h("p.soft", {}, "I didn't catch anything about the car. Go back and add more detail."),
+    h("div.foot", {}, h("div", {}, h("button.main", { disabled: !lines.length, onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      for (const x of r.results) { if (!x.itemId) { if (x.name.trim()) await addNew(x.name.trim(), x.status, x.note); continue; } const it = i.items.find((n) => n.id === x.itemId); it.status = x.status; it.note = it.note && x.note && it.note !== x.note ? `${it.note}. ${x.note}` : x.note || it.note; await save(it); }
+      state.draft = ""; state.heard = null; const need = r.results.filter((x) => x.status === "Red" || x.status === "Yellow").length;
+      location.hash = `#/insp/${id}/${iid}`; if (need) say("Saved. Add photos of anything that failed.");
+    } }, "Save to inspection"))));
+  scrollTo(0, 0);
+}
+
+/* ---- interactive repair guide ---- */
+const gKey = (o, sv) => "tj-guide-" + o + "-" + sv;
+function gGet(o, sv) { try { return JSON.parse(localStorage.getItem(gKey(o, sv)) || "{}"); } catch { return {}; } }
+function gSet(o, sv, v) { try { localStorage.setItem(gKey(o, sv), JSON.stringify(v)); } catch { /* private mode */ } }
+async function guideView(orderId, serviceId, fresh) {
+  const v = ++view, back = h("a.back", { href: "#/job/" + orderId }, "Back to job");
+  // Same blueprint loader as the 3D builder. The guide doesn't report progress, so the bar is an estimate over the usual 1–3 minutes.
+  const sayG = h("p.b", { style: "margin:0;min-height:1.5em" }, "Reading the vehicle…"), tookG = h("p.soft.small.num", { style: "margin:0" });
+  const linesG = ["Reading the vehicle…", "Checking labour data…", "Pulling past jobs…", "Searching for torque specs…", "Cross-checking sources…", "Checking fluid types and capacities…", "Writing the steps…", "Final check…"];
+  const loaderG = modelLoader("Writing the guide"), barG = loaderG.querySelector(".prog i"), startedG = Date.now();
+  const tickG = setInterval(() => { if (!sayG.isConnected) return clearInterval(tickG); const sec = Math.round((Date.now() - startedG) / 1000), pct = Math.min(96, Math.round(100 * (1 - Math.exp(-sec / 60))));
+    barG.style.width = pct + "%"; sayG.textContent = linesG[Math.min(linesG.length - 1, Math.floor(sec / 12))]; tookG.textContent = "About " + pct + "% · " + sec + "s · every spec is checked against 2+ sources. The first time takes 1–3 minutes, then it opens instantly for everyone"; }, 1000);
+  show(back, h("h1", {}, "Step-by-step guide"), loaderG, sayG, tookG);
+  let g;
+  try { g = await api("guide?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId) + (fresh ? "&fresh=1" : "")); }
+  catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => guideView(orderId, serviceId) }, "Try again")); return; }
+  if (v !== view) return;
+  clearInterval(tickG); if (!g.cached) { barG.style.width = "100%"; sayG.textContent = "Done ✓"; await new Promise((r) => setTimeout(r, 500)); if (v !== view) return; }
+  const done = gGet(orderId, serviceId);
+  g.sections.forEach((sec, i) => sec.steps.forEach((st, k) => { st.key = i + "." + k; }));
+  const all = g.sections.flatMap((sec) => sec.steps);
+  const bar = h("div", { style: "height:8px;border-radius:4px;background:var(--s2);overflow:hidden" }, h("div", { style: "height:100%;width:0;background:var(--ok);transition:width .2s" }));
+  const count = h("span.soft.small.num", {});
+  const paint = () => { const n = all.filter((x) => done[x.key]).length; bar.firstChild.style.width = (100 * n / all.length) + "%"; count.textContent = n + " of " + all.length + " steps"; };
+  const list = (title, items) => items && items.length ? h("section", {}, h("h2", {}, title), h("ul", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px" }, items.map((x) => h("li", {}, x)))) : null;
+  const step = (st, n) => {
+    const box = h("input", { type: "checkbox", checked: Boolean(done[st.key]), style: "width:26px;height:26px;flex-shrink:0;margin-top:2px", onchange: (e) => { done[st.key] = e.target.checked; gSet(orderId, serviceId, done); row.style.opacity = e.target.checked ? ".55" : "1"; paint(); } });
+    const row = h("label", { style: "display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer;opacity:" + (done[st.key] ? ".55" : "1") },
+      box, h("span", { style: "display:flex;flex-direction:column;gap:6px" },
+        h("span", {}, h("span.soft.num", {}, n + ". "), st.text),
+        st.spec && (st.spec.confirmed
+          ? h("span.small", { style: "color:var(--ok);font-weight:600" }, "✓ " + st.spec.item + ": " + st.spec.value)
+          : h("span.small", { style: "color:var(--soon)" }, st.spec.item + ": not confirmed, check OEM info")),
+        st.caution && h("span.small", { style: "color:var(--bad)" }, "Caution: " + st.caution),
+        st.tip && h("span.small.soft", {}, "Tip: " + st.tip)));
+    return row;
+  };
+  let n = 0;
+  show(back,
+    h("div", {}, h("h1", {}, g.title || g.job), h("p.soft", {}, [g.vehicle, g.engine, g.bookHours ? "about " + g.bookHours + " h book time" : ""].filter(Boolean).join(", "))),
+    h("p.warn.small", {}, "Steps written by AI, not the factory procedure. Specs marked ✓ were confirmed by at least two separate sources. Anything marked not confirmed: look it up in OEM info. No spec is ever guessed."),
+    g.summary && h("div.box", {}, g.summary),
+    g.reusedSpecs > 0 && h("p.soft.small", {}, g.reusedSpecs + " spec" + (g.reusedSpecs === 1 ? "" : "s") + " reused from earlier jobs on this vehicle, already checked."),
+    g.confirmFirst.length > 0 && h("div.warn", {}, h("b", {}, "Confirm first"), h("ul", { style: "margin:6px 0 0;padding-left:20px" }, g.confirmFirst.map((x) => h("li", {}, x)))),
+    g.shortcuts && g.shortcuts.length > 0 && h("section", { style: "border:2px solid var(--ok);border-radius:14px;padding:12px 14px;background:color-mix(in srgb, var(--ok) 10%, transparent)" },
+      h("h2", { style: "margin-top:0" }, "⚡ Time savers"),
+      h("p.soft.small", { style: "margin:0 0 6px" }, "Proven shortcuts for this car, each from 2+ sources. Never skip a torque spec or a safety step."),
+      g.shortcuts.map((x) => h("div", { style: "padding:8px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px" },
+        h("span.b", {}, x.tip), (x.step || x.saves) && h("span.small", { style: "color:var(--ok)" }, [x.step && "At: " + x.step, x.saves && "Saves " + x.saves].filter(Boolean).join(" · "))))),
+    list("Safety", g.safety), list("Tools", g.tools), list("Parts and supplies", g.parts),
+    h("div", { style: "position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:flex;flex-direction:column;gap:6px" }, bar, count),
+    g.sections.map((sec) => h("section", {}, h("h2", {}, sec.title), sec.steps.map((st) => step(st, ++n)))),
+    g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs", h("span.soft.small", { style: "font-weight:400" }, " · " + (g.confirmedCount || 0) + " of " + g.specs.length + " confirmed")),
+      g.specs.map((x) => h("div", { style: "padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px" },
+        h("div.row", {}, h("span.b", {}, x.item), x.confirmed ? h("span.num", { style: "text-align:right;color:var(--ok);font-weight:600" }, "✓ " + x.value) : h("span.small", { style: "text-align:right;color:var(--soon)" }, "Not confirmed, check OEM info")),
+        x.conflict && h("span.small", { style: "color:var(--bad)" }, "Sources disagree: " + x.conflict)))),
+    list("Before it goes back to the customer", g.finalChecks),
+    h("div.row", {}, h("button", { onclick: () => { gSet(orderId, serviceId, {}); guideView(orderId, serviceId); } }, "Clear ticks"), h("button", { onclick: () => guideView(orderId, serviceId, true) }, "Rewrite the guide")));
+  app.insertBefore(h("a.btn.main", { href: `#/model/${orderId}/${serviceId}`, style: "min-height:56px" }, "3D walkthrough"), app.children[3] || null);
+  paint(); scrollTo(0, 0);
+}
+
+function bpGrid() { let g = ""; for (let x = 0; x <= 300; x += 15) g += `<line class="grid" x1="${x}" y1="0" x2="${x}" y2="180"/>`; for (let y = 0; y <= 180; y += 15) g += `<line class="grid" x1="0" y1="${y}" x2="300" y2="${y}"/>`; return g; }
+const BP = {
+  brake() {
+    let studs = ""; for (let i = 0; i < 5; i++) { const a = i * 2 * Math.PI / 5 - Math.PI / 2; studs += `<circle class="acc" cx="${(150 + 11 * Math.cos(a)).toFixed(1)}" cy="${(92 + 11 * Math.sin(a)).toFixed(1)}" r="2"/>`; }
+  let vents = ""; for (let i = 0; i < 18; i++) { const a = i * 2 * Math.PI / 18, x1 = 150 + 26 * Math.cos(a), y1 = 92 + 26 * Math.sin(a), x2 = 150 + 40 * Math.cos(a + .18), y2 = 92 + 40 * Math.sin(a + .18); vents += `<line class="ink" style="stroke-width:1" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
+    return `<text x="10" y="16">TJ AUTO · ASSY DWG 01</text><text x="232" y="172">SCALE NTS</text>
+    <g class="rotor"><circle class="fillp" cx="150" cy="92" r="46"/><circle class="ink" cx="150" cy="92" r="46"/><circle class="ink" cx="150" cy="92" r="20"/>
+      <g class="vent">${vents}</g><circle class="ink" cx="150" cy="92" r="5"/>${studs}</g>
+    <path class="dim dimdraw" d="M104 150 H196 M104 146 V154 M196 146 V154"/><text class="ok" x="133" y="163">Ø ROTOR</text>
+    <g class="padL"><rect class="fillp" x="176" y="66" width="7" height="52" rx="2"/><rect class="ink" x="176" y="66" width="7" height="52" rx="2"/></g>
+    <g class="padR"><rect class="fillp" x="200" y="66" width="7" height="52" rx="2"/><rect class="ink" x="200" y="66" width="7" height="52" rx="2"/></g>
+    <g class="cal"><path class="fillp" d="M170 58 Q192 46 214 58 L218 126 Q192 138 166 126 Z"/><path class="acc" d="M170 58 Q192 46 214 58 L218 126 Q192 138 166 126 Z"/><path class="ink" d="M178 70 H206 M178 114 H206"/></g>
+    <g class="bolt"><polygon class="acc" points="217,60 225,60 228,64 225,68 217,68 214,64"/><polygon class="acc" points="217,116 225,116 228,120 225,124 217,124 214,120"/></g>
+    <g class="wrench"><path class="ink" style="stroke-width:3" d="M221 64 L280 30"/><circle class="ink" cx="221" cy="64" r="6"/><rect class="fillp" x="270" y="24" width="18" height="10" rx="3" transform="rotate(-30 279 29)"/><rect class="ink" x="270" y="24" width="18" height="10" rx="3" transform="rotate(-30 279 29)"/></g>
+    <g class="click"><circle class="acc" cx="221" cy="64" r="11"/><path class="acc" d="M221 47 V51 M238 64 H234 M233 52 L230 55 M209 52 L212 55"/></g>
+    <text class="ok" x="208" y="150">CLICK ✓ TO SPEC</text>`;
+  },
+  oil() {
+    let ribs = ""; for (let i = 0; i < 6; i++) ribs += `<line class="ink" style="stroke-width:1" x1="${238 + i * 5}" y1="88" x2="${238 + i * 5}" y2="120"/>`;
+    return `<text x="10" y="16">TJ AUTO · OIL SERVICE</text><text x="232" y="172">SCALE NTS</text>
+      <path class="fillp" d="M70 60 H220 V78 Q220 96 200 100 L196 112 H94 L90 100 Q70 96 70 78 Z"/><path class="ink" d="M70 60 H220 V78 Q220 96 200 100 L196 112 H94 L90 100 Q70 96 70 78 Z"/>
+      <path class="ink" style="stroke-width:1" d="M78 66 H212"/><text x="96" y="84">ENGINE OIL PAN</text>
+      <g class="plug"><polygon class="acc" points="140,112 150,112 154,117 150,122 140,122 136,117"/></g>
+      <circle class="acc drip" cx="145" cy="126" r="2"/><circle class="acc drip d2" cx="145" cy="126" r="2"/><circle class="acc drip d3" cx="145" cy="126" r="2"/>
+      <path class="dim" d="M118 156 L124 168 H166 L172 156 Z"/>
+      <g class="filter"><rect class="fillp" x="234" y="84" width="34" height="40" rx="6"/><rect class="acc" x="234" y="84" width="34" height="40" rx="6"/>${ribs}</g>
+      <g class="bottle"><path class="fillp" d="M134 18 H166 V46 H154 V54 H146 V46 H134 Z"/><path class="ink" d="M134 18 H166 V46 H154 V54 H146 V46 H134 Z"/><text x="141" y="34">OIL</text></g>
+      <path class="acc stream" d="M112 46 Q114 52 116 60"/>
+      <rect class="ink" x="22" y="40" width="10" height="70" rx="3"/><rect class="acc level" x="24" y="60" width="6" height="48" rx="2" style="fill:#f2c14e55"/>
+      <path class="dim" d="M18 64 H36 M18 76 H36"/><text x="38" y="67">FULL</text><text x="38" y="79">ADD</text>
+      <text class="ok" x="196" y="150">LEVEL OK ✓</text>`;
+  },
+  wheel() {
+    const order = [0, 2, 4, 1, 3]; let lugs = "";
+    for (let k = 0; k < 5; k++) { const i = order[k], a = i * 2 * Math.PI / 5 - Math.PI / 2, x = (150 + 22 * Math.cos(a)).toFixed(1), y = (90 + 22 * Math.sin(a)).toFixed(1), tx = (150 + 35 * Math.cos(a)).toFixed(1), ty = (90 + 35 * Math.sin(a) + 2.5).toFixed(1);
+      lugs += `<g class="lug n${k + 1}"><circle class="fillp" cx="${x}" cy="${y}" r="5"/><circle class="acc" cx="${x}" cy="${y}" r="5"/><text x="${tx}" y="${ty}" text-anchor="middle" style="fill:#f2c14e">${k + 1}</text></g><circle class="acc ring n${k + 1}" cx="${x}" cy="${y}" r="7"/>`; }
+    let spokes = ""; for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; spokes += `<line class="ink" style="stroke-width:1" x1="${(150 + 46 * Math.cos(a)).toFixed(1)}" y1="${(90 + 46 * Math.sin(a)).toFixed(1)}" x2="${(150 + 58 * Math.cos(a)).toFixed(1)}" y2="${(90 + 58 * Math.sin(a)).toFixed(1)}"/>`; }
+    return `<text x="10" y="16">TJ AUTO · WHEEL TORQUE</text><text x="232" y="172">SCALE NTS</text>
+      <g class="tire"><circle class="fillp" cx="150" cy="90" r="74"/><circle class="ink" cx="150" cy="90" r="74"/><circle class="ink" style="stroke-dasharray:4 5" cx="150" cy="90" r="68"/><circle class="ink" cx="150" cy="90" r="58"/>${spokes}<circle class="ink" cx="150" cy="90" r="30"/><circle class="ink" cx="150" cy="90" r="9"/></g>
+      ${lugs}<text x="232" y="40">STAR</text><text x="232" y="50">PATTERN</text>
+      <text class="ok" x="214" y="150">TO SPEC ✓</text>`;
+  },
+  belt() {
+    return `<text x="10" y="16">TJ AUTO · BELT ROUTING</text><text x="232" y="172">SCALE NTS</text>
+      <g class="crank"><circle class="fillp" cx="150" cy="138" r="24"/><circle class="ink" cx="150" cy="138" r="24"/><circle class="ink" cx="150" cy="138" r="6"/><line class="acc" x1="150" y1="114" x2="150" y2="122"/></g><text x="136" y="174">CRANK</text>
+      <g class="pul"><circle class="fillp" cx="92" cy="52" r="15"/><circle class="ink" cx="92" cy="52" r="15"/><line class="ink" x1="92" y1="38" x2="92" y2="44"/></g><text x="80" y="28">ALT</text>
+      <g class="pul"><circle class="fillp" cx="214" cy="48" r="18"/><circle class="ink" cx="214" cy="48" r="18"/><line class="ink" x1="214" y1="31" x2="214" y2="37"/></g><text x="200" y="24">A/C</text>
+      <g class="pul"><circle class="fillp" cx="70" cy="122" r="13"/><circle class="ink" cx="70" cy="122" r="13"/><line class="ink" x1="70" y1="110" x2="70" y2="115"/></g><text x="40" y="146">P/S</text>
+      <g class="tens"><path class="ink" style="stroke-width:3" d="M206 128 L232 100"/><circle class="fillp" cx="232" cy="100" r="10"/><circle class="acc" cx="232" cy="100" r="10"/><circle class="ink" cx="206" cy="128" r="3"/></g><text x="246" y="104">TENS</text>
+      <path class="acc belt" d="M150 162 C 110 164 58 140 58 122 C 58 104 78 70 78 54 C 78 36 104 36 106 50 C 120 40 196 28 214 30 C 236 32 244 90 242 100 C 236 116 180 116 174 138 C 172 160 160 162 150 162 Z"/>
+      <text class="ok" x="10" y="172">BELT ROUTED ✓</text>`;
+  },
+  strut() {
+    let coils = "M150 52"; for (let i = 0; i < 7; i++) { const y = 52 + i * 11; coils += ` L${i % 2 ? 132 : 168} ${y + 5.5} L150 ${y + 11}`; }
+    return `<text x="10" y="16">TJ AUTO · STRUT ASSY</text><text x="232" y="172">SCALE NTS</text>
+      <rect class="fillp" x="144" y="104" width="12" height="62" rx="2"/><rect class="ink" x="144" y="104" width="12" height="62" rx="2"/><line class="ink" x1="150" y1="40" x2="150" y2="104"/>
+      <path class="ink" d="M126 132 H174"/><text x="180" y="135">LWR SEAT</text>
+      <g class="sSpring"><path class="acc" d="${coils}"/></g>
+      <g class="sTop"><path class="fillp" d="M124 44 H176 L170 52 H130 Z"/><path class="ink" d="M124 44 H176 L170 52 H130 Z"/><text x="180" y="50">TOP MOUNT</text></g>
+      <g class="sNut"><polygon class="acc" points="145,36 155,36 158,40 155,44 145,44 142,40"/></g>
+      <g class="sComp"><path class="ink" style="stroke-width:2.4" d="M104 60 V128 M196 60 V128"/><path class="ink sHook" d="M104 60 H118 M196 60 H182"/><path class="ink" d="M104 128 H118 M196 128 H182"/></g>
+      <text class="ok" x="10" y="172">SPRING SEATED ✓</text>`;
+  },
+  spark() {
+    let threads = ""; for (let i = 0; i < 5; i++) threads += `<line class="ink" style="stroke-width:1" x1="143" y1="${100 + i * 4}" x2="157" y2="${102 + i * 4}"/>`;
+    return `<text x="10" y="16">TJ AUTO · IGNITION</text><text x="232" y="172">SCALE NTS</text>
+      <path class="fillp" d="M50 112 H140 V150 H160 V112 H250 V160 H50 Z"/><path class="ink" d="M50 112 H140 V150 H160 V112 H250 V160 H50 Z"/><text x="60" y="140">CYL HEAD</text>
+      <g class="kGauge"><path class="acc" d="M196 132 L236 126 L236 136 Z"/><text x="200" y="150">GAP</text></g>
+      <g class="kPlug"><rect class="fillp" x="144" y="50" width="12" height="34" rx="4"/><rect class="ink" x="144" y="50" width="12" height="34" rx="4"/>
+        <polygon class="acc" points="140,84 160,84 163,90 160,96 140,96 137,90"/>${threads}<path class="acc" d="M150 120 V126 M146 128 H154"/></g>
+      <g class="kCoil"><rect class="fillp" x="138" y="18" width="24" height="26" rx="3"/><rect class="ink" x="138" y="18" width="24" height="26" rx="3"/><path class="ink" d="M162 26 H190 M162 34 H190"/><text x="194" y="33">COIL</text></g>
+      <path class="acc kSpark" d="M150 150 l-6 8 l8 -2 l-6 10"/>
+      <text class="ok" x="196" y="104">SEATED ✓</text>`;
+  },
+  lift() {
+    let notches = ""; for (let y = 50; y <= 150; y += 10) notches += `<line class="ink" style="stroke-width:1" x1="30" y1="${y}" x2="36" y2="${y}"/><line class="ink" style="stroke-width:1" x1="264" y1="${y}" x2="270" y2="${y}"/>`;
+    return `<text x="10" y="16">TJ AUTO · HOIST</text><text x="232" y="16">SCALE NTS</text>
+      <path class="ink" d="M10 164 H290"/><rect class="fillp" x="24" y="36" width="14" height="128"/><rect class="ink" x="24" y="36" width="14" height="128"/><rect class="fillp" x="262" y="36" width="14" height="128"/><rect class="ink" x="262" y="36" width="14" height="128"/>${notches}
+      <g class="lCar"><path class="fillp" d="M62 140 L70 120 Q100 100 128 98 L176 98 Q204 100 222 118 L238 122 Q244 130 240 140 Z"/><path class="ink" d="M62 140 L70 120 Q100 100 128 98 L176 98 Q204 100 222 118 L238 122 Q244 130 240 140 Z"/>
+        <path class="ink" style="stroke-width:1" d="M108 104 L130 104 L130 118 L96 118 Z M138 104 L174 104 L196 118 L138 118 Z"/>
+        <circle class="fillp" cx="96" cy="142" r="12"/><circle class="ink" cx="96" cy="142" r="12"/><circle class="fillp" cx="206" cy="142" r="12"/><circle class="ink" cx="206" cy="142" r="12"/>
+        <path class="acc" d="M38 150 H84 M262 150 H218"/><rect class="acc" x="80" y="146" width="10" height="6"/><rect class="acc" x="212" y="146" width="10" height="6"/></g>
+      <g class="lLock"><rect class="acc" x="140" y="34" width="20" height="16" rx="2"/><path class="acc" d="M144 34 V28 Q150 20 156 28 V34"/></g>
+      <text class="ok" x="166" y="46">LOCKED ✓</text>`;
+  },
+  scan() {
+    return `<text x="10" y="16">TJ AUTO · DIAGNOSTICS</text><text x="232" y="172">SCALE NTS</text>
+      <path class="fillp" d="M30 78 H96 L90 104 H36 Z"/><path class="ink" d="M30 78 H96 L90 104 H36 Z"/><path class="ink" style="stroke-width:1" d="M42 86 H84 M44 96 H82"/><text x="40" y="120">OBD-II PORT</text>
+      <g class="dPlug"><path class="fillp" d="M38 62 H88 V74 H38 Z"/><path class="acc" d="M38 62 H88 V74 H38 Z"/><path class="acc" d="M63 62 C 63 40 130 40 168 70"/></g>
+      <rect class="fillp" x="168" y="30" width="96" height="120" rx="10"/><rect class="ink" x="168" y="30" width="96" height="120" rx="10"/><rect class="ink" x="178" y="42" width="76" height="58" rx="3"/>
+      <path class="acc dWave" d="M182 80 L190 80 L194 60 L200 92 L206 70 L212 80 L220 80 L224 56 L230 94 L236 72 L242 80 L250 80"/>
+      <rect class="ink" x="178" y="108" width="76" height="8" rx="2"/><rect class="acc dBar" x="180" y="110" width="72" height="4" rx="1" style="fill:#f2c14e"/>
+      <circle class="ink" cx="196" cy="132" r="7"/><circle class="ink" cx="236" cy="132" r="7"/>
+      <text class="ok" x="36" y="150">NO CODES ✓</text>`;
+  },
+};
+const BP_ORDER = ["brake", "oil", "wheel", "belt", "strut", "spark", "lift", "scan"];
+let bpLastName = "";
+/**
+ * Blueprint loading drawing with a progress bar. It changes drawing every `every` seconds and goes through all 8 in
+ * a shuffled order before any repeats (and never starts with the one shown last time).
+ */
+function modelLoader(label = "Building the 3D model", every = 12) {
+  const box = document.createElement("div"); box.className = "bp"; box.setAttribute("role", "img"); box.setAttribute("aria-label", label);
+  box.innerHTML = `<svg viewBox="0 0 300 180" aria-hidden="true"></svg><div class="prog"><i></i></div>`;
+  const svg = box.querySelector("svg"); let queue = [];
+  const next = () => {
+    if (!queue.length) { queue = BP_ORDER.slice().sort(() => Math.random() - .5); if (queue[0] === bpLastName) queue.push(queue.shift()); }
+    bpLastName = queue.shift(); svg.style.opacity = "0";
+    setTimeout(() => { svg.innerHTML = bpGrid() + BP[bpLastName](); svg.style.opacity = "1"; }, svg.innerHTML ? 250 : 0);
+  };
+  next();
+  const t = setInterval(() => { if (!box.isConnected) return clearInterval(t); next(); }, every * 1000);
+  return box;
+}
+
+/* ---- 3D part library: detailed, CAD-style parts built in code, so common parts always look right ---- */
+const LIBMAT = { steel: ["#9aa1a9", .35, .35], "black steel": ["#565c64", .35, .5], "cast iron": ["#7a8088", .3, .7], forged: ["#7c828a", .3, .5], aluminum: ["#c3c8cf", .35, .4], "cast aluminum": ["#b4b9bf", .35, .6], rubber: ["#26282b", 0, .9], plastic: ["#34373c", 0, .65], gasket: ["#b0643a", 0, .8], zinc: ["#c9c2a4", .35, .45], painted: ["#2f5d8c", 0, .45], friction: ["#6b5e52", 0, .95], ceramic: ["#e9e6dc", 0, .4], red: ["#a3242a", .1, .5] };
+function partLib(T, kind, q, mk) {
+  const G = new T.Group(), PI = Math.PI;
+  const add = (g, m, pos, rot, parent) => { const x = mk(g, m); if (pos) x.position.set(...pos); if (rot) x.rotation.set(...rot); (parent || G).add(x); return x; };
+  const V2 = (a) => a.map(([r, y]) => new T.Vector2(Math.max(0, r), y));
+  const lathe = (pts, seg = 48) => new T.LatheGeometry(V2(pts), seg);
+  const cyl = (r, h, seg = 32) => new T.CylinderGeometry(r, r, h, seg);
+  const hex = (ac, h) => new T.CylinderGeometry(ac / 2, ac / 2, h, 6);
+  const ring = (R, t) => new T.TorusGeometry(R, t, 8, 48);
+  const rbox = (w, h, d, r) => { r = Math.min(r, w / 2.2, h / 2.2); const s = new T.Shape(), a = w / 2 - r, b = h / 2 - r;
+    s.moveTo(-a, -h / 2); s.lineTo(a, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -b); s.lineTo(w / 2, b); s.quadraticCurveTo(w / 2, h / 2, a, h / 2); s.lineTo(-a, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, b); s.lineTo(-w / 2, -b); s.quadraticCurveTo(-w / 2, -h / 2, -a, -h / 2);
+    const g = new T.ExtrudeGeometry(s, { depth: Math.max(.001, d - r), bevelEnabled: true, bevelThickness: r / 2, bevelSize: r / 2, bevelSegments: 4, curveSegments: 6 }); g.center(); return smooth(g); };
+  const ext = (pts, depth, bevel = .002) => { const s = new T.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 8 }); g.translate(0, 0, -depth / 2); return smooth(g); };
+  const threads = (r, len, pitch, m, axisX, x0, parent) => { const n = Math.min(14, Math.floor(len / pitch)); for (let i = 0; i < n; i++) add(ring(r, pitch * .28), m, axisX ? [x0 + i * pitch, 0, 0] : [0, x0 + i * pitch, 0], axisX ? [0, PI / 2, 0] : [PI / 2, 0, 0], parent); };
+  const toX = [0, 0, -PI / 2]; // lathe/cylinder axis Y -> X
+  // Smooth shading across fillets, crisp at real edges (extrusions come out faceted otherwise).
+  const smooth = (g, deg = 40) => { if (g.index) g = g.toNonIndexed(); const P = g.attributes.position, n = P.count, c = Math.cos(deg * PI / 180), F = new Float32Array(n * 3), N = new Float32Array(n * 3), map = new Map();
+    const a = new T.Vector3(), b = new T.Vector3(), d = new T.Vector3();
+    for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1); d.fromBufferAttribute(P, i + 2); b.sub(a); d.sub(a); b.cross(d).normalize(); for (let k = 0; k < 3; k++) F.set([b.x, b.y, b.z], (i + k) * 3); }
+    for (let i = 0; i < n; i++) { const key = Math.round(P.getX(i) * 1e4) + "," + Math.round(P.getY(i) * 1e4) + "," + Math.round(P.getZ(i) * 1e4); (map.get(key) || map.set(key, []).get(key)).push(i); }
+    for (const grp of map.values()) for (const i of grp) { let x = 0, y = 0, z = 0; for (const j of grp) { const dot = F[i * 3] * F[j * 3] + F[i * 3 + 1] * F[j * 3 + 1] + F[i * 3 + 2] * F[j * 3 + 2]; if (dot > c) { x += F[j * 3]; y += F[j * 3 + 1]; z += F[j * 3 + 2]; } } const l = Math.hypot(x, y, z) || 1; N.set([x / l, y / l, z / l], i * 3); }
+    g.setAttribute("normal", new T.BufferAttribute(N, 3)); return g; };
+  // Outline with rounded corners: pts [[x,y]...], r = corner radius (number or per-corner array).
+  const roundPath = (path, pts, r) => { const n = pts.length; for (let i = 0; i < n; i++) { const P = pts[i], A = pts[(i + n - 1) % n], C = pts[(i + 1) % n], rr = Array.isArray(r) ? r[i] : r;
+      const ua = [A[0] - P[0], A[1] - P[1]], uc = [C[0] - P[0], C[1] - P[1]], la = Math.hypot(...ua), lc = Math.hypot(...uc), k = Math.min(rr, la * .45, lc * .45);
+      const p1 = [P[0] + ua[0] / la * k, P[1] + ua[1] / la * k], p2 = [P[0] + uc[0] / lc * k, P[1] + uc[1] / lc * k];
+      i ? path.lineTo(...p1) : path.moveTo(...p1); path.quadraticCurveTo(P[0], P[1], ...p2); } path.closePath(); return path; };
+  // Forged/cast plate: rounded outline, optional windows, generous filleted edges. Lies in the XY plane, centred on z = 0.
+  const forge = (pts, r, depth, fil, holes = []) => { const sh = roundPath(new T.Shape(), pts, r); for (const [hp, hr] of holes) sh.holes.push(roundPath(new T.Path(), hp.slice().reverse(), hr));
+    const g = new T.ExtrudeGeometry(sh, { depth: Math.max(.001, depth - 2 * fil), bevelEnabled: true, bevelThickness: fil, bevelSize: fil * .9, bevelSegments: 5, curveSegments: 14 }); g.translate(0, 0, -(depth - 2 * fil) / 2); return smooth(g); };
+  // Hollow round boss (an eye for a bushing) with rounded lips; axis Y.
+  const eye = (ro, ri, h, f = Math.min(.006, (ro - ri) * .4)) => lathe([[ri, h / 2], [ri, -h / 2], [ro - f, -h / 2], [ro - f * .3, -h / 2 + f * .3], [ro, -h / 2 + f], [ro, h / 2 - f], [ro - f * .3, h / 2 - f * .3], [ro - f, h / 2], [ri, h / 2]], 48);
+  const boot = (big, small, len, folds) => { const p = []; for (let i = 0; i <= folds * 4; i++) { const t = i / (folds * 4), base = big + (small - big) * t, amp = (i % 4 === 1 || i % 4 === 2) ? .006 * (1 - t * .6) : 0; p.push([base + amp, t * len]); } return lathe(p, 40); };
+  switch (kind) {
+    case "cv_axle": { // along X, centred; inner (transmission) end at -X, outer (wheel) end at +X
+      const L = q.length || .75, sr = (q.shaft || .026) / 2, a = -L / 2, b = L / 2;
+      add(cyl(sr, L - .3), "black steel", [0, 0, 0], toX);
+      // inner tripod housing + splined stub into the transmission
+      add(lathe([[0, 0], [.03, 0], [.047, .012], [.05, .05], [.046, .085], [.04, .09], [0, .09]]), "steel", [a + .02, 0, 0], toX);
+      const st = add(cyl(.0145, .055), "steel", [a - .005, 0, 0], toX); for (let i = 0; i < 18; i++) { const an = i * 2 * PI / 18; add(new T.BoxGeometry(.0025, .05, .0025), "steel", [.0148 * Math.cos(an), 0, .0148 * Math.sin(an)], [0, -an, 0], st); }
+      add(ring(.0125, .0012), "steel", [a - .025, 0, 0], [0, PI / 2, 0]); // circlip
+      // inner boot + clamps
+      add(boot(.046, sr + .004, .13, 4), "rubber", [a + .11, 0, 0], toX);
+      add(ring(.047, .003), "steel", [a + .115, 0, 0], [0, PI / 2, 0]); add(ring(sr + .006, .0025), "steel", [a + .235, 0, 0], [0, PI / 2, 0]);
+      // outer boot + clamps
+      add(boot(.044, sr + .004, .12, 5), "rubber", [b - .115, 0, 0], [0, 0, PI / 2]);
+      add(ring(.045, .003), "steel", [b - .12, 0, 0], [0, PI / 2, 0]); add(ring(sr + .006, .0025), "steel", [b - .23, 0, 0], [0, PI / 2, 0]);
+      // outer CV bell with ABS tone ring
+      add(lathe([[0, 0], [.035, 0], [.05, .02], [.052, .05], [.045, .07], [.03, .08], [0, .08]]), "steel", [b - .11, 0, 0], toX);
+      add(cyl(.053, .012, 48), "steel", [b - .05, 0, 0], toX); for (let i = 0; i < 36; i++) { const an = i * 2 * PI / 36; add(new T.BoxGeometry(.01, .004, .004), "steel", [b - .05, .0545 * Math.cos(an), .0545 * Math.sin(an)], [an, 0, 0]); }
+      // splined stub, threads, axle nut, cotter pin
+      const os = add(cyl(.0135, .06), "steel", [b + .005, 0, 0], toX); for (let i = 0; i < 18; i++) { const an = i * 2 * PI / 18; add(new T.BoxGeometry(.0022, .055, .0022), "steel", [.0138 * Math.cos(an), 0, .0138 * Math.sin(an)], [0, -an, 0], os); }
+      add(cyl(.011, .03), "steel", [b + .05, 0, 0], toX); threads(.011, .028, .0025, "steel", true, b + .037);
+      add(hex(.036, .014), "black steel", [b + .045, 0, 0], toX); add(new T.TubeGeometry(new T.CatmullRomCurve3([[b + .058, -.012, 0], [b + .058, 0, 0], [b + .058, .012, 0], [b + .064, .014, 0]].map((v) => new T.Vector3(...v))), 16, .0012, 6), "zinc");
+      break; }
+    case "brake_rotor": { // axis X, disc in the YZ plane, hat (hub side) toward -X
+      const R = (q.d || .3) / 2, t = q.thickness || .026, plate = t * .34, hr = Math.max(.07, R * .5);
+      add(lathe([[R * .62, 0], [R, 0], [R, plate], [R * .62, plate]], 72), "cast iron", [t / 2 - plate, 0, 0], toX);
+      add(lathe([[R * .62, 0], [R, 0], [R, plate], [R * .62, plate]], 72), "cast iron", [-t / 2, 0, 0], toX);
+      for (let i = 0; i < 36; i++) { const an = i * 2 * PI / 36; add(new T.BoxGeometry(t - 2 * plate, R * .34, .006), "cast iron", [0, R * .81 * Math.cos(an), R * .81 * Math.sin(an)], [an, 0, 0]); }
+      add(lathe([[.034, -.048], [hr, -.048], [hr, -.04], [hr + .006, -.004], [R * .64, 0], [R * .64, .004], [hr - .006, .004], [hr - .012, -.036], [.034, -.036]], 64), "cast iron", [-t / 2, 0, 0], toX);
+      const n = q.studs || 5; for (let i = 0; i < n; i++) { const an = i * 2 * PI / n; add(cyl(.0075, .014, 16), "black steel", [-t / 2 - .042, hr * .62 * Math.cos(an), hr * .62 * Math.sin(an)], toX); }
+      break; }
+    case "caliper": { // sits on top (+Y) of a rotor of diameter d centred at the origin, straddling x = 0. variant: floating | fixed
+      const R = (q.d || .3) / 2, y = R - .018;
+      if (q.variant === "fixed") { // opposed-piston fixed caliper: pistons on both sides, no slide pins, bolted on radially
+        const n = Math.max(1, Math.round((q.pistons || 4) / 2));
+        for (const sx of [-1, 1]) { add(rbox(.05, .08, .18, .014), "cast aluminum", [sx * .045, y, 0]);
+          for (let i = 0; i < n; i++) add(cyl(.018, .01, 28), "steel", [sx * .017, y - .005, (i - (n - 1) / 2) * .05], toX); }
+        for (const z of [-.07, .07]) add(rbox(.11, .022, .025, .008), "cast aluminum", [0, y + .035, z]); // bridges
+        add(rbox(.07, .02, .05, .006), "cast aluminum", [0, y + .04, 0]);
+        for (const z of [-.075, .075]) { add(cyl(.007, .05, 16), "black steel", [-.045, y - .045, z]); add(hex(.016, .01), "black steel", [-.045, y - .07, z]); }
+        add(cyl(.004, .02, 12), "steel", [-.045, y + .05, .05]); add(hex(.012, .008), "steel", [-.045, y + .062, .05]);
+        break;
+      }
+      add(rbox(.11, .075, .15, .016), "cast iron", [-.02, y, 0]); // body (piston side, -X)
+      add(rbox(.04, .06, .14, .01), "cast iron", [.035, y, 0]); // outboard fingers
+      add(rbox(.025, .03, .14, .008), "cast iron", [.008, y + .03, 0]); // bridge
+      add(cyl(.026, .012, 32), "steel", [-.077, y, 0], toX); add(ring(.027, .0025), "rubber", [-.071, y, 0], [0, PI / 2, 0]); // piston bore cap + dust boot
+      for (const z of [-.085, .085]) { add(cyl(.007, .07, 16), "zinc", [-.03, y - .03, z], toX); add(boot(.011, .008, .03, 3), "rubber", [-.06, y - .03, z], [0, 0, PI / 2]); add(hex(.016, .01), "black steel", [-.07, y - .03, z], toX); }
+      add(cyl(.004, .02, 12), "steel", [-.04, y + .045, .03]); add(hex(.012, .008), "steel", [-.04, y + .058, .03]); // bleeder
+      add(ring(.008, .003), "steel", [-.06, y + .04, -.03], [0, 0, 0]); add(cyl(.005, .03, 12), "rubber", [-.06, y + .06, -.03]); // banjo + hose
+      break; }
+    case "brake_drum": { // axis X like a rotor: backing plate at -X, drum over the shoes
+      const R = (q.d || .23) / 2;
+      add(lathe([[R * .3, -.012], [R * 1.08, -.012], [R * 1.08, -.006], [R * .3, -.006]], 48), "black steel", [0, 0, 0], [0, 0, PI / 2]);
+      for (const sy of [1, -1]) { const pts = []; for (let i = 0; i <= 24; i++) { const a2 = (sy > 0 ? .25 : PI + .25) + i / 24 * (PI - .5); pts.push(new T.Vector3(.01, R * .9 * Math.sin(a2), R * .9 * Math.cos(a2))); }
+        add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 40, .008, 8, false), "friction"); }
+      add(cyl(.012, .06, 16), "steel", [.01, R * .7, 0], [PI / 2, 0, 0]); // wheel cylinder
+      add(new T.TubeGeometry(new T.CatmullRomCurve3([[.01, R * .55, -.03], [.01, R * .4, 0], [.01, R * .55, .03]].map((v) => new T.Vector3(...v))), 16, .002, 6), "zinc"); // spring
+      const drum = add(lathe([[R * .25, .06], [R * .95, .06], [R, .055], [R, 0], [R * 1.04, 0], [R * 1.04, .066], [R * .25, .066]], 56), "cast iron", [0, 0, 0], [0, 0, -PI / 2]);
+      for (let i = 0; i < (q.studs || 5); i++) { const an = i * 2 * PI / (q.studs || 5); add(cyl(.007, .004, 16), "black steel", [0, .063, 0], [0, 0, 0], drum).position.set(.05 * Math.cos(an), .066, .05 * Math.sin(an)); }
+      break; }
+    case "caliper_bracket": { const R = (q.d || .3) / 2, y = R - .045;
+      add(forge([[-.09, 0], [.09, 0], [.08, .06], [.05, .07], [-.05, .07], [-.08, .06]], .014, .024, .007, [[[[-.04, .02], [.04, .02], [.03, .05], [-.03, .05]], .01]]), "cast iron", [-.04, y - .04, 0], [0, PI / 2, 0]);
+      for (const z of [-.06, .06]) add(hex(.02, .012), "black steel", [-.055, y - .02, z], toX);
+      break; }
+    case "brake_pad": { // face normal along X
+      const w = q.width || .13, h = q.height || .055, t = q.thickness || .011;
+      add(ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2 + .01, 0], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2 - .01, 0]], .005), "steel", [0, 0, 0], [0, PI / 2, 0]);
+      add(ext([[-w / 2 + .006, -h / 2 + .004], [w / 2 - .006, -h / 2 + .004], [w / 2 - .006, h / 2 - .004], [-w / 2 + .006, h / 2 - .004]], t, .0015), "friction", [t / 2 + .0025, 0, 0], [0, PI / 2, 0]);
+      add(new T.BoxGeometry(.0015, .007, .03), "friction", [t / 2 + .0025, 0, 0]); // chamfer slot
+      add(new T.BoxGeometry(.012, .004, .006), "steel", [.006, h / 2, w / 3]); // wear indicator
+      break; }
+    case "wheel_tire": { // axis X
+      const R = (q.d || .66) / 2, W = q.width || .225, rr = (q.rim || .43) / 2;
+      const tp = [[rr, -W / 2 + .01], [rr + .02, -W / 2], [R - .03, -W / 2], [R - .005, -W / 2 + .02], [R, -W / 2 + .04], [R, W / 2 - .04], [R - .005, W / 2 - .02], [R - .03, W / 2], [rr + .02, W / 2], [rr, W / 2 - .01]];
+      add(lathe(tp, 72), "rubber", [0, 0, 0], toX);
+      for (const yy of [-.06, -.02, .02, .06].map((k) => k * W / .225)) add(ring(R - .002, .004), "rubber", [yy, 0, 0], [0, PI / 2, 0]);
+      add(lathe([[rr - .01, -W / 2 + .005], [rr + .006, -W / 2 + .005], [rr - .02, -W / 2 + .03], [rr - .02, W / 2 - .03], [rr + .006, W / 2 - .005], [rr - .01, W / 2 - .005]], 72), "aluminum", [0, 0, 0], toX);
+      const face = W / 2 - .03; add(lathe([[.03, 0], [.085, 0], [.085, .014], [.03, .014]], 48), "aluminum", [face - .01, 0, 0], toX);
+      for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5; add(new T.BoxGeometry(.022, rr - .085, .034), "aluminum", [face, (rr + .085) / 2 * Math.cos(an), (rr + .085) / 2 * Math.sin(an)], [an, 0, 0]); }
+      for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5 + PI / 5; add(hex(.024, .022), "zinc", [face + .01, .057 * Math.cos(an), .057 * Math.sin(an)], toX); }
+      add(cyl(.03, .01, 32), "plastic", [face + .012, 0, 0], toX);
+      break; }
+    case "hub_knuckle": { // hub axis X (wheel at +X), forged knuckle behind it
+      add(lathe([[.02, 0], [.075, 0], [.075, .01], [.04, .014], [.038, .05], [.02, .05]], 48), "steel", [0, 0, 0], [0, 0, PI / 2]);
+      for (let i = 0; i < 5; i++) { const an = i * 2 * PI / 5; const s = add(cyl(.006, .045, 12), "zinc", [.025, .057 * Math.cos(an), .057 * Math.sin(an)], toX); threads(.006, .02, .0015, "zinc", false, .005, s); }
+      add(eye(.05, .03, .05), "cast iron", [-.045, 0, 0], [0, 0, PI / 2]);
+      add(forge([[-.035, -.21], [.035, -.21], [.05, -.06], [.06, .06], [.04, .23], [-.04, .23], [-.06, .06], [-.05, -.06]], [.02, .02, .04, .04, .02, .02, .04, .04], .045, .012, [[[[-.025, .075], [.025, .075], [.02, .17], [-.02, .17]], .012]]), "cast iron", [-.075, 0, 0], [0, PI / 2, 0]);
+      add(forge([[0, -.018], [.13, -.012], [.13, .012], [0, .018]], .01, .026, .008), "cast iron", [-.075, -.03, -.05]); // steering arm
+      add(eye(.016, .009, .03), "cast iron", [-.075 + .13, -.03, -.05]);
+      add(eye(.024, .001, .03), "cast iron", [-.075, -.215, 0]); add(eye(.028, .018, .055), "cast iron", [-.075, .235, 0]);
+      break; }
+    case "control_arm": { // horizontal in XZ, outer (wheel) end at +X. variant: a_arm | l_arm | link | link_bj
+      const L = q.length || .4, k = L / .4, X = (x) => x * k, S = .13, plate = [PI / 2, 0, 0], vt = q.variant || "a_arm";
+      const bushingEye = (x, z, axis) => { const r = axis === "y" ? [0, 0, 0] : plate; add(eye(.034, .024, .07), "forged", [x, 0, z], r); add(eye(.024, .0125, .076, .004), "rubber", [x, 0, z], r); add(eye(.0125, .0075, .09, .002), "steel", [x, 0, z], r); };
+      const ballJoint = (bx) => { add(eye(.036, .001, .046), "forged", [bx, 0, 0]); add(lathe([[0, 0], [.024, 0], [.03, .004], [.03, .012], [.024, .016], [0, .016]], 40), "steel", [bx, .022, 0]); add(boot(.027, .011, .026, 2), "rubber", [bx, .036, 0]);
+        add(lathe([[0, 0], [.0125, 0], [.0095, .038], [0, .038]], 32), "steel", [bx, .055, 0]); const st = add(cyl(.0075, .022, 20), "steel", [bx, .102, 0]); threads(.0075, .02, .0018, "steel", false, -.009, st); add(hex(.024, .014), "zinc", [bx, .1, 0]); };
+      if (vt === "link" || vt === "link_bj") { // one straight suspension link (multi-link cars have several of these per side)
+        add(forge([[X(-.17), -.016], [X(.17), -.016], [X(.17), .016], [X(-.17), .016]], .012, .03, .009), "forged", [0, 0, 0], plate);
+        add(forge([[X(-.13), -.004], [X(.13), -.004], [X(.13), .004], [X(-.13), .004]], .003, .036, .004), "forged", [0, 0, 0], plate);
+        bushingEye(X(-.2), 0); if (vt === "link_bj") ballJoint(X(.205)); else bushingEye(X(.2), 0);
+        break;
+      }
+      if (vt === "l_arm") { // L-shaped lower arm: front bushing (axis along the car) and a big vertical rear bushing
+        add(forge([[X(-.215), -.05], [X(.15), -.04], [X(.235), -.012], [X(.235), .012], [X(.15), .035], [X(-.02), .05], [X(-.09), .16], [X(-.15), .17], [X(-.17), .12], [X(-.13), .03], [X(-.215), .03]], [.03, .05, .03, .03, .05, .04, .03, .04, .03, .03, .02], .036, .011), "forged", [0, 0, 0], plate);
+        add(forge([[X(-.19), -.006], [X(.16), -.002], [X(.16), .006], [X(-.19), .006]], .003, .046, .006), "forged", [0, 0, 0], plate);
+        bushingEye(X(-.215), -.01); add(eye(.05, .03, .06), "forged", [X(-.135), 0, .175]); add(eye(.03, .014, .066, .004), "rubber", [X(-.135), 0, .175]); add(eye(.014, .008, .08, .002), "steel", [X(-.135), 0, .175]);
+        ballJoint(X(.205));
+        break;
+      }
+      // body: one forged piece with a triangular window, thick filleted edges
+      const outer = [[X(-.215), -S - .03], [X(.15), -.052], [X(.235), -.012], [X(.235), .012], [X(.15), .052], [X(-.175), S + .03], [X(-.198), S - .03], [X(-.125), 0], [X(-.24), -S + .03]];
+      const win = [[X(-.088), -.074], [X(.085), -.004], [X(.085), .004], [X(-.088), .086]];
+      add(forge(outer, [.03, .05, .03, .03, .05, .03, .02, .05, .02], .036, .011, [[win, .022]]), "forged", [0, 0, 0], plate);
+      // raised rim along both branches (the I-beam look), thinner web between
+      add(forge([[X(-.185), -.131], [X(.125), -.043], [X(.125), -.031], [X(-.185), -.117]], .006, .046, .008), "forged", [0, 0, 0], plate); // forging ridge, front branch
+      add(forge([[X(-.15), .133], [X(.125), .043], [X(.125), .031], [X(-.15), .119]], .006, .046, .008), "forged", [0, 0, 0], plate); // rear branch
+      // bushing eyes: forged boss, rubber bushing, steel inner sleeve with through-bolt
+      for (const [x, z] of [[X(-.215), -S], [X(-.175), S]]) {
+        add(eye(.034, .024, .07), "forged", [x, 0, z], plate);
+        add(eye(.024, .0125, .076, .004), "rubber", [x, 0, z], plate);
+        add(eye(.0125, .0075, .09, .002), "steel", [x, 0, z], plate);
+        add(cyl(.0075, .11, 20), "black steel", [x, 0, z], plate); add(hex(.022, .009), "black steel", [x, 0, z - .06], plate); add(hex(.022, .011), "zinc", [x, 0, z + .062], plate);
+      }
+      // ball joint: pressed housing boss, rubber boot, tapered stud, castle nut, grease fitting
+      const bx = X(.205);
+      add(eye(.036, 0.001, .046), "forged", [bx, 0, 0]);
+      add(lathe([[0, 0], [.024, 0], [.03, .004], [.03, .012], [.024, .016], [0, .016]], 40), "steel", [bx, .022, 0]);
+      add(boot(.027, .011, .026, 2), "rubber", [bx, .036, 0]);
+      add(lathe([[0, 0], [.0125, 0], [.0095, .038], [0, .038]], 32), "steel", [bx, .055, 0]);
+      const stud = add(cyl(.0075, .022, 20), "steel", [bx, .102, 0]); threads(.0075, .02, .0018, "steel", false, -.009, stud);
+      const nut = add(hex(.024, .014), "zinc", [bx, .1, 0]); for (let i = 0; i < 3; i++) add(new T.BoxGeometry(.026, .006, .004), "zinc", [0, .005, 0], [0, i * PI / 3, 0], nut);
+      add(new T.TubeGeometry(new T.CatmullRomCurve3([[-.013, .008, 0], [0, .014, 0], [.013, .008, 0]].map((v) => new T.Vector3(...v))), 16, .0012, 6), "zinc", [bx, .1, 0]);
+      add(lathe([[0, 0], [.012, 0], [.012, .006], [.006, .014], [0, .014]], 32), "steel", [bx, -.035, 0], [PI, 0, 0]);
+      add(cyl(.003, .012, 12), "zinc", [bx, -.052, 0]); add(new T.SphereGeometry(.004, 12, 8), "zinc", [bx, -.06, 0]);
+      // sway-bar link tab on the front branch
+      const tab = new T.Shape(); roundPath(tab, [[-.022, 0], [.022, 0], [.016, .04], [-.016, .04]], .008); const th = new T.Path(); th.absarc(0, .026, .007, 0, 2 * PI, true); tab.holes.push(th);
+      add(smooth(new T.ExtrudeGeometry(tab, { depth: .004, bevelEnabled: true, bevelThickness: .002, bevelSize: .002, bevelSegments: 3, curveSegments: 14 })), "forged", [X(.02), .016, -.072], [0, -.29, 0]);
+      break; }
+    case "tie_rod_end": { // rod along X (rack side -X), stud up at +X
+      const L = q.length || .2;
+      add(cyl(.009, L * .7, 16), "black steel", [-L * .15, 0, 0], toX); threads(.0095, .05, .0025, "black steel", true, -L / 2);
+      add(hex(.026, .012), "zinc", [-L / 2 + .06, 0, 0], toX); // jam nut
+      add(rbox(.05, .035, .035, .008), "black steel", [L / 2 - .025, 0, 0]);
+      add(boot(.016, .008, .022, 2), "rubber", [L / 2 - .02, .018, 0]); add(cyl(.007, .045, 16), "steel", [L / 2 - .02, .055, 0]);
+      add(hex(.02, .012), "black steel", [L / 2 - .02, .075, 0]); add(cyl(.0012, .03, 6), "zinc", [L / 2 - .02, .078, 0], [0, 0, PI / 2]);
+      break; }
+    case "strut": { // axis Y, bottom at y = 0. variant: strut (with spring) | shock (separate shock absorber, no spring)
+      const L = q.length || .55;
+      if (q.variant === "shock") {
+        add(eye(.02, .01, .04), "black steel", [0, .02, 0], [PI / 2, 0, 0]); add(eye(.01, .006, .044, .002), "rubber", [0, .02, 0], [PI / 2, 0, 0]);
+        add(cyl(.022, L * .55, 32), "black steel", [0, .04 + L * .275, 0]); add(cyl(.009, L * .35, 16), "steel", [0, .04 + L * .55 + L * .175, 0]);
+        add(boot(.02, .012, L * .25, 6), "rubber", [0, .04 + L * .58, 0]);
+        add(eye(.02, .01, .04), "black steel", [0, .06 + L * .9, 0], [PI / 2, 0, 0]);
+        break;
+      }
+      add(cyl(.025, L * .55, 32), "black steel", [0, L * .275, 0]); add(cyl(.011, L * .35, 16), "steel", [0, L * .55 + L * .175, 0]);
+      add(rbox(.07, .09, .06, .01), "black steel", [0, .03, 0]); for (const y of [.01, .055]) add(cyl(.007, .075, 16), "zinc", [0, y, 0], [PI / 2, 0, 0]);
+      const coils = Math.min(9, q.coils || 6), pts = [], h0 = L * .35, h1 = L * .9;
+      for (let i = 0; i <= coils * 24; i++) { const a2 = i / 24 * 2 * PI; pts.push(new T.Vector3(.055 * Math.cos(a2), h0 + (h1 - h0) * i / (coils * 24), .055 * Math.sin(a2))); }
+      add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), coils * 40, .0065, 8, false), "painted");
+      add(lathe([[.02, 0], [.07, 0], [.075, .006], [.07, .012], [.02, .012]], 48), "black steel", [0, h0 - .012, 0]);
+      add(lathe([[.012, 0], [.08, 0], [.08, .03], [.05, .045], [.012, .045]], 48), "rubber", [0, h1, 0]);
+      for (let i = 0; i < 3; i++) { const an = i * 2 * PI / 3; add(cyl(.004, .03, 12), "zinc", [.06 * Math.cos(an), h1 + .06, .06 * Math.sin(an)]); }
+      break; }
+    case "bolt": case "stud": { // axis Y, head (bolt) at y = 0, shank up
+      const d = q.d || .012, L = q.length || .05;
+      if (kind === "bolt") { add(hex(d * 1.75, d * .65), "black steel", [0, 0, 0]); add(cyl(d * 1.05, d * .12, 24), "black steel", [0, d * .38, 0]); }
+      add(cyl(d / 2, L, 20), "black steel", [0, L / 2 + d * .4, 0]); threads(d / 2, L * .6, d * .15, "black steel", false, d * .4 + L * .4);
+      break; }
+    case "nut": case "lug_nut": { const d = q.d || .012;
+      if (kind === "lug_nut" && q.variant === "bolt") { // lug bolt (most European cars): head + seat + threaded shank
+        add(hex(d * 1.6, d * .7), "zinc", [0, 0, 0]); add(lathe([[d * .5, 0], [d * .85, 0], [d * .55, -d * .5], [d * .5, -d * .5]], 24), "zinc", [0, -d * .35, 0]);
+        const sh = add(cyl(d / 2, d * 2.6, 20), "steel", [0, -d * 2.1, 0]); threads(d / 2, d * 2.2, d * .15, "steel", false, -d * 1.1, sh);
+        break;
+      }
+      add(hex(d * 1.9, d * .9), kind === "lug_nut" ? "zinc" : "black steel", [0, 0, 0]);
+      if (kind === "lug_nut") add(lathe([[d * .55, 0], [d * .95, 0], [d * .62, -d * .5], [d * .55, -d * .5]], 24), "zinc", [0, -d * .45, 0]);
+      add(ring(d * .5, d * .06), "black steel", [0, d * .46, 0], [PI / 2, 0, 0]);
+      break; }
+    case "washer": add(lathe([[(q.d || .012) * .55, 0], [(q.d || .012) * 1.1, 0], [(q.d || .012) * 1.1, .002], [(q.d || .012) * .55, .002]], 32), "zinc"); break;
+    case "cotter_pin": add(new T.TubeGeometry(new T.CatmullRomCurve3([[0, -.02, 0], [0, .015, 0], [.004, .02, 0], [.008, .015, 0], [.008, -.02, 0]].map((v) => new T.Vector3(...v))), 24, .0012, 6), "zinc"); break;
+    case "oil_filter": { // axis Y, base (gasket) at y = 0. variant: spin_on | cartridge (paper element in a housing with a cap)
+      const r = (q.d || .076) / 2, h = q.height || .1;
+      if (q.variant === "cartridge") {
+        add(lathe([[r * .35, 0], [r * .8, 0], [r * .8, h * .9], [r * .35, h * .9]], 48), "ceramic", [0, 0, 0]);
+        for (let i = 0; i < 40; i++) { const an = i * 2 * PI / 40; add(new T.BoxGeometry(.003, h * .86, .006), "ceramic", [r * .8 * Math.cos(an), h * .45, r * .8 * Math.sin(an)], [0, -an, 0]); }
+        for (const y of [0, h * .9]) add(lathe([[r * .3, 0], [r * .84, 0], [r * .84, .004], [r * .3, .004]], 48), "black steel", [0, y, 0]);
+        const cap = add(lathe([[0, h * 1.25], [r * 1.05, h * 1.25], [r * 1.1, h * 1.2], [r * 1.1, h * .55], [r * 1.05, h * .5], [0, h * .5]], 48), "plastic", [0, 0, 0]);
+        add(hex(.032, .018), "plastic", [0, h * 1.25 + .009, 0]); add(ring(r * 1.06, .003), "rubber", [0, h * .52, 0], [PI / 2, 0, 0]);
+        break;
+      }
+      add(lathe([[0, h], [r * .8, h], [r, h - .01], [r, .012], [r * .97, .004], [r * .5, 0], [0, 0]], 48), "painted", [0, 0, 0]);
+      for (let i = 0; i < 24; i++) { const an = i * 2 * PI / 24; add(new T.BoxGeometry(.004, .018, .004), "painted", [r * Math.cos(an), h - .018, r * Math.sin(an)], [0, -an, 0]); }
+      add(ring(r * .78, .0028), "rubber", [0, -.001, 0], [PI / 2, 0, 0]); add(cyl(.012, .004, 24), "steel", [0, -.001, 0]);
+      for (let i = 0; i < 8; i++) { const an = i * 2 * PI / 8; add(cyl(.004, .003, 12), "black steel", [r * .45 * Math.cos(an), -.0005, r * .45 * Math.sin(an)]); }
+      break; }
+    case "drain_plug": { add(hex(.024, .01), "zinc", [0, 0, 0]); add(cyl(.013, .003, 24), "zinc", [0, .0065, 0]); add(ring(.0095, .0012), "gasket", [0, .009, 0], [PI / 2, 0, 0]);
+      add(cyl(.007, .016, 16), "zinc", [0, .017, 0]); threads(.007, .015, .0015, "zinc", false, .01); break; }
+    case "oil_pan": { // flange on top at y = 0, pan hangs below, length along X
+      const W = q.width || .35, Lx = q.length || .55, H = q.height || .14;
+      add(ext([[-Lx / 2, -W / 2], [Lx / 2, -W / 2], [Lx / 2, W / 2], [-Lx / 2, W / 2]], .006, .002), "steel", [0, -.003, 0], [PI / 2, 0, 0]);
+      add(rbox(Lx * .5, H, W * .82, .03), "steel", [Lx * .2, -H / 2, 0]); add(rbox(Lx * .92, H * .45, W * .86, .02), "steel", [0, -H * .22, 0]);
+      add(cyl(.016, .012, 24), "steel", [Lx * .38, -H, 0]); add(hex(.022, .01), "zinc", [Lx * .38, -H - .01, 0]);
+      const nb = 6; for (let i = 0; i <= nb; i++) for (const z of [-W / 2 + .012, W / 2 - .012]) add(cyl(.004, .008, 10), "black steel", [-Lx / 2 + .02 + i * (Lx - .04) / nb, .002, z]);
+      break; }
+    case "spark_plug": { // axis Y, tip down at y = 0
+      add(cyl(.0008, .003, 6), "steel", [0, .0015, 0]); add(cyl(.007, .019, 16), "steel", [0, .013, 0]); threads(.007, .017, .0013, "steel", false, .005);
+      add(hex(.018, .012), "zinc", [0, .03, 0]); add(lathe([[.0055, 0], [.006, .03], [.0045, .045], [.0035, .05], [0, .05]], 24), "ceramic", [0, .036, 0]);
+      for (let i = 0; i < 5; i++) add(ring(.0062 - i * .0002, .0007), "ceramic", [0, .045 + i * .005, 0], [PI / 2, 0, 0]); add(cyl(.003, .008, 12), "steel", [0, .09, 0]);
+      break; }
+    case "ignition_coil": { add(cyl(.011, .07, 20), "rubber", [0, .035, 0]); add(rbox(.04, .03, .05, .006), "plastic", [0, .085, 0]); add(rbox(.02, .015, .02, .004), "plastic", [0, .09, .03]);
+      add(ext([[0, 0], [.035, 0], [.035, .012], [0, .012]], .005), "plastic", [.025, .08, 0], [0, 0, 0]); break; }
+    case "pulley": { // axis X, multi-rib
+      const R = (q.d || .12) / 2, ribs = Math.min(8, q.ribs || 6), w = ribs * .0036 + .006, p = [[.012, -w / 2], [R + .004, -w / 2]];
+      for (let i = 0; i < ribs; i++) { const y0 = -w / 2 + .003 + i * .0036; p.push([R, y0], [R - .0025, y0 + .0018]); } p.push([R, w / 2 - .003], [R + .004, w / 2], [.012, w / 2]);
+      add(lathe(p, 64), "steel", [0, 0, 0], toX); add(cyl(.016, w + .01, 24), "steel", [0, 0, 0], toX); add(hex(.02, .008), "black steel", [w / 2 + .006, 0, 0], toX);
+      break; }
+    default: add(new T.BoxGeometry(.1, .1, .1), "steel");
+  }
+  return G;
+}
+
+/* ---- 3D walkthrough (three.js from cdnjs, loaded only when opened) ---- */
+let threeP;
+function loadThree() {
+  if (window.THREE) return Promise.resolve();
+  return threeP ??= new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"; sc.onload = ok; sc.onerror = () => { threeP = null; no(new Error("The 3D viewer didn't load. Check the signal and try again.")); }; document.head.append(sc); });
+}
+let stopModel = () => {};
+async function modelView(orderId, serviceId) {
+  const v = ++view, back = h("a.back", { href: `#/guide/${orderId}/${serviceId}` }, "Back to the guide");
+  const say3 = h("p.b", { style: "margin:0;min-height:1.5em" }, "Laying out the parts…"), took = h("p.soft.small.num", { style: "margin:0" });
+  const lines = ["Laying out the parts…", "Checking how they fit…", "Shaping the castings…", "Threading the bolts…", "Torquing to spec…", "Final inspection…"];
+    const loader = modelLoader(), bar = loader.querySelector(".prog i");
+  // The build doesn't report its progress, so the bar is an estimate: it fills over the usual 1–2 minutes and finishes when the model arrives.
+  const started = Date.now(), tick = setInterval(() => { if (!say3.isConnected) return clearInterval(tick); const sec = Math.round((Date.now() - started) / 1000), pct = Math.min(96, Math.round(100 * (1 - Math.exp(-sec / 40))));
+    bar.style.width = pct + "%"; say3.textContent = lines[Math.floor(sec / 6) % lines.length]; took.textContent = "About " + pct + "% · " + sec + "s · the first build takes 1–2 minutes, then it opens instantly for everyone"; }, 1000);
+  show(back, h("h1", {}, "3D walkthrough"), loader, say3, took);
+  let m;
+  try { [m] = await Promise.all([api("model?orderId=" + encodeURIComponent(orderId) + "&serviceId=" + encodeURIComponent(serviceId)), loadThree()]); }
+  catch (e) { if (v === view) show(back, h("p.err", {}, e.message), h("button", { onclick: () => modelView(orderId, serviceId) }, "Try again")); return; }
+  if (v !== view) return;
+  clearInterval(tick); if (!m.cached) { bar.style.width = "100%"; say3.textContent = "Done ✓"; await new Promise((r) => setTimeout(r, 500)); if (v !== view) return; }
+  // Line drawing (default): white parts, black outlines, no lighting or shadows. "Shaded" is the older look.
+  let LINE = true; try { LINE = localStorage.getItem("tj-3d-style") !== "shaded"; } catch { /* private mode */ }
+  const T = window.THREE, wrap = h("div", { style: "position:relative;height:58vh;min-height:320px;border-radius:14px;overflow:hidden;background:" + (LINE ? "#fff;border:1px solid #d6dae0" : "linear-gradient(#eef1f5,#c8ced6)") + ";touch-action:none" });
+  const labels = h("div", { style: "position:absolute;inset:0;pointer-events:none" });
+  const stepTitle = h("div.b", { style: "font-size:18px" }), stepNum = h("span.soft.small.num", {});
+  const prev = h("button", { style: "flex:1" }, "Back"), next = h("button.main", { style: "flex:1" }, "Next step");
+  let resetView = () => {};
+  show(back, h("div", {}, h("h1", {}, m.title || "3D walkthrough"), h("p.soft.small", {}, "One finger turns it. Two fingers: pinch to zoom, drag to move around. On a computer, right-click drag moves. Not to scale."),
+      m.layoutConfirmed ? h("p.small", { style: "color:var(--ok)" }, "✓ Part layout confirmed for this car by 2+ sources: " + m.layout.map((x) => x.value).join("; "))
+        : h("p.warn.small", {}, "Part layout for this car isn't confirmed by two sources" + (m.layout && m.layout.length ? " (" + m.layout.filter((x) => !x.confirmed).map((x) => x.item).join(", ") + ")" : "") + ", so the drawing may not match how this car's parts look. Check the car before relying on it.")), wrap,
+    h("div", { style: "display:flex;flex-direction:column;gap:6px" }, stepNum, stepTitle), h("div", { style: "display:flex;gap:10px" }, prev, next),
+    h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => resetView() }, "Reset view"),
+      h("button", { style: "flex:1", onclick: () => { try { localStorage.setItem("tj-3d-style", LINE ? "shaded" : "line"); } catch { /* private mode */ } modelView(orderId, serviceId); } }, LINE ? "Shaded view" : "Line drawing")));
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = !LINE; renderer.outputEncoding = T.sRGBEncoding;
+  wrap.append(renderer.domElement, labels);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.01, 100);
+  if (!LINE) {
+    scene.add(new T.HemisphereLight(0xffffff, 0x6d737b, 0.55));
+    const rim = new T.DirectionalLight(0x9fb8ff, 0.45); rim.position.set(-3, 2, -2); scene.add(rim);
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    const sun = new T.DirectionalLight(0xffffff, 1.25); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
+    const ground = new T.Mesh(new T.CircleGeometry(4, 48), new T.ShadowMaterial({ opacity: 0.18 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  }
+  const grid = LINE ? new T.GridHelper(4, 40, 0xdfe3e8, 0xeef0f3) : new T.GridHelper(4, 40, 0x9aa3ae, 0xb9c0c9); grid.position.y = 0.001; scene.add(grid);
+  const outline = (pts) => { const sh = new T.Shape(); pts.forEach(([a, b], i) => (i ? sh.lineTo(a, b) : sh.moveTo(a, b))); sh.closePath(); return sh; };
+  const geo = (p) => { const [x, y, z] = p.size; switch (p.shape) {
+    case "extrude": { const g = new T.ExtrudeGeometry(outline(p.profile), { depth: p.depth, bevelEnabled: true, bevelThickness: Math.min(0.006, p.depth / 4), bevelSize: 0.004, bevelSegments: 2, curveSegments: 8 }); g.translate(0, 0, -p.depth / 2); return g; }
+    case "lathe": return new T.LatheGeometry(p.profile.map(([r, yy]) => new T.Vector2(Math.max(0, r), yy)), 40);
+    case "tube": return new T.TubeGeometry(new T.CatmullRomCurve3(p.path.map((q) => new T.Vector3(...q))), Math.max(16, p.path.length * 8), p.radius, 12, false);
+    case "roundbox": { const r = Math.min(x, y) * 0.18, sh = new T.Shape(), w = x / 2 - r, hh = y / 2 - r;
+      sh.moveTo(-w, -y / 2); sh.lineTo(w, -y / 2); sh.quadraticCurveTo(x / 2, -y / 2, x / 2, -hh); sh.lineTo(x / 2, hh); sh.quadraticCurveTo(x / 2, y / 2, w, y / 2); sh.lineTo(-w, y / 2); sh.quadraticCurveTo(-x / 2, y / 2, -x / 2, hh); sh.lineTo(-x / 2, -hh); sh.quadraticCurveTo(-x / 2, -y / 2, -w, -y / 2);
+      const g = new T.ExtrudeGeometry(sh, { depth: Math.max(0.002, z - 2 * r * 0.5), bevelEnabled: true, bevelThickness: r * 0.5, bevelSize: r * 0.5, bevelSegments: 3, curveSegments: 6 }); g.center(); return g; }
+    case "cylinder": return new T.CylinderGeometry(x / 2, x / 2, y, 32);
+    case "hex": return new T.CylinderGeometry(x / 2, x / 2, y, 6);
+    case "sphere": return new T.SphereGeometry(x / 2, 32, 16);
+    case "torus": return new T.TorusGeometry(x / 2, Math.max(y, 0.01) / 2, 16, 48);
+    case "cone": return new T.ConeGeometry(x / 2, y, 32);
+    case "capsule": return new T.CylinderGeometry(x / 2, x / 2, y, 24);
+    default: return new T.BoxGeometry(x, y, z); } };
+  const objs = {};
+  for (const p of m.parts) {
+    // CAD look: matte, slightly metallic materials with black feature edges; replaced parts in orange.
+    const mats = [], edgeList = [];
+    const mk = (g, name, colorOverride) => {
+      const L = LIBMAT[name] || [colorOverride || p.color, p.metal ? .35 : .02, p.roughness ?? .6];
+      const accent = p.accent && !["rubber", "plastic", "friction", "ceramic", "gasket"].includes(name);
+      const soft = ["rubber", "plastic", "gasket"].includes(name), ink = LINE ? (accent ? 0xd9480f : 0x14171b) : 0x1b1f24;
+      const mat = LINE
+        ? new T.MeshBasicMaterial({ color: accent ? "#ffe9d9" : soft ? "#eef0f3" : "#ffffff", transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        : new T.MeshStandardMaterial({ color: accent ? "#e0782c" : (colorOverride || L[0]), metalness: L[1], roughness: Math.max(.35, L[2]), transparent: p.opacity < 1, opacity: p.opacity, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const mesh = new T.Mesh(g, mat); mesh.castShadow = !LINE; mesh.receiveShadow = !LINE;
+      const edges = new T.LineSegments(new T.EdgesGeometry(g, 28), new T.LineBasicMaterial({ color: ink, transparent: true, opacity: LINE ? 1 : .75 })); if (LINE) edges.userData.k = 1; mesh.add(edges);
+      mats.push(mat); edgeList.push(edges);
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (g.boundingSphere && g.boundingSphere.radius > (LINE ? .005 : .02)) { // outline around the silhouette, like a CAD drawing
+        const w = LINE ? Math.min(.0036, g.boundingSphere.radius * .05) : Math.min(.0016, g.boundingSphere.radius * .02), hm = new T.MeshBasicMaterial({ color: ink, side: T.BackSide, transparent: true, opacity: 1 });
+        hm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normal * " + w.toFixed(5) + ";"); };
+        const hull = new T.Mesh(g, hm); hull.userData.k = 1; mesh.add(hull); edgeList.push(hull);
+      }
+      return mesh;
+    };
+    const mesh = p.shape === "lib" ? partLib(T, p.kind, p.params || {}, mk) : mk(geo(p), null, p.color);
+    mesh.position.set(...p.position); mesh.rotation.set(...p.rotation);
+    (p.parent && objs[p.parent] ? objs[p.parent].mesh : scene).add(mesh);
+    const tag = h("div", { style: "position:absolute;transform:translate(-50%,-120%);padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.92);border:1px solid #d9480f;color:#1b1f24;font-size:12px;font-weight:600;white-space:nowrap;display:none;box-shadow:0 1px 4px rgba(0,0,0,.15)" }, p.name);
+    labels.append(tag);
+    objs[p.id] = { op: p.opacity, label: p.label !== false, mats, edgeList, mesh, tag, base: { pos: [...p.position], rot: [...p.rotation], vis: true }, cur: null, from: null, to: null };
+  }
+  // The state at each step: start from the original scene and apply every step's changes up to it.
+  const stateAt = (n) => { const st = {}; for (const id in objs) st[id] = { pos: [...objs[id].base.pos], rot: [...objs[id].base.rot], vis: true };
+    for (let i = 0; i <= n; i++) for (const a of m.steps[i].actions) { const x = st[a.part]; if (a.move) x.pos = a.move; if (a.rotate) x.rot = a.rotate; if (a.hide) x.vis = false; if (a.show) x.vis = true; }
+    return st; };
+  let arrow = null, step = 0, t0 = 0, from = stateAt(0), to = from;
+  const go = (n) => {
+    step = Math.max(0, Math.min(m.steps.length - 1, n)); from = {}; for (const id in objs) { const o = objs[id].mesh; from[id] = { pos: o.position.toArray(), rot: [o.rotation.x, o.rotation.y, o.rotation.z], vis: o.visible }; }
+    to = stateAt(step); t0 = performance.now();
+    const s = m.steps[step]; stepTitle.textContent = s.text; stepNum.textContent = `Step ${step + 1} of ${m.steps.length}`;
+    prev.disabled = step === 0; next.textContent = step === m.steps.length - 1 ? "Done" : "Next step";
+    for (const id in objs) { const f = s.focus.includes(id); objs[id].mesh.traverse((x) => { if (x.material && x.material.emissive) x.material.emissive.set(f ? 0x3a2a00 : 0x000000); if (x.isLineSegments) x.material.color.set(f ? 0xd9480f : 0x1b1f24); }); objs[id].tag.style.display = f && objs[id].label ? "block" : "none"; }
+    if (arrow) { scene.remove(arrow); arrow = null; }
+    if (s.arrow) { const a = new T.Vector3(...s.arrow[0]), b = new T.Vector3(...s.arrow[1]), d = b.clone().sub(a); arrow = new T.ArrowHelper(d.clone().normalize(), a, Math.max(d.length(), 0.05), 0xd9480f, 0.08, 0.05); scene.add(arrow); }
+  };
+  prev.onclick = () => go(step - 1); next.onclick = () => { if (step === m.steps.length - 1) location.hash = `#/guide/${orderId}/${serviceId}`; else go(step + 1); };
+  // Simple orbit controls: drag to turn, pinch/scroll to zoom.
+  // One finger (or left mouse) turns; two fingers pinch to zoom and drag to move around; right mouse or shift-drag moves too.
+  const base = Math.hypot(...m.camera) || 3; let yaw = 0.7, pitch = 0.5, dist = base, drag = null, pinch = 0, mid = null, panning = false;
+  const target = new T.Vector3(0, 0.3, 0), right = new T.Vector3(), upv = new T.Vector3();
+  const pan = (dx, dy) => { const k = dist * 0.0016; right.setFromMatrixColumn(cam.matrixWorld, 0); upv.setFromMatrixColumn(cam.matrixWorld, 1); target.addScaledVector(right, -dx * k).addScaledVector(upv, dy * k); target.clampScalar(-2.5, 2.5); };
+  resetView = () => { yaw = 0.7; pitch = 0.5; dist = base; target.set(0, 0.3, 0); };
+  const pts = new Map();
+  wrap.addEventListener("contextmenu", (e) => e.preventDefault());
+  wrap.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); wrap.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; panning = e.button === 2 || e.shiftKey; mid = null; pinch = 0; });
+  wrap.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (pinch) dist = Math.min(base * 3, Math.max(base * 0.15, dist * pinch / d)); pinch = d;
+      if (mid) pan(c[0] - mid[0], c[1] - mid[1]); mid = c; return;
+    }
+    if (drag) { const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
+      if (panning) pan(dx, dy); else { yaw -= dx * 0.008; pitch = Math.min(1.45, Math.max(-0.6, pitch + dy * 0.008)); }
+      drag = [e.clientX, e.clientY]; }
+  });
+  const up = (e) => { pts.delete(e.pointerId); pinch = 0; mid = null; drag = pts.size ? [...pts.values()][0] : null; };
+  wrap.addEventListener("pointerup", up); wrap.addEventListener("pointercancel", up);
+  wrap.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.min(base * 3, Math.max(base * 0.3, dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+  const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, lerp = (a, b, t) => a + (b - a) * t, p3 = new T.Vector3();
+  let raf = 0, alive = true;
+  const frame = (now) => {
+    if (!alive || !wrap.isConnected) { renderer.dispose(); return; }
+    const w = wrap.clientWidth, hh = wrap.clientHeight;
+    if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, hh, false); renderer.domElement.style.cssText = "width:100%;height:100%;display:block"; cam.aspect = w / hh; cam.updateProjectionMatrix(); }
+    const t = ease(Math.min(1, (now - t0) / 700));
+    for (const id in objs) { const o = objs[id], f = from[id], g = to[id];
+      o.mesh.position.set(lerp(f.pos[0], g.pos[0], t), lerp(f.pos[1], g.pos[1], t), lerp(f.pos[2], g.pos[2], t));
+      o.mesh.rotation.set(lerp(f.rot[0], g.rot[0], t), lerp(f.rot[1], g.rot[1], t), lerp(f.rot[2], g.rot[2], t));
+      const show = g.vis || (f.vis && t < 1); o.mesh.visible = show;
+      const op = g.vis ? (f.vis ? o.op : o.op * t) : o.op * (1 - t); for (const mt of o.mats) { mt.opacity = op; mt.transparent = op < 1; } for (const e of o.edgeList) { e.material.opacity = (e.userData.k || 0.75) * op; e.visible = op > 0.02; }
+      if (o.tag.style.display === "block") { o.mesh.getWorldPosition(p3); p3.project(cam); o.tag.style.left = ((p3.x + 1) / 2 * w) + "px"; o.tag.style.top = ((1 - p3.y) / 2 * hh) + "px"; o.tag.style.display = show && p3.z < 1 ? "block" : "none"; } }
+    cam.position.set(target.x + Math.cos(pitch) * Math.sin(yaw) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(pitch) * Math.cos(yaw) * dist); cam.lookAt(target); cam.updateMatrixWorld();
+    renderer.render(scene, cam); raf = requestAnimationFrame(frame);
+  };
+  stopModel(); stopModel = () => { alive = false; cancelAnimationFrame(raf); };
+  go(0); raf = requestAnimationFrame(frame); scrollTo(0, 0);
+}
+
+/* ---- pages ---- */
+/* ---- wiring diagrams: interactive viewer (licensed data only; a labelled demo until a source is connected) ---- */
+const WIRE = { BLK: "#1b1d21", WHT: "#f4f5f7", RED: "#e03131", GRN: "#2f9e44", BLU: "#1c7ed6", YEL: "#f2c94c", BRN: "#8d5a2b", ORG: "#f08c00", VIO: "#8e44ad", PPL: "#8e44ad", GRY: "#8a9099", PNK: "#f783ac", TAN: "#d2b48c", "LT GRN": "#8ce99a", "DK GRN": "#1e6b30", "LT BLU": "#74c0fc", "DK BLU": "#1b3f8f", NCA: "#c9cdd3" };
+const WIRE_NAME = { BLK: "Black", WHT: "White", RED: "Red", GRN: "Green", BLU: "Blue", YEL: "Yellow", BRN: "Brown", ORG: "Orange", VIO: "Violet", PPL: "Purple", GRY: "Grey", PNK: "Pink", TAN: "Tan", "LT GRN": "Light green", "DK GRN": "Dark green", "LT BLU": "Light blue", "DK BLU": "Dark blue" };
+const wireName = (c) => c.split("/").map((x) => WIRE_NAME[x] || x).join(" with " ).replace(/ with (.+)$/, " with $1 stripe");
+async function wiringView(orderId, serviceId) {
+  const v = ++view, back = h("a.back", { href: "#/job/" + orderId }, "Back to job");
+  show(back, h("h1", {}, "Wiring"), h("p.soft", {}, "Loading wiring…"));
+  let r; try { r = await api(`wiring?orderId=${encodeURIComponent(orderId)}&serviceId=${encodeURIComponent(serviceId)}`); } catch (e) { if (v === view) show(back, h("h1", {}, "Wiring"), h("p.err", {}, e.message)); return; }
+  if (v !== view) return;
+  const d = r.diagrams[0];
+  if (!d) { show(back, h("h1", {}, "Wiring"), h("p.soft", {}, "No wiring diagram found for this job.")); return; }
+  const NS = "http://www.w3.org/2000/svg", S = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, x] of Object.entries(attrs)) if (x != null) e.setAttribute(k, x); e.append(...kids.flat().filter(Boolean)); return e; };
+  const [W, H] = d.size || [1000, 640], comp = new Map(d.components.map((c) => [c.id, c]));
+  const pinAt = (cid, pid) => { const c = comp.get(cid), p = c && c.pins.find((x) => x.id === pid); return p ? [c.x + p.x, c.y + p.y] : [0, 0]; };
+  // Electrical nets: wires joined at the same pin (splices join everything on their one pin). Tapping a wire lights its whole net.
+  const node = (end) => end[0] + ":" + end[1], parent = new Map(), find = (x) => { while (parent.has(x) && parent.get(x) !== x) x = parent.get(x); return x; }, join = (a, b) => { parent.set(find(a), find(b)); };
+  for (const w of d.wires) { for (const e of [w.from, w.to]) if (!parent.has(node(e))) parent.set(node(e), node(e)); join(node(w.from), node(w.to)); }
+  const netOf = (w) => find(node(w.from));
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": d.title, style: "width:100%;height:100%;display:block;touch-action:none;background:#fff" });
+  const gWires = S("g"), gComps = S("g"), wireEls = new Map(), compEls = new Map();
+  for (const w of d.wires) {
+    const pts = (w.points && w.points.length ? w.points : [pinAt(...w.from), pinAt(...w.to)]).map((p) => p.join(",")).join(" ");
+    const [base, stripe] = w.color.split("/"), g = S("g", { "data-id": w.id, style: "cursor:pointer" });
+    g.append(S("polyline", { points: pts, fill: "none", stroke: "transparent", "stroke-width": 18 }), // easy to tap
+      S("polyline", { points: pts, fill: "none", stroke: "#111", "stroke-width": 9, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      S("polyline", { points: pts, fill: "none", stroke: WIRE[base] || "#999", "stroke-width": 6, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      stripe && S("polyline", { points: pts, fill: "none", stroke: WIRE[stripe] || "#999", "stroke-width": 6, "stroke-dasharray": "7 11", "stroke-linejoin": "round" }));
+    const mid = (w.points || [])[Math.floor(((w.points || []).length - 1) / 2)] || pinAt(...w.from);
+    g.append(S("text", { x: mid[0] + 6, y: mid[1] - 7, "font-size": 17, "font-weight": 600, fill: "#333", "font-family": "Inter,sans-serif", "paint-order": "stroke", stroke: "#fff", "stroke-width": 4 }, w.color + (w.gauge ? " " + w.gauge : "")));
+    g.addEventListener("click", (e) => { e.stopPropagation(); pickWire(w); });
+    wireEls.set(w.id, g); gWires.append(g);
+  }
+  const ICON = { battery: "▮▯", fuse: "⏛", relay: "◫", motor: "M", module: "▤", sensor: "◎", ground: "⏚", splice: "", switch: "⏻", lamp: "✺", connector: "⊟" };
+  for (const c of d.components) {
+    const g = S("g", { style: "cursor:pointer" });
+    if (c.type === "splice") g.append(S("circle", { cx: c.x + 8, cy: c.y + 8, r: 7, fill: "#111" }));
+    else if (c.type === "ground") g.append(S("path", { d: `M${c.x + 15} ${c.y} v8 M${c.x} ${c.y + 8} h30 M${c.x + 6} ${c.y + 15} h18 M${c.x + 11} ${c.y + 22} h8`, stroke: "#111", "stroke-width": 2.5, fill: "none" }));
+    else g.append(S("rect", { x: c.x, y: c.y, width: c.w, height: c.h, rx: c.type === "module" ? 4 : 10, fill: "#fff", stroke: "#111", "stroke-width": 2, "stroke-dasharray": c.type === "module" ? "" : "" }),
+      S("text", { x: c.x + c.w / 2, y: c.y + c.h / 2 - 2, "text-anchor": "middle", "font-size": 22, fill: "#555" }, ICON[c.type] || ""),
+      S("text", { x: c.x + c.w / 2, y: c.y + c.h / 2 + 20, "text-anchor": "middle", "font-size": 17, "font-weight": 700, fill: "#111", "font-family": "Inter,sans-serif" }, c.name));
+    for (const p of c.pins) if (p.label) g.append(S("circle", { cx: c.x + p.x, cy: c.y + p.y, r: 4.5, fill: "#fff", stroke: "#111", "stroke-width": 2 }),
+      S("text", { x: c.x + p.x + (p.x >= c.w ? 7 : p.x <= 0 ? -7 : 6), y: c.y + p.y + (p.y >= c.h ? 16 : -7), "text-anchor": p.x <= 0 ? "end" : "start", "font-size": 16, "font-weight": 600, fill: "#111", "font-family": "Inter,sans-serif" }, p.label));
+    if (c.type === "ground" || c.type === "splice") g.append(S("text", { x: c.x + 36, y: c.y + 16, "font-size": 15, fill: "#111", "font-family": "Inter,sans-serif" }, c.name));
+    g.addEventListener("click", (e) => { e.stopPropagation(); pickComp(c); });
+    compEls.set(c.id, g); gComps.append(g);
+  }
+  svg.append(gWires, gComps);
+  // Pan and zoom by moving the viewBox: one finger drags, two fingers pinch, mouse wheel zooms.
+  let vb = [0, 0, W, H]; const setVB = () => svg.setAttribute("viewBox", vb.map((n) => n.toFixed(1)).join(" "));
+  const pts = new Map(); let pinch = 0, moved = false;
+  const toSvg = (x, y) => { const b = svg.getBoundingClientRect(); return [vb[0] + (x - b.left) / b.width * vb[2], vb[1] + (y - b.top) / b.height * vb[3]]; };
+  const zoom = (f, cx, cy) => { const [sx, sy] = toSvg(cx, cy), nw = Math.min(W * 2, Math.max(W / 8, vb[2] * f)), k = nw / vb[2]; vb = [sx - (sx - vb[0]) * k, sy - (sy - vb[1]) * k, nw, vb[3] * k]; setVB(); };
+  svg.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  svg.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return; const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) { const b = svg.getBoundingClientRect(), dx = (e.clientX - prev[0]) / b.width * vb[2], dy = (e.clientY - prev[1]) / b.height * vb[3]; if (Math.abs(dx) + Math.abs(dy) > 0.5) moved = true; vb[0] -= dx; vb[1] -= dy; setVB(); }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(pinch / dist, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = dist; moved = true; }
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+  svg.addEventListener("click", (e) => { if (!moved) clear(); }, true);
+  const info = h("div", { style: "border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:76px", "aria-live": "polite" }, h("p.soft.small", {}, "Tap a wire to light up its whole circuit. Tap a part for its pins and location."));
+  const dim = (onWires, onComps) => {
+    for (const [id, g] of wireEls) g.style.opacity = !onWires || onWires.has(id) ? "1" : ".12";
+    for (const [id, g] of compEls) g.style.opacity = !onComps || onComps.has(id) ? "1" : ".25";
+  };
+  function clear() { dim(null, null); info.replaceChildren(h("p.soft.small", {}, "Tap a wire to light up its whole circuit. Tap a part for its pins and location.")); }
+  const endTxt = (e) => (comp.get(e[0]) || {}).name + " pin " + e[1];
+  const put = (...kids) => info.replaceChildren(...kids.flat().filter((k) => k != null && k !== false && k !== ""));
+  function pickWire(w) {
+    const net = netOf(w), on = new Set(d.wires.filter((x) => netOf(x) === net).map((x) => x.id)), cs = new Set(d.wires.filter((x) => on.has(x.id)).flatMap((x) => [x.from[0], x.to[0]]));
+    dim(on, cs);
+    const [base, stripe] = w.color.split("/");
+    put(h("div.row", {}, h("span.b", {}, w.signal || "Wire"), h("span", { style: `display:inline-block;width:46px;height:12px;border-radius:6px;border:1px solid #444;background:${stripe ? `repeating-linear-gradient(90deg,${WIRE[base]} 0 10px,${WIRE[stripe]} 10px 16px)` : WIRE[base]}` })),
+      h("p.small", {}, wireName(w.color) + (w.gauge ? " · " + w.gauge + " gauge" : "") + (w.circuit ? " · circuit " + w.circuit : "")),
+      h("p.small.soft", {}, endTxt(w.from) + " → " + endTxt(w.to)),
+      on.size > 1 && h("p.small.soft", {}, "Lit: " + on.size + " wires on the same circuit node."));
+  }
+  function pickComp(c) {
+    const ws = d.wires.filter((x) => x.from[0] === c.id || x.to[0] === c.id), on = new Set(ws.map((x) => x.id)), cs = new Set([c.id, ...ws.flatMap((x) => [x.from[0], x.to[0]])]);
+    dim(on, cs);
+    put(h("span.b", {}, c.name), c.location && h("p.small.soft", {}, "Location: " + c.location),
+      h("div", { style: "display:flex;flex-direction:column;gap:2px;margin-top:6px" }, c.pins.filter((p) => p.label).map((p) => { const w = ws.find((x) => (x.from[0] === c.id && x.from[1] === p.id) || (x.to[0] === c.id && x.to[1] === p.id));
+        return h("button.text", { style: "justify-content:flex-start;min-height:36px;text-align:left", onclick: () => w && pickWire(w) }, "Pin " + p.label + (w ? ": " + w.color + " · " + (w.signal || "") : ": not used")); })));
+  }
+  const find2 = h("form", { style: "display:flex;gap:8px", onsubmit: (e) => { e.preventDefault(); const q = e.target.q.value.trim().toLowerCase(); if (!q) return clear();
+    const c = d.components.find((x) => x.name.toLowerCase().includes(q)); if (c) return pickComp(c);
+    const w = d.wires.find((x) => String(x.circuit) === q || x.color.toLowerCase() === q || (x.signal || "").toLowerCase().includes(q)); if (w) return pickWire(w);
+    info.replaceChildren(h("p.soft.small", {}, "Nothing on this diagram matches “" + q + "”.")); } },
+    h("input", { name: "q", placeholder: "Part, circuit # or wire colour", "aria-label": "Find on the diagram", autocomplete: "off" }), h("button", { type: "submit" }, "Find"));
+  const used = [...new Set(d.wires.flatMap((w) => w.color.split("/")))];
+  show(back, h("div", {}, h("h1", {}, "Wiring"), h("p.soft", {}, r.vehicle + " · " + r.job)),
+    !r.licensed && h("p.warn", { role: "note" }, "DEMO ONLY. " + r.reason),
+    h("p.b", {}, d.title), find2,
+    h("div", { style: `position:relative;aspect-ratio:${W}/${H};max-height:75vh;border-radius:14px;overflow:hidden;border:1px solid var(--line)` }, svg),
+    innerWidth < 600 && h("p.soft.small", {}, "Pinch to zoom, drag to move. Turn your phone sideways for a bigger view."),
+    h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => { vb = [0, 0, W, H]; setVB(); clear(); } }, "Reset view"), h("button", { style: "flex:1", onclick: () => zoom(1 / 1.4, innerWidth / 2, innerHeight / 2) }, "Zoom in")),
+    info,
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:8px 14px" }, used.map((c) => h("span.small", { style: "display:inline-flex;align-items:center;gap:6px" }, h("i", { style: `display:inline-block;width:22px;height:8px;border-radius:4px;border:1px solid #555;background:${WIRE[c] || "#999"}` }), c + " = " + (WIRE_NAME[c] || c)))),
+    r.licensed && h("p.soft.small", {}, "Source: " + r.source));
+}
+
+function route() {
+  stopMic(); stopMic = () => {};
+  if (location.hash.startsWith("#/setup/")) return setup(location.hash.slice(8));
+  if (!me) return login();
+  if (me.mustChange) return newPassword();
+  const [, page, a, b] = location.hash.split("/");
+  stopModel();
+  if (page === "job" && a) jobView(a); else if (page === "guide" && b) guideView(a, b); else if (page === "model" && b) modelView(a, b); else if (page === "insp" && b) inspView(a, b); else if (page === "talk" && b) talkView(a, b); else if (page === "wiring" && b) wiringView(a, b); else today();
+}
+addEventListener("hashchange", route);
+(async () => { if (location.hash.startsWith("#/setup/")) return route(); try { me = await api("me"); route(); flush(); } catch (e) { if (e.status !== 401) show(h("p.err", {}, e.message), h("button", { onclick: () => location.reload() }, "Try again")); } })();
+</script>
+
+<script>
+/* Phone app: register the (pass-through) service worker and offer "Install" where the browser allows it.
+   Android/Chrome/Edge: a real Install button. iPhone: Apple only allows Share > Add to Home Screen, so we show how. */
+(function () {
+  var scope = "/tech", name = "TJ Tech", key = "tj-install-dismissed-" + scope;
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register(scope + "/sw.js", { scope: scope }).catch(function () {});
+  var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) return;
+  try { if (localStorage.getItem(key)) return; } catch (e) {}
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var inApp = /FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|wv\)/.test(ua);
+  function bar(text, button, onClick) {
+    var b = document.createElement("div");
+    b.setAttribute("role", "region"); b.setAttribute("aria-label", "Install app");
+    b.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:#1d1f24;border:1px solid #3a3d44;color:#ecedef;font:14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)";
+    var t = document.createElement("div"); t.style.flex = "1"; t.innerHTML = text; b.appendChild(t);
+    if (button) { var go = document.createElement("button"); go.textContent = button; go.style.cssText = "min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#ecedef;color:#0c0d0f;font-weight:600"; go.onclick = function () { onClick(b); }; b.appendChild(go); }
+    var x = document.createElement("button"); x.textContent = "\u00d7"; x.setAttribute("aria-label", "Not now"); x.style.cssText = "min-width:44px;min-height:44px;border:0;background:none;color:#a3a7b0;font-size:22px";
+    x.onclick = function () { b.remove(); try { localStorage.setItem(key, "1"); } catch (e) {} }; b.appendChild(x);
+    document.body.appendChild(b); return b;
+  }
+  if (ios) {
+    if (inApp) bar("<b>Open this page in Safari</b> to add " + name + " to your home screen.");
+    else setTimeout(function () { bar("<b>Add " + name + " to your home screen:</b> tap <b>Share</b> <span aria-hidden=true>\u2191\u20de</span> then <b>Add to Home Screen</b>."); }, 1500);
+    return;
+  }
+  var deferred = null;
+  addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); deferred = e;
+    bar("<b>Install " + name + "</b> on this phone so it opens like an app.", "Install", function (b) { deferred.prompt(); deferred.userChoice.finally(function () { b.remove(); }); });
+  });
+  if (inApp) bar("<b>Open this page in Chrome</b> to install " + name + " on this phone.");
+})();
+</script>
+</body>
+</html>

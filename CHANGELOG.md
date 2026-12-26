@@ -18,6 +18,39 @@ A corrected endpoint is a PATCH if callers are unaffected and a MAJOR if it is
 not — v1.1.0 is a MINOR despite making `orderId` required on `list_services`,
 because the previous route returned 404 and no working call could break.
 
+## [Unreleased] — shop fork
+
+### Added
+- Supplier price memory (`find_part_prices`): every part and tire line from all orders (estimates, repair orders, invoices) with supplier, cost, price, date and order number; search by part number, description, or tire size (any format) + brand. The website's research step includes matching prices.
+
+### Security
+- Website scope lock: a Haiku gatekeeper checks each advisor message is about estimating work before the estimate maker runs (off-topic messages get one line and aren't kept); the main prompt enforces the same scope and never lists customers in bulk. `SCOPE_CHECK=off` disables the gatekeeper; `SCOPE_MODEL` overrides its model.
+
+### Changed
+- Website replies follow a strict short format (one-line plan per job, total, at most 3 checks); progress shows as an animated mechanic with one status line instead of lookup lines.
+
+### Fixed
+- Labor rate not applied when the add-labor response didn't include the new line: the line is now found by reading the service back.
+
+### Added
+- Estimate desk website at `/app` for service advisors: sign-in (APP_USERS, admin role for the knowledge base), streamed estimate chat on the Anthropic API (ANTHROPIC_API_KEY) with approvals for every Shopmonkey change, estimate library with judging, and knowledge-base uploads (PDF, Excel, photos). See docs/WEBSITE.md.
+- Knowledge base (`add_knowledge_document`, `search_knowledge`, `list_knowledge`, `delete_knowledge_document`): uploaded pricing guides, labor guides, policies, specs and example estimates, stored as chunked text in `DATA_DIR` and searched by keyword.
+- Estimate library (`log_estimate`, `list_estimates`, `rate_estimate`, `get_estimate_feedback`): every estimate from `create_estimate` is logged; the shop rates it 1-5 with feedback and lessons that Claude reads before similar estimates. Stored in `DATA_DIR` (mount a Railway volume at /data).
+- Open Labor Project lookups (`lookup_labor_times`, `lookup_fluid_specs`, `lookup_maintenance_schedule`), enabled by `OLP_API_KEY`.
+- `find_past_jobs` returns `oftenDoneWith`: jobs usually done on the same invoice (add-on ideas).
+- `create_estimate`: `recommended` add-on services, `priceEstimated` part flag, and `request` / `summary` / `sources` saved to the library.
+- `find_past_jobs`, `job_history_status`: a background index of every service on every past invoice (built at startup, refreshed every 24h; `HISTORY_INDEX=off` disables it), searchable by job words and vehicle, with labor-hour, price and parts statistics.
+- `calculate_labor_hours` and `bookHours` on labor lines: shop labor rule (min 1h, round up to 0.5h, tiered overhead).
+- `update_part_on_service`, `update_labor_on_service`: edit lines already on an estimate (e.g. oil spec as part name, capacity as quantity).
+- `add_new_customer`: duplicate check by phone/email, then creates the customer (with phone and email) and their vehicle, linked as owner.
+- `create_inventory_part`, `update_inventory_part`, `adjust_inventory_quantity`, `delete_inventory_part` (soft delete). Prices are taken in dollars and sent as cents.
+- `add_labor_to_service`, `add_part_to_service`: add labor and part lines to a service on an order. A labor rate, when given, is applied with a follow-up update because the add-labor body has no rate field.
+- `create_estimate`: builds a full estimate in one call (order + canned and custom services + labor/part lines), stopping at the first failed step and reporting what was kept.
+
+
+### Fixed
+- `create_customer` sent fields Shopmonkey does not use (`address`, `zip`) and no `customerType` (required). It now sends `address1`/`postalCode`/`customerType` and can save a phone number and email.
+- `create_vehicle` omitted `size` (required). It now defaults to LightDuty, accepts plate province/country, normalizes plate/VIN/colour, and confirms the owner link.
 ## [1.2.0] — 2026-10-01
 
 Reconciles this server with Shopmonkey's current documentation and with what

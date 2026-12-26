@@ -4,7 +4,7 @@ const RAW_BASE_URL = process.env.SHOPMONKEY_BASE_URL ?? 'https://api.shopmonkey.
 const BASE_URL = RAW_BASE_URL.replace(/\/+$/, '');
 const MAX_RETRIES = 3;
 const MAX_CONCURRENT = 5;
-const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 
 let activeRequests = 0;
@@ -43,6 +43,12 @@ function getApiKey(): string {
 
 export function getDefaultLocationId(): string | undefined {
   return process.env.SHOPMONKEY_LOCATION_ID || undefined;
+}
+
+/** Log Shopmonkey calls that take longer than 4 s (method and path only), to find what makes saving slow. */
+function logSlow(method: string, endpoint: string, t0: number, outcome: string): void {
+  const ms = Date.now() - t0;
+  if (ms > 4000) process.stdout.write(`slow-shopmonkey ${JSON.stringify({ method, path: endpoint.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id'), secs: ms / 1000, outcome })}\n`);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -255,6 +261,10 @@ async function shopmonkeyRequestInner<T>(
 
   let lastError: Error | null = null;
 
+  // Writes are only retried when Shopmonkey answered with an error; a write that timed out may still have
+  // gone through, and sending it again would add the same line twice.
+  const isWrite = method !== 'GET';
+  const t0 = Date.now();
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     let response: Response;
 
@@ -274,6 +284,8 @@ async function shopmonkeyRequestInner<T>(
       } else {
         lastError = error instanceof Error ? error : new Error(String(error));
       }
+      logSlow(method, path, t0, `failed: ${lastError.message}`);
+      if (isWrite) throw new Error(`Shopmonkey did not answer (${lastError.message}). The change may or may not have been saved; check Shopmonkey before trying again.`);
       if (attempt < MAX_RETRIES - 1) {
         await sleep(1000 * Math.pow(2, attempt));
         continue;
@@ -282,6 +294,7 @@ async function shopmonkeyRequestInner<T>(
     } finally {
       clearTimeout(timeoutId);
     }
+    logSlow(method, path, t0, String(response.status));
 
     if (RETRYABLE_STATUS_CODES.has(response.status)) {
       const retryAfter = response.headers.get('Retry-After');

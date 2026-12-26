@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TJ Auto Group · Estimate desk</title>
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app/icon-192.png">
+<meta name="theme-color" content="#0c0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TJ Estimates">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--line:#24262b;--ink:#ecedef;--soft:#8b8f98;--dim:#5d616a;--acc:#ffffff;--ok:#6fd3a5;--bad:#ff8a8f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-weight:500;margin:0;line-height:1.2;letter-spacing:-.01em}
+button,textarea,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;padding:0 14px}
+button:hover{border-color:var(--dim)}
+.primary{background:var(--acc);color:#0c0d0f;border-color:var(--acc);font-weight:600}
+.primary:hover{opacity:.9}
+.ghost{border-color:transparent;color:var(--soft)}
+.ghost:hover{color:var(--ink);border-color:transparent}
+input,select,textarea{width:100%;min-height:42px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--s1);font-size:16px}
+textarea{resize:vertical}
+::placeholder{color:var(--dim)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
+.muted{color:var(--soft);font-size:14px;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+.shell{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:14px max(16px,3vw);border-bottom:1px solid var(--line)}
+.brand{font-weight:600;display:flex;align-items:center;gap:10px}
+.brand img{height:34px;width:auto;display:block}
+.top{position:sticky;top:0;z-index:5;background:var(--bg)}
+.logo-big{width:min(300px,70vw);height:auto;display:block;margin:0 auto 22px}
+.tabs{display:flex;gap:2px}
+.tabs a{color:var(--soft);text-decoration:none;padding:6px 10px;border-radius:6px}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current=page]{color:var(--ink);background:var(--s1)}
+.status{margin-left:auto;display:flex;gap:14px;font-size:13px;color:var(--dim)}
+.st.ok{color:var(--soft)}.st.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+.st.bad{color:var(--bad)}
+</style>
+<style>
+.app{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+#log{overflow-y:auto;padding:28px max(16px,calc((100% - 760px)/2));display:flex;flex-direction:column;gap:14px}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.msg.user{align-self:flex-end;max-width:85%;background:var(--s1);border:1px solid var(--line);padding:10px 14px;border-radius:12px}
+.msg.bot{align-self:stretch}
+.msg.note{align-self:center;color:var(--dim);font-size:13px}
+.price{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0 10px;white-space:normal;font-variant-numeric:tabular-nums}
+.prow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:3px 0;color:var(--soft)}
+.prow .pr{color:var(--ink);text-align:right}
+.prow .pn{grid-column:1/-1;font-size:13px;color:var(--dim);text-align:right;margin-top:-2px}
+.prow.tot{border-top:1px solid var(--line);margin-top:4px;padding-top:7px;color:var(--ink);font-weight:600}
+.prow.tot .pr{font-size:17px}
+.prow.tot + .prow.tot{border-top:0;margin-top:0}
+.msg .src{display:block;margin-top:8px;font-size:13px;color:var(--soft)}
+.msg .src a{color:inherit}
+.act{font-size:13px;color:var(--dim)}
+.act.run{color:var(--soft)}
+.act.fail span{color:var(--bad)}
+.empty{margin:auto;text-align:center;color:var(--soft)}
+.starts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.starts button{min-width:160px}
+.starts button:not(.primary){color:var(--ink);border-color:var(--soft)}
+.empty h2{font-size:24px;color:var(--ink);margin-bottom:6px}
+.approve{border:1px solid var(--dim);border-radius:12px;padding:14px 16px}
+.approve h3{font-size:16px;margin-bottom:4px}
+.approve pre{white-space:pre-wrap;font:14px/1.55 Inter,sans-serif;color:var(--soft);margin:8px 0 12px;max-height:340px;overflow:auto}
+.approve .row{display:flex;gap:8px}
+.approve.done{opacity:.6}
+.yes{background:var(--acc);color:#0c0d0f;border-color:var(--acc);font-weight:600}
+#f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;padding:12px max(16px,calc((100% - 760px)/2)) 18px}
+#f textarea{resize:none;min-height:48px;max-height:180px;border-radius:12px}
+#f .btns{display:flex;gap:6px}
+#stop{display:none}.busy #stop{display:inline-block}.busy .send{display:none}
+</style>
+<style>
+.page{overflow-y:auto;padding:32px max(16px,calc((100% - 720px)/2)) 60px}
+.track{display:flex;align-items:baseline;gap:12px}
+#lib-big{font-size:40px;font-weight:500;line-height:1}
+.bar{height:3px;background:var(--line);margin:14px 0 22px}
+.bar i{display:block;height:100%;background:var(--ink);width:0}
+.filters{display:flex;gap:2px;margin-bottom:6px}
+.filters button{border-color:transparent;color:var(--soft);min-height:34px;padding:0 10px}
+.filters button[aria-pressed=true]{color:var(--ink);background:var(--s1)}
+.est{padding:20px 0;border-bottom:1px solid var(--line)}
+.est header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline}
+.est h3{font-size:17px}
+.est.todo h3::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:8px;vertical-align:2px}
+.est .meta{color:var(--soft);font-size:14px;margin:2px 0}
+.est p{margin:6px 0}
+.est ul{margin:8px 0;padding-left:18px;color:var(--soft)}
+.est li.rec{color:var(--dim)}
+.est details{font-size:14px;color:var(--soft);margin:6px 0}
+.est summary{cursor:pointer}
+.stars{display:flex;gap:2px;margin:12px 0 8px}
+.stars button{min-width:40px;font-size:20px;line-height:1;padding:0;border-color:transparent;color:var(--dim)}
+.stars button[aria-pressed=true]{color:var(--ink)}
+.est textarea{min-height:56px;margin-top:6px;font-size:15px}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.saved{color:var(--ok);font-size:13px}
+</style>
+<style>
+.gate{max-width:340px;margin:min(14vh,110px) auto 0}
+.gate h2{font-size:22px;margin-bottom:4px}
+.gate .err{color:var(--bad);font-size:13px;min-height:18px;margin:10px 0 0}
+.gate .primary{width:100%;margin-top:6px}
+.drop{display:grid;place-items:center;text-align:center;min-height:120px;border:1px dashed var(--line);border-radius:12px;padding:18px;cursor:pointer;color:var(--soft)}
+.drop:hover,.drop.over{border-color:var(--dim);color:var(--ink)}
+.kbhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
+.kbhead h2{font-size:22px}
+.section{margin-top:40px}
+.files{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px;font-size:14px}
+.files li{display:flex;justify-content:space-between;gap:10px;color:var(--soft)}
+.files li span:last-child{color:var(--dim);text-align:end}
+.files li.err span:last-child{color:var(--bad)}.files li.done span:last-child{color:var(--ok)}
+.docs{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+.docs td{padding:12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.docs td+td{padding-left:12px;color:var(--soft);white-space:nowrap}
+.docs td small{display:block;color:var(--dim)}
+.docs button{min-height:32px;font-size:13px;padding:0 10px}
+.docs thead{display:none}
+.hit{padding:10px 0;border-bottom:1px solid var(--line);white-space:pre-wrap;font-size:14px;color:var(--soft)}
+.hit b{display:block;font-size:12px;color:var(--dim);font-weight:500;margin-bottom:2px}
+.kbempty{color:var(--dim);padding:14px 0;font-size:14px}
+</style>
+<style>
+.login{min-height:100%;display:grid;place-items:center;padding:24px}
+.login form{width:100%;max-width:340px}
+.login .brand{display:block;font-size:22px;margin-bottom:4px}
+.who{font-size:13px;color:var(--dim)}
+.who button{min-height:30px;font-size:13px;padding:0 8px}
+.work{align-self:center;display:grid;justify-items:center;gap:6px;padding:10px 0 4px;color:var(--soft);font-size:14px}
+.work svg{width:min(280px,80vw);height:auto;overflow:visible}
+.work .ln{stroke:var(--soft);stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.work .lt{stroke:var(--ink);stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.work .fl{fill:var(--s1)}
+.work .car{animation:idle 2.6s ease-in-out infinite}
+.work .pct{fill:var(--ink);font:600 8px/1 Inter,system-ui,sans-serif}
+.work .gfill{fill:var(--ok);transition:y .25s linear,height .25s linear}
+.work .tk{stroke:var(--dim);stroke-width:1.5}
+.work .hose{stroke:var(--dim);stroke-width:3;fill:none;stroke-linecap:round}
+.work .free{transform-origin:115px 50px;animation:wave 3s ease-in-out infinite}
+.work .dp{fill:var(--ok);opacity:0;animation:drip .8s linear infinite}
+.work .dp:nth-of-type(2){animation-delay:.4s}
+@keyframes idle{50%{transform:translateY(.8px)}}
+@keyframes wave{0%,70%,100%{transform:rotate(0)}80%{transform:rotate(-10deg)}90%{transform:rotate(6deg)}}
+@keyframes drip{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}100%{opacity:0;transform:translate(1px,7px)}}
+.work .t{min-height:20px}
+.work .s{color:var(--dim);font-size:12px}
+</style>
+</head>
+<body>
+
+<div class="login" id="login" hidden>
+  <form id="lf" autocomplete="on">
+    <img class="logo-big" src="/app/logo.png" alt="TJ Auto Group" width="640" height="319" style="width:220px;margin:0 0 18px">
+    <span class="brand">Estimate desk</span>
+    <label for="l-user">Username</label>
+    <input type="text" id="l-user" autocomplete="username" autocapitalize="none">
+    <label for="l-pass">Password</label>
+    <input type="password" id="l-pass" autocomplete="current-password">
+    <p class="err" id="l-err" style="color:var(--bad);font-size:13px;min-height:18px;margin:10px 0 0"></p>
+    <button type="submit" class="primary" style="width:100%;margin-top:6px">Sign in</button>
+  </form>
+</div>
+
+<div class="shell" id="shell" hidden>
+<header class="top">
+  <span class="brand"><img src="/app/logo.png" alt="TJ Auto Group" width="68" height="34">Estimate desk</span>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#chat" id="t-chat" aria-current="page">Chat</a>
+    <a href="#library" id="t-lib">Library</a>
+    <a href="#knowledge" id="t-kb" hidden>Knowledge</a>
+    <a href="/tech/bay" id="t-bay">From the bay</a>
+    <a href="/tech/goal" id="t-goal">Daily goal</a>
+  </nav>
+  <div class="status" aria-live="polite">
+    <span class="st" id="c-hist"></span>
+    <span class="st" id="c-lib"></span>
+    <span class="st" id="c-conn">connecting…</span>
+    <span class="who"><span id="me"></span> <button type="button" class="ghost" id="logout">Sign out</button></span>
+  </div>
+</header>
+
+<main class="app" id="chat">
+  <div id="log" aria-live="polite">
+    <div class="empty" id="empty">
+      <img class="logo-big" src="/app/logo.png" alt="TJ Auto Group" width="640" height="319">
+      <h2>What are we quoting?</h2>
+      <p class="muted">Phone number or name, the job, and the vehicle.</p>
+      <div class="starts">
+        <button type="button" class="primary" data-start="new">New Estimate</button>
+        <button type="button" data-start="modify">Modify Estimate</button>
+      </div>
+    </div>
+  </div>
+  <form id="f">
+    <textarea id="msg" rows="1" placeholder="Message" aria-label="Message"></textarea>
+    <div class="btns">
+      <button id="vinbtn" class="ghost" type="button" title="Read a VIN from a photo of the VIN plate, door sticker or registration">VIN</button>
+      <input type="file" id="vinfile" hidden accept="image/*" capture="environment">
+      <button id="clear" class="ghost" type="button" title="Start a new conversation">New</button>
+      <button class="send primary" type="submit">Send</button>
+      <button id="stop" type="button">Stop</button>
+    </div>
+  </form>
+</main>
+
+<section id="lib" class="page" hidden aria-label="Estimate library">
+  <div class="track" aria-live="polite"><span id="lib-big">–</span><span class="muted" id="lib-line">to judge</span></div>
+  <div class="bar" aria-hidden="true"><i id="lib-bar"></i></div>
+  <div class="filters" role="group" aria-label="Show">
+    <button type="button" data-f="todo" aria-pressed="true">To judge</button>
+    <button type="button" data-f="done" aria-pressed="false">Judged</button>
+    <button type="button" data-f="all" aria-pressed="false">All</button>
+  </div>
+  <div id="lib-list"></div>
+</section>
+
+<section id="kb" class="page" hidden aria-label="Knowledge base">
+  <div class="kbhead"><h2>Knowledge</h2></div>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose files to upload">Drop files or click · PDF, Excel, CSV, text, photos</div>
+  <input type="file" id="kb-file" multiple hidden accept=".pdf,.csv,.xlsx,.xls,.txt,.md,.json,image/jpeg,image/png,image/webp">
+  <label for="kb-cat">Kind</label>
+  <select id="kb-cat"></select>
+  <label for="kb-title">Title</label>
+  <input type="text" id="kb-title" placeholder="Optional, uses the file name">
+  <label for="kb-notes">How to use it</label>
+  <input type="text" id="kb-notes" placeholder="Optional, e.g. prices are our cost">
+  <label for="kb-paste">Or paste text</label>
+  <textarea id="kb-paste" rows="3"></textarea>
+  <div class="btnrow"><button type="button" class="primary" id="kb-add">Add</button></div>
+  <ul class="files" id="kb-files"></ul>
+  <div class="section">
+    <label for="kb-q">Search</label>
+    <input type="search" id="kb-q" placeholder="front brakes, diagnostic fee, ACT1737">
+    <div id="kb-hits"></div>
+    <table class="docs"><tbody id="kb-list"></tbody></table>
+    <p class="kbempty" id="kb-empty">Nothing uploaded yet.</p>
+  </div>
+</section>
+</div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const startScreen = $("empty").cloneNode(true);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const money = (n) => (n === undefined || n === null || n === "") ? "" : "$" + Number(n).toFixed(2);
+let me = null;
+
+async function api(path, body, opts = {}) {
+  const r = await fetch(path, body === undefined ? { credentials: "same-origin", ...opts } : { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...opts });
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Please sign in."); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+  return data;
+}
+
+/* ---------- sign-in ---------- */
+function showLogin() { $("shell").hidden = true; $("login").hidden = false; setTimeout(() => $("l-user").focus(), 0); }
+function showApp() {
+  $("login").hidden = true; $("shell").hidden = false;
+  $("me").textContent = me.name; $("t-kb").hidden = !me.admin;
+  if (!aiReady) note("Claude isn't set up yet: add ANTHROPIC_API_KEY on Railway.");
+  showView(); refreshStatus();
+}
+let aiReady = true;
+$("lf").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("l-err").textContent = "";
+  try {
+    const r = await api("/api/login", { username: $("l-user").value, password: $("l-pass").value });
+    me = r.user; aiReady = r.ai; $("l-pass").value = ""; showApp();
+  } catch (err) { $("l-err").textContent = err.message; $("l-pass").value = ""; }
+});
+$("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } catch {} me = null; showLogin(); });
+
+/* ---------- views ---------- */
+function showView() {
+  let v = location.hash === "#knowledge" ? "kb" : location.hash === "#library" ? "lib" : "chat";
+  if (v === "kb" && !me?.admin) v = "chat";
+  $("kb").hidden = v !== "kb"; $("lib").hidden = v !== "lib"; $("chat").hidden = v !== "chat";
+  for (const [id, on] of [["t-chat", v === "chat"], ["t-lib", v === "lib"], ["t-kb", v === "kb"]]) on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current");
+  if (v === "lib") refreshLib();
+  if (v === "kb") refreshKb();
+}
+addEventListener("hashchange", () => me && showView());
+
+function st(id, text, cls) { const c = $(id); c.className = "st " + (cls ?? ""); c.textContent = text; }
+async function refreshStatus() {
+  try {
+    const s = await api("/api/status");
+    if (s.connected) st("c-conn", "connected", "ok"); else st("c-conn", "Shopmonkey not reachable", "bad");
+    const h = s.history; st("c-hist", h?.state === "ready" ? `${Number(h.jobsIndexed).toLocaleString()} past jobs` : (h?.progress ?? ""));
+    const e = s.estimates; if (e) { const left = (e.total ?? 0) - (e.rated ?? 0); st("c-lib", left ? `${left} to judge` : `${e.total ?? 0} estimates`); }
+  } catch (err) { st("c-conn", err.message, "bad"); }
+}
+
+/* ---------- chat ---------- */
+const log = $("log"), form = $("f"), box = $("msg");
+let cid = null, ctl = null, view = [];
+try { const saved = JSON.parse(sessionStorage.getItem("ed-chat") || "null"); if (saved) { cid = saved.cid; view = saved.view || []; } } catch {}
+const persist = () => { try { sessionStorage.setItem("ed-chat", JSON.stringify({ cid, view: view.slice(-60) })); } catch {} };
+function scroll() { log.scrollTop = log.scrollHeight; }
+function addMsg(role, text, sources, save = true) {
+  $("empty")?.remove();
+  const m = role === "bot" ? botMsg(text) : el("div", "msg " + role, text);
+  if (sources?.length) {
+    const s = el("span", "src", "Sources: ");
+    sources.filter((x) => /^https?:\/\//.test(x.url)).slice(0, 6).forEach((x, i) => { if (i) s.append(" · "); const a = el("a", "", x.title || x.url); a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer"; s.append(a); });
+    m.append(s);
+  }
+  log.append(m); scroll();
+  if (save) { view.push({ role, text, sources }); persist(); }
+  return m;
+}
+// Replies are plain text; a "PRICE" block (from the price calculator) is shown as an easy-to-scan price card.
+function botMsg(text) {
+  const m = el("div", "msg bot");
+  const lines = String(text).split("\n");
+  let buf = [], card = null;
+  const flush = () => { if (buf.length) { m.append(document.createTextNode(buf.join("\n") + "\n")); buf = []; } };
+  for (const line of lines) {
+    if (line.trim() === "PRICE") { flush(); card = el("div", "price"); m.append(card); continue; }
+    if (card) {
+      const hit = /^(.*):\s+(-?\$[\d,]+\.\d\d)(?:\s+\((.*)\))?\s*$/.exec(line.trim());
+      if (hit) {
+        const total = /^Total/.test(hit[1]);
+        const row = el("div", "prow" + (total ? " tot" : ""));
+        const left = el("span", "pl", hit[1]);
+        const right = el("span", "pr", hit[2]);
+        row.append(left, right);
+        if (hit[3]) row.append(el("span", "pn", hit[3]));
+        card.append(row);
+        continue;
+      }
+      card = null;
+      if (!line.trim()) continue;
+    }
+    buf.push(line);
+  }
+  flush();
+  return m;
+}
+const note = (t) => addMsg("note", t);
+// VIN photo: read the VIN from a picture and put it (with what it decodes to) into the message box.
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("That photo couldn't be opened.")); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+}
+$("vinbtn").addEventListener("click", () => $("vinfile").click());
+$("vinfile").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const btn = $("vinbtn"); btn.disabled = true; btn.textContent = "Reading…";
+  try {
+    const data = await shrinkPhoto(file);
+    const r = await fetch("/api/vin-photo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: { mediaType: "image/jpeg", data } }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || "Couldn't read the photo.");
+    if (!out.found) { note("No VIN found in that photo. Try again closer, with the whole VIN in frame and no glare."); return; }
+    const d = out.decoded || {};
+    const car = [d.year, d.make, d.model, d.trim].filter(Boolean).join(" ");
+    const box = $("msg");
+    box.value = (box.value ? box.value.trimEnd() + " " : "") + "VIN " + out.vin + (car ? " (" + car + (d.engine ? ", " + d.engine : "") + ")" : "") + " ";
+    box.focus(); box.dispatchEvent(new Event("input"));
+    if (!out.checkDigitOk) note("Check the VIN: one character may be misread (it doesn't pass the VIN check).");
+  } catch (err) { note(err.message || "Couldn't read the photo."); }
+  finally { btn.disabled = false; btn.textContent = "VIN"; }
+});
+// Start buttons: New Estimate puts the cursor in the message box; Modify Estimate starts the message for them.
+log.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-start]");
+  if (!b) return;
+  const box = $("msg");
+  if (b.dataset.start === "modify") {
+    box.value = "Add service to Estimate #: ";
+    const at = box.value.indexOf("#") + 1;
+    box.focus(); box.setSelectionRange(at, at);
+  } else {
+    box.value = ""; box.placeholder = "Customer phone or name, vehicle, and the job"; box.focus();
+  }
+  box.dispatchEvent(new Event("input"));
+});
+for (const v of view) addMsg(v.role, v.text, v.sources, false);
+
+const MECH = `<svg viewBox="0 0 300 108" aria-hidden="true">
+  <line class="ln" x1="2" y1="99" x2="298" y2="99"/>
+  <g>
+    <rect class="ln fl" x="10" y="28" width="34" height="71" rx="3"/>
+    <rect class="ln fl" x="7" y="21" width="40" height="8" rx="2"/>
+    <rect class="ln" x="15" y="33" width="24" height="13" rx="2"/>
+    <text class="pct" x="27" y="43" text-anchor="middle">0%</text>
+    <rect class="ln" x="21" y="51" width="12" height="41" rx="2"/>
+    <rect class="gfill" x="22.5" y="90.5" width="9" height="0"/>
+    <path class="tk" d="M34 61h3M34 71h3M34 81h3"/>
+    <path class="ln" d="M44 58 h4 v8"/>
+  </g>
+  <path class="hose" d="M48 66 Q60 104 92 96 Q118 89 131 64"/>
+  <g class="car">
+    <path class="ln fl" d="M142 87 L142 64 L148 47 Q150 43 156 43 L226 43 Q232 43 236 46 L254 58 L280 61 Q290 63 290 72 L290 87 Z"/>
+    <path class="ln" d="M151 47 L170 47 L170 58 L145.5 58 Z M175 47 L203 47 L203 58 L175 58 Z M208 47 L227 47 Q230 47 233 49 L246 58 L208 58 Z"/>
+    <path class="ln" d="M142 73 L290 73"/>
+    <rect class="ln" x="146" y="62" width="7" height="6" rx="1"/>
+    <path class="lt" d="M281 67 h7"/>
+    <circle class="ln fl" cx="170" cy="88" r="10"/><circle class="ln" cx="170" cy="88" r="3"/>
+    <circle class="ln fl" cx="262" cy="88" r="10"/><circle class="ln" cx="262" cy="88" r="3"/>
+  </g>
+  <g>
+    <circle class="ln fl" cx="116" cy="36" r="7"/>
+    <path class="lt" d="M108 34 Q116 26 124 34 L127 35"/>
+    <path class="ln" d="M115 43 L114 70 M114 70 L107 98 M114 70 L122 98"/>
+    <path class="ln" d="M115 50 L131 63"/>
+    <g class="free"><path class="ln" d="M115 50 L106 62"/></g>
+    <path class="lt" d="M128 61 L141 61 L148 64"/>
+    <circle class="dp" cx="149" cy="66" r="1.3"/><circle class="dp" cx="149" cy="66" r="1.1"/>
+  </g>
+</svg>`;
+function working() {
+  const w = el("div", "work"); w.innerHTML = MECH;
+  const t = el("div", "t", "Getting started…"), sub = el("div", "s", "");
+  w.append(t, sub);
+  const fill = w.querySelector(".gfill"), pct = w.querySelector(".pct");
+  let p = 3, floor = 6;
+  const draw = () => { const h = 39 * p / 100; fill.setAttribute("y", String(90.5 - h)); fill.setAttribute("height", String(h)); pct.textContent = Math.floor(p) + "%"; };
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    if (p < floor) p += (floor - p) * 0.2;
+    else p += (Math.min(96, floor + 9) - p) * 0.03;
+    draw(); sub.textContent = Math.round((Date.now() - t0) / 1000) + "s";
+  }, 250);
+  draw();
+  return {
+    el: w,
+    set: (m) => { t.textContent = m; },
+    // Progress floors by step: the meter never goes backwards and only hits 100% when the reply arrives.
+    step: (label, ev) => {
+      const f = ev === "approval" ? 80 :
+        /^Finding customer/.test(label) ? 12 :
+        /^Adding /.test(label) ? 22 :
+        /^Researching/.test(label) ? Math.max(28, Math.min(62, floor + 10)) :
+        /^(Searching the web|Knowledge base|Supplier prices|Inventory)/.test(label) ? Math.max(35, Math.min(72, floor + 5)) :
+        /^Creating the estimate/.test(label) ? 88 :
+        /line/.test(label) ? 93 : /^Rating/.test(label) ? 90 : Math.min(75, floor + 4);
+      floor = Math.max(floor, f);
+    },
+    stop: (full) => {
+      clearInterval(tick);
+      if (!full) { w.remove(); return; }
+      p = 100; draw(); t.textContent = "Tank's full."; setTimeout(() => w.remove(), 600);
+    },
+  };
+}
+const friendly = (label) =>
+  /^Finding customer/.test(label) ? "Finding the customer…" :
+  /^Adding /.test(label) ? "Adding to Shopmonkey…" :
+  /^Researching/.test(label) ? "Researching the job…" :
+  /^Searching the web/.test(label) ? "Checking prices and specs online…" :
+  /^Knowledge base/.test(label) ? "Checking your guides…" :
+  /^Supplier prices/.test(label) ? "Checking supplier prices…" :
+  /^Inventory/.test(label) ? "Checking inventory…" :
+  /^Creating the estimate/.test(label) ? "Building the estimate in Shopmonkey…" :
+  /line/.test(label) ? "Fixing up the estimate lines…" :
+  /^Rating/.test(label) ? "Saving your rating…" : "Working on it…";
+const acts = new Map();
+function onActivity(a, thinking) {
+  $("empty")?.remove();
+  let d = acts.get(a.id);
+  if (!d) { d = el("div", "act"); acts.set(a.id, d); thinking?.isConnected ? log.insertBefore(d, thinking) : log.append(d); }
+  d.className = "act" + (a.state === "run" ? " run" : a.state === "fail" ? " fail" : "");
+  d.textContent = a.label; const s = el("span", "", a.state === "run" ? " · working…" : (a.note ? " · " + a.note : "") + (a.secs !== undefined ? " · " + a.secs.toFixed(1) + "s" : ""));
+  d.append(s); scroll();
+}
+
+function approvalCard(a, thinking) {
+  const card = el("div", "approve");
+  card.append(el("h3", "", a.title), el("pre", "", a.summary));
+  const row = el("div", "row");
+  const yes = el("button", "yes", "Approve"); yes.type = "button";
+  const no = el("button", "", "Don't save"); no.type = "button";
+  row.append(yes, no); card.append(row);
+  thinking?.isConnected ? log.insertBefore(card, thinking) : log.append(card); scroll(); yes.focus();
+  const done = async (ok) => {
+    yes.disabled = no.disabled = true;
+    try { await api("/api/approve", { id: a.id, ok }); card.classList.add("done"); row.replaceWith(el("p", "muted", ok ? "Approved" : "Not saved")); }
+    catch (err) { row.replaceWith(el("p", "muted", err.message)); }
+  };
+  yes.onclick = () => done(true); no.onclick = () => done(false);
+}
+
+async function send(text) {
+  if (!text.trim()) return;
+  addMsg("user", text);
+  const work = working(); log.append(work.el); scroll();
+  const thinking = work.el;
+  document.body.classList.add("busy"); ctl = new AbortController();
+  let replied = false;
+  try {
+    const r = await fetch("/api/chat", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: cid, message: text }), signal: ctl.signal });
+    if (r.status === 401) { showLogin(); throw new Error("Please sign in."); }
+    if (!r.ok || !r.body) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `Error ${r.status}`); }
+    const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const ev = /^event: (.*)$/m.exec(chunk)?.[1]; const raw = /^data: (.*)$/m.exec(chunk)?.[1];
+        if (!ev || raw === undefined) continue;
+        const data = JSON.parse(raw);
+        if (ev === "start") { cid = data.conversationId; persist(); }
+        else if (ev === "activity") { work.step(data.label, ev); if (data.state === "fail") work.set("Hit a snag, working around it…"); else work.set(friendly(data.label)); }
+        else if (ev === "approval") { work.step("", ev); approvalCard(data, thinking); work.set("Waiting for you to approve…"); }
+        else if (ev === "estimate") refreshStatus();
+        else if (ev === "reply") { work.stop(true); addMsg("bot", data.text, data.sources); replied = true; }
+        else if (ev === "error") { work.stop(); note(data.message); replied = true; }
+      }
+    }
+    if (!replied) { work.stop(); note("The connection dropped before a reply (the server may be restarting for an update). Wait 30 seconds and send your message again; the conversation is kept."); }
+  } catch (err) {
+    work.stop();
+    note(err.name === "AbortError" ? "Stopped." : err instanceof TypeError ? "Lost the connection to the server (it may be restarting for an update). Wait 30 seconds and send your message again; the conversation is kept." : err.message);
+  } finally { document.body.classList.remove("busy"); ctl = null; box.focus(); }
+}
+form.addEventListener("submit", (e) => { e.preventDefault(); const t = box.value; box.value = ""; box.style.height = "auto"; send(t); });
+box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+box.addEventListener("input", () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 180) + "px"; });
+$("stop").addEventListener("click", () => ctl?.abort());
+$("clear").addEventListener("click", async () => {
+  ctl?.abort(); if (cid) { try { await api("/api/new", { conversationId: cid }); } catch {} }
+  cid = null; view = []; persist(); log.textContent = ""; acts.clear(); log.append(startScreen.cloneNode(true));
+});
+
+/* ---------- library ---------- */
+let libRows = [], libFilter = "todo";
+document.querySelectorAll(".filters button").forEach((b) => b.addEventListener("click", () => {
+  libFilter = b.dataset.f; document.querySelectorAll(".filters button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); drawLib();
+}));
+async function refreshLib() {
+  try {
+    const r = await api("/api/estimates");
+    libRows = r.estimates ?? [];
+    const total = r.total ?? libRows.length, rated = r.rated ?? 0, left = total - rated;
+    $("lib-big").textContent = String(left);
+    $("lib-line").textContent = total ? `to judge · ${rated} of ${total} judged${r.averageRating ? ` · average ${r.averageRating}/5` : ""}` : "No estimates yet. Every estimate the estimate maker saves will appear here.";
+    $("lib-bar").style.width = total ? `${Math.round((rated / total) * 100)}%` : "0";
+    drawLib();
+  } catch (err) { $("lib-line").textContent = err.message; }
+}
+function drawLib() {
+  const list = $("lib-list"); list.textContent = "";
+  const rows = libRows.filter((e) => libFilter === "all" || (libFilter === "todo" ? !e.rating : !!e.rating));
+  if (!rows.length) { list.append(el("p", "muted", libFilter === "todo" ? "Nothing waiting to be judged." : "Nothing here yet.")); return; }
+  for (const e of rows) list.append(estCard(e));
+}
+function estCard(e) {
+  const c = el("article", "est" + (e.rating ? "" : " todo"));
+  const h = el("header"); h.append(el("h3", "", `Estimate #${e.orderNumber ?? "?"}`), el("span", "meta", [e.totalDollars !== undefined ? money(e.totalDollars) : "", new Date(e.createdAt).toLocaleDateString("en-CA")].filter(Boolean).join(" · ")));
+  c.append(h, el("p", "meta", [e.customer, e.vehicle].filter(Boolean).join(" · ")));
+  if (e.request) c.append(el("p", "", `Asked for: ${e.request}`));
+  const ul = el("ul");
+  for (const s of e.services ?? []) ul.append(el("li", s.recommended ? "rec" : "", `${s.recommended ? "Recommended: " : ""}${s.name}${s.laborHours ? ` · ${Math.round(s.laborHours * 100) / 100} h` : ""}${s.subtotalDollars ? ` · ${money(s.subtotalDollars)}` : ""}`));
+  if (ul.children.length) c.append(ul);
+  if (e.summary || e.sources?.length) { const d = el("details"); d.append(el("summary", "", "How it was priced"), el("p", "", e.summary ?? ""), el("p", "", e.sources?.length ? "Sources: " + e.sources.join(" · ") : "")); c.append(d); }
+  let rating = e.rating ?? 0;
+  const stars = el("div", "stars"); stars.setAttribute("role", "group"); stars.setAttribute("aria-label", "Rating");
+  const sb = [1, 2, 3, 4, 5].map((n) => { const b = el("button", "", "★"); b.type = "button"; b.setAttribute("aria-label", `${n} of 5`); b.onclick = () => { rating = n; paint(); }; stars.append(b); return b; });
+  const paint = () => sb.forEach((b, i) => b.setAttribute("aria-pressed", String(i < rating))); paint();
+  const fb = el("textarea"); fb.placeholder = "What was right or wrong?"; fb.value = e.feedback ?? "";
+  const ch = el("textarea"); ch.placeholder = "What should it do differently next time? (becomes a rule)"; ch.value = e.changes ?? "";
+  const save = el("button", "primary", e.rating ? "Update" : "Save judgment"); save.type = "button";
+  const msg = el("span", "saved");
+  save.onclick = async () => {
+    if (!rating) { msg.style.color = "var(--bad)"; msg.textContent = "Pick 1 to 5 stars first."; return; }
+    save.disabled = true; msg.textContent = "";
+    try { await api("/api/estimates/rate", { orderId: e.orderId, rating, feedback: fb.value.trim() || undefined, changes: ch.value.trim() || undefined }); msg.style.color = ""; msg.textContent = "Saved"; setTimeout(() => { refreshLib(); refreshStatus(); }, 600); }
+    catch (err) { msg.style.color = "var(--bad)"; msg.textContent = err.message; }
+    finally { save.disabled = false; }
+  };
+  const row = el("div", "btnrow"); row.append(save, msg);
+  c.append(stars, fb, ch, row);
+  return c;
+}
+
+/* ---------- knowledge base (admins) ---------- */
+const CATS = ["Pricing guide", "Labor times", "Shop policy", "Specs and procedures", "Example estimates", "Other"];
+$("kb-cat").append(...CATS.map((c) => { const o = el("option", "", c); o.value = c; return o; }));
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+const XLSXJS = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+const loaded = {};
+const loadScript = (src) => loaded[src] ??= new Promise((res, rej) => { const t = document.createElement("script"); t.src = src; t.onload = res; t.onerror = () => rej(new Error("Couldn't load a reader for this file type.")); document.head.append(t); });
+const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
+
+async function transcribe(blobs, title, onStep) {
+  const parts = [];
+  for (let i = 0; i < blobs.length; i += 4) {
+    onStep(`reading page ${i + 1}${blobs.length > 1 ? " of " + blobs.length : ""}…`);
+    const batch = blobs.slice(i, i + 4);
+    const images = await Promise.all(batch.map(async (b) => ({ mediaType: b.type === "image/png" || b.type === "image/webp" ? b.type : "image/jpeg", data: await b64(b) })));
+    const r = await api("/api/kb/transcribe", { title, images });
+    parts.push(r.text);
+  }
+  return parts.join("\n\n");
+}
+async function pdfText(file, onStep) {
+  await loadScript(PDFJS + "pdf.min.js"); await loadScript(PDFJS + "pdf.worker.min.js");
+  const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const pages = []; const scans = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    onStep(`reading page ${n} of ${doc.numPages}…`);
+    const page = await doc.getPage(n);
+    const tc = await page.getTextContent();
+    const text = tc.items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("").replace(/[ \t]+\n/g, "\n").trim();
+    if (text.replace(/\s/g, "").length >= 25) { pages.push(text); continue; }
+    if (scans.length >= 30) continue;
+    const vp = page.getViewport({ scale: 1.6 }); const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    scans.push(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85)));
+  }
+  if (scans.length) pages.push(await transcribe(scans, file.name, (m) => onStep("scanned pages: " + m)));
+  return pages.join("\n\n");
+}
+async function sheetText(file, onStep) {
+  onStep("reading spreadsheet…"); await loadScript(XLSXJS);
+  const wb = window.XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array" });
+  return wb.SheetNames.map((n) => `## ${n}\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[n], { blankrows: false })).join("\n\n");
+}
+async function extract(file, onStep) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".pdf") || file.type === "application/pdf") return pdfText(file, onStep);
+  if (/\.(xlsx|xls)$/.test(name)) return sheetText(file, onStep);
+  if (file.type.startsWith("image/")) return transcribe([file], file.name, onStep);
+  onStep("reading…"); return file.text();
+}
+async function addDoc(d, onStep) {
+  const MAX = 55000; const parts = []; let rest = d.text;
+  while (rest.length > MAX) { let cut = rest.lastIndexOf("\n", MAX); if (cut < MAX * 0.5) cut = MAX; parts.push(rest.slice(0, cut)); rest = rest.slice(cut); }
+  if (rest.trim()) parts.push(rest);
+  let id;
+  for (let i = 0; i < parts.length; i++) {
+    onStep(`saving${parts.length > 1 ? ` part ${i + 1} of ${parts.length}` : ""}…`);
+    const r = await api("/api/kb/add", id ? { documentId: id, text: parts[i] } : { title: d.title, category: d.category, notes: d.notes || undefined, sourceName: d.sourceName, text: parts[i] });
+    if (!r.saved) throw new Error(r.error || "Not saved");
+    id = r.document.id;
+  }
+}
+function fileRow(name) {
+  const li = el("li"); const s = el("span", "", "waiting…"); li.append(el("span", "", name), s); $("kb-files").prepend(li);
+  return { step: (m) => { s.textContent = m; }, done: (m) => { li.className = "done"; s.textContent = m; }, fail: (m) => { li.className = "err"; s.textContent = m; } };
+}
+let pending = [];
+function queue(files) { for (const f of files) { pending.push(f); const li = el("li"); li.dataset.q = "1"; li.append(el("span", "", f.name), el("span", "", "ready to add")); $("kb-files").prepend(li); } }
+const drop = $("drop"), picker = $("kb-file");
+drop.addEventListener("click", () => picker.click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.click(); } });
+picker.addEventListener("change", () => { queue(picker.files); picker.value = ""; });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); queue(e.dataTransfer.files); });
+$("kb-add").addEventListener("click", async () => {
+  document.querySelectorAll("#kb-files li[data-q]").forEach((li) => li.remove());
+  const category = $("kb-cat").value, notes = $("kb-notes").value.trim(), given = $("kb-title").value.trim(), paste = $("kb-paste").value.trim();
+  const jobs = pending.splice(0);
+  if (!jobs.length && !paste) { fileRow("Nothing to add").fail("Choose a file or paste some text first."); return; }
+  $("kb-add").disabled = true;
+  try {
+    if (paste) { const row = fileRow(given || "Pasted text"); try { await addDoc({ title: given || `Notes ${new Date().toLocaleDateString("en-CA")}`, category, notes, sourceName: "pasted", text: paste }, row.step); row.done(`added · ${paste.length.toLocaleString()} characters`); $("kb-paste").value = ""; } catch (err) { row.fail(err.message); } }
+    for (const f of jobs) {
+      const row = fileRow(f.name);
+      try {
+        const text = (await extract(f, row.step)).trim();
+        if (text.replace(/\s/g, "").length < 20) throw new Error("No readable text found in this file.");
+        await addDoc({ title: jobs.length === 1 && given ? given : f.name.replace(/\.[^.]+$/, ""), category, notes, sourceName: f.name, text }, row.step);
+        row.done(`added · ${text.length.toLocaleString()} characters`);
+      } catch (err) { row.fail(err.message); }
+    }
+    $("kb-title").value = "";
+  } finally { $("kb-add").disabled = false; refreshKb(); }
+});
+async function refreshKb() {
+  const body = $("kb-list");
+  try {
+    const r = await api("/api/kb");
+    body.textContent = ""; $("kb-empty").hidden = (r.documents?.length ?? 0) > 0;
+    for (const d of r.documents ?? []) {
+      const tr = el("tr");
+      const t = el("td"); t.append(el("span", "", d.title), el("small", "", [d.sourceName, d.notes, "added " + new Date(d.addedAt).toLocaleDateString("en-CA")].filter(Boolean).join(" · ")));
+      const act = el("td"); const rm = el("button", "", "Remove"); rm.type = "button";
+      rm.onclick = () => {
+        act.textContent = ""; const y = el("button", "yes", "Remove it"), n = el("button", "", "Keep"); y.type = n.type = "button";
+        y.onclick = async () => { y.disabled = true; try { await api("/api/kb/delete", { id: d.id }); } catch (err) { act.textContent = err.message; return; } refreshKb(); };
+        n.onclick = () => { act.textContent = ""; act.append(rm); };
+        act.append(y, n);
+      };
+      act.append(rm);
+      tr.append(t, el("td", "", d.category), el("td", "", `${Math.max(1, Math.round(d.chars / 1000))}k chars`), act);
+      body.append(tr);
+    }
+  } catch (err) { body.textContent = ""; $("kb-empty").hidden = false; $("kb-empty").textContent = err.message; }
+}
+let qTimer;
+$("kb-q").addEventListener("input", () => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(async () => {
+    const q = $("kb-q").value.trim(), out = $("kb-hits"); out.textContent = "";
+    if (q.length < 3) return;
+    try {
+      const r = await api("/api/kb/search?q=" + encodeURIComponent(q));
+      if (!r.matches) { out.append(el("p", "muted", "No matches.")); return; }
+      for (const h of r.results) { const d = el("div", "hit"); d.append(el("b", "", `${h.document} · part ${h.part}`), document.createTextNode(String(h.text).slice(0, 900))); out.append(d); }
+    } catch (err) { out.append(el("p", "muted", err.message)); }
+  }, 400);
+});
+
+/* ---------- start ---------- */
+(async () => {
+  try { const r = await api("/api/me"); me = r.user; aiReady = r.ai; showApp(); setInterval(refreshStatus, 120000); }
+  catch { showLogin(); }
+})();
+}
+</script>
+<script>
+/* Tech tool alert: how many jobs have new findings. Separate on purpose, so it can never hold up the estimator. */
+(() => {
+  const link = document.getElementById("t-bay"), shell = document.getElementById("shell");
+  const check = async () => {
+    if (document.hidden || shell.hidden) return;
+    try { const r = await fetch("/tech/api/bay/count"); if (!r.ok) return; const { count } = await r.json(); link.textContent = count ? `From the bay (${count} new)` : "From the bay"; link.style.color = count ? "var(--ink)" : ""; } catch { /* try again later */ }
+  };
+  setTimeout(check, 2500); setInterval(check, 60000);
+})();
+</script>
+
+<script>
+/* Phone app: register the (pass-through) service worker and offer "Install" where the browser allows it.
+   Android/Chrome/Edge: a real Install button. iPhone: Apple only allows Share > Add to Home Screen, so we show how. */
+(function () {
+  var scope = "/app", name = "TJ Estimates", key = "tj-install-dismissed-" + scope;
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register(scope + "/sw.js", { scope: scope }).catch(function () {});
+  var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) return;
+  try { if (localStorage.getItem(key)) return; } catch (e) {}
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var inApp = /FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|wv\)/.test(ua);
+  function bar(text, button, onClick) {
+    var b = document.createElement("div");
+    b.setAttribute("role", "region"); b.setAttribute("aria-label", "Install app");
+    b.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:#1d1f24;border:1px solid #3a3d44;color:#ecedef;font:14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)";
+    var t = document.createElement("div"); t.style.flex = "1"; t.innerHTML = text; b.appendChild(t);
+    if (button) { var go = document.createElement("button"); go.textContent = button; go.style.cssText = "min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#ecedef;color:#0c0d0f;font-weight:600"; go.onclick = function () { onClick(b); }; b.appendChild(go); }
+    var x = document.createElement("button"); x.textContent = "\u00d7"; x.setAttribute("aria-label", "Not now"); x.style.cssText = "min-width:44px;min-height:44px;border:0;background:none;color:#a3a7b0;font-size:22px";
+    x.onclick = function () { b.remove(); try { localStorage.setItem(key, "1"); } catch (e) {} }; b.appendChild(x);
+    document.body.appendChild(b); return b;
+  }
+  if (ios) {
+    if (inApp) bar("<b>Open this page in Safari</b> to add " + name + " to your home screen.");
+    else setTimeout(function () { bar("<b>Add " + name + " to your home screen:</b> tap <b>Share</b> <span aria-hidden=true>\u2191\u20de</span> then <b>Add to Home Screen</b>."); }, 1500);
+    return;
+  }
+  var deferred = null;
+  addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); deferred = e;
+    bar("<b>Install " + name + "</b> on this phone so it opens like an app.", "Install", function (b) { deferred.prompt(); deferred.userChoice.finally(function () { b.remove(); }); });
+  });
+  if (inApp) bar("<b>Open this page in Chrome</b> to install " + name + " on this phone.");
+})();
+</script>
+</body>
+</html>
