@@ -9,6 +9,7 @@ import { checkLogin, clearCookie, currentUser, deny, ipOf, isSecure, lockedOut, 
 import { apiConfigured, newConversation, runTurn, type Conversation } from './agent.js';
 import { runTool } from '../registry.js';
 import { pricingNow } from '../tech/price.js';
+import { jarvisRunning } from '../jarvis.js';
 
 type Row = Record<string, unknown>;
 
@@ -159,7 +160,7 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
   try {
     /* ---- sign-in ---- */
     // Public and harmless: how many estimates are running right now, so an update can wait for them.
-    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats: activeChats + pricingNow() }); return true; }
+    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats: activeChats + pricingNow() + jarvisRunning() }); return true; }
     if (p === '/api/login' && req.method === 'POST') {
       const ip = ipOf(req);
       if (lockedOut(ip)) { deny(res, 429, 'Too many attempts. Try again in 15 minutes.'); return true; }

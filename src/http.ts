@@ -8,6 +8,7 @@ import { startLearning } from './tools/library.js';
 import { handleWeb } from './web/routes.js';
 import { handleTech } from './tech/routes.js';
 import { startQueue } from './tech/price.js';
+import { handleJarvis } from './jarvis.js';
 
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
@@ -44,6 +45,9 @@ async function main(): Promise<void> {
     if (req.url === '/tech' || req.url?.startsWith('/tech/') || req.url?.startsWith('/tech?')) {
       if (await handleTech(req, res)) return;
     }
+
+    // The owner's assistant: its own key, and only what src/jarvis.ts lists.
+    if (req.url?.startsWith('/jarvis/')) { await handleJarvis(req, res); return; }
 
     // D3: Health check — Railway / load balancer probes
     if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
