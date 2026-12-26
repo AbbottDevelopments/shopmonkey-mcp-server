@@ -376,6 +376,22 @@ async function loadJob(id) {
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
+/* ---- safety recalls for the vehicle (NHTSA, by year/make/model) ---- */
+function recallCard(orderId) {
+  const box = h("section", { "aria-live": "polite" });
+  api(`recalls?orderId=${encodeURIComponent(orderId)}`).then((r) => {
+    if (!r.recalls.length) { box.replaceChildren(h("p.soft.small", {}, "No safety recalls on file for this model (" + r.source + ").")); return; }
+    const urgent = r.recalls.filter((x) => x.parkIt || x.parkOutside);
+    box.replaceChildren(h("details", { style: `border:2px solid ${urgent.length ? "var(--bad)" : "var(--soon)"};border-radius:14px;padding:12px 14px` },
+      h("summary", { style: "cursor:pointer;font-weight:700;color:" + (urgent.length ? "var(--bad)" : "var(--soon)") },
+        (urgent.length ? "⚠ DO NOT DRIVE recall · " : "⚠ ") + r.recalls.length + " safety recall" + (r.recalls.length === 1 ? "" : "s") + " for this model"),
+      h("p.soft.small", { style: "margin:6px 0 0" }, "From " + r.source + ". Recalls are fixed free at the dealer; they confirm by VIN whether this car's was already done."),
+      r.recalls.map((x) => h("div", { style: "padding:10px 0;border-top:1px solid var(--line);margin-top:8px;display:flex;flex-direction:column;gap:3px" },
+        h("span.b", {}, (x.parkIt ? "DO NOT DRIVE · " : x.parkOutside ? "PARK OUTSIDE · " : "") + x.component),
+        h("span.small", {}, x.summary), x.remedy && h("span.small.soft", {}, "Fix: " + x.remedy), h("span.small.soft", {}, "Campaign " + x.campaign + (x.date ? " · " + x.date : ""))))));
+  }).catch(() => box.remove());
+  return box;
+}
 async function jobView(id) {
   const v = ++view; show(h("a.back", { href: "#/" }, "Back to today"), h("p.soft", {}, "Opening the job…"));
   let j; const ck = me.linked ? api("clock").then((r) => { clk = r.clock; }).catch(() => {}) : null;
@@ -402,6 +418,7 @@ async function jobView(id) {
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
     j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
+    recallCard(j.id),
     j.canEdit && mustLeft(j).length > 0 && h("p.warn.small", {}, "Before you start: " + mustLeft(j).map((m) => m.label.toLowerCase()).join(", ") + "."),
     insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
     insp.length > 0 && j.canEdit && !j.inspectionProblem && h("button", { style: "min-height:54px", onclick: () => pick(j, true) }, "+ Add another inspection"),

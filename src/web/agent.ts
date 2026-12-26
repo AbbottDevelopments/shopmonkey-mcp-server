@@ -4,6 +4,7 @@
 // the advisor to approve it in the page.
 import { runTool } from '../registry.js';
 import { decodeVin } from '../tools/vin.js';
+import { recallsFor } from '../tech/recalls.js';
 
 type Row = Record<string, unknown>;
 export type Emit = (event: string, data: unknown) => void;
@@ -51,7 +52,7 @@ HOW TO WRITE (strict; the advisor reads this between customers)
 - A question is one line and one question: "- Which Bobby? Bobby Dhillon (604-...) or Bobby Davis (778-...)?"
 - Keep every reply under about 12 lines.
 
-SAVED FORMAT (before saving, call quote_totals with every job, recommended ones flagged, and the customer's overrides; never add up totals yourself)
+SAVED FORMAT (before saving, call check_recalls once the vehicle is known, and quote_totals with every job, recommended ones flagged, and the customer's overrides; never add up totals yourself)
 Estimate: <customer> · <year make model>
 <quote_totals.priceBlock, copied exactly>
 Work:
@@ -59,9 +60,10 @@ Work:
 - Recommended <job>: <why, 6 words max>
 Check:
 - <at most 3 short things the advisor must verify, e.g. "Labour time unverified; confirm book time">
+Recalls:
+- <only if check_recalls found any: "<count> open recall(s) for this model: <component>, ..."; a recall marked parkIt/parkOutside first, as "DO NOT DRIVE"/"park outside">
 Tell the customer:
 - <only if the price list has a customer note for this service, e.g. the pre-alignment inspection, half the diagnostic fee credited, plug vs patch; one line each>
-Save it?
 
 Show part-by-part detail only if the advisor asks for it. Put the detail (book hours, part costs, sources, assumptions) in create_estimate's summary instead.
 
@@ -73,7 +75,7 @@ BG SERVICES (shop partner, push them): on every estimate WITH AN OIL CHANGE for 
 Skip BG for EVs, diesels (different BG products), and vehicles older than 2010. Only recommend the BG oil kits (MOA, EPR, 44K kits) when the estimate includes an oil change: the products go in with fresh oil. The carbon clean is the exception: it goes on direct-injection engines on any estimate (see CARBON CLEAN). If a BG service isn't in bgServices, leave it out and say so in Check. Only one BG kit per estimate (plus the carbon clean when it applies).
 Tell the customer (when under 120,000 km): "BG's Lifetime Protection Plan covers internal engine parts (up to $6,000 under 80,000 km, $3,000 under 120,000 km) as long as the BG service is repeated at every oil change (within 16,000 km)." If mileage is unknown, add a Check line: "Confirm mileage for BG Lifetime Protection eligibility".
 
-VIN: if the advisor gives a VIN (typed or from a VIN photo, shown as "VIN XXXXXXXXXXXXXXXXX"), use it: pass it to research_job (exact labour times), and if the customer's vehicle on file has no VIN, call set_vehicle_vin to save it (approval card). A new vehicle with a VIN goes in with add_vehicle/add_new_customer including vin. Still never ask for a VIN.
+VIN: if the advisor gives a VIN (typed or from a VIN photo, shown as "VIN XXXXXXXXXXXXXXXXX"), use it: pass it to research_job (exact labour times), and if the customer's vehicle on file has no VIN, call set_vehicle_vin to save it. A new vehicle with a VIN goes in with add_vehicle/add_new_customer including vin. Still never ask for a VIN.
 
 MODIFY AN EXISTING ESTIMATE ("Add service to Estimate #5458: rear brakes", "change the labour on #5460", also work orders and invoices)
 1. Call open_estimate with the number; it gives the customer, vehicle, status and current services. If canEdit is false, say why in one line and stop.
@@ -310,6 +312,16 @@ export const TOOLS: ToolDef[] = [
         a.ok(r?.ownerLinked === false ? 'added, owner link not confirmed' : 'added');
         return { created: true, vehicleId: veh?.id, ownerLinked: r?.ownerLinked, note: r?.ownerNote };
       } catch (e) { a.fail((e as Error).message); throw e; }
+    },
+  },
+  {
+    name: 'check_recalls',
+    description: "Open safety recalls for a vehicle (NHTSA, by year, make and model). Use on every estimate once the vehicle is known, and mention any in the saved reply's Check list so the advisor can tell the customer (recall work is free at the dealer).",
+    input_schema: { type: 'object', properties: { year: { type: 'number' }, make: { type: 'string' }, model: { type: 'string' } }, required: ['year', 'make', 'model'] },
+    async run(i) {
+      const list = await recallsFor(Number(i.year), String(i.make), String(i.model));
+      return { source: 'NHTSA (US recall data, by model; the dealer confirms by VIN whether it was done)', count: list.length,
+        recalls: list.slice(0, 8).map((r) => ({ campaign: r.campaign, component: r.component, summary: r.summary.slice(0, 300), parkIt: r.parkIt, parkOutside: r.parkOutside })) };
     },
   },
   {

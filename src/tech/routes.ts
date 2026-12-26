@@ -7,6 +7,7 @@ import { acceptInvite, checkInvite, choosePassword, clearTechCookie, invite, lis
 import * as clock from './clock.js';
 import * as goal from './goal.js';
 import { wiringFor } from './wiring.js';
+import { recallsFor } from './recalls.js';
 import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
@@ -112,6 +113,10 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (route !== 'password' || !post) throw fail(403, 'Choose your own password first.');
       const r = await choosePassword(user, String((await body(req)).password ?? ''));
       return json(res, 200, who(r.user), { 'Set-Cookie': r.cookie(secure) });
+    }
+    if (route === 'recalls' && get) {
+      const j = await job(id(url.searchParams.get('orderId')), user);
+      return json(res, 200, { vehicle: j.vehicle, source: 'NHTSA (US)', recalls: await recallsFor(Number(j.year), String(j.make ?? ''), String(j.model ?? '')) });
     }
     if (route === 'wiring' && get) {
       const j = await job(id(url.searchParams.get('orderId')), user), s = (j.services as Row[]).find((x) => x.id === url.searchParams.get('serviceId'));
