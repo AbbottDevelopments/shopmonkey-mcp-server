@@ -51,6 +51,7 @@ function keep<T>(key: string, minutes: number, get: () => Promise<T>): Promise<T
   if (kept.size > 100) kept.delete(kept.keys().next().value!);
   return value;
 }
+export const SOON = { ms: 20_000 };
 const DAY = /^\d{4}-\d\d-\d\d$/, UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function report(name: string, args: Row): Promise<Row> {
   const r = (await reports[name](args)) as { content: Array<{ text?: string }>; isError?: boolean };
@@ -98,7 +99,12 @@ export async function handleJarvis(req: IncomingMessage, res: ServerResponse): P
       const day = q.get('date') ?? '';
       if (!DAY.test(day)) throw fail(400, 'Bad day');
       const [from, to] = dayRange(day);
-      const part = async (f: () => Promise<unknown>): Promise<unknown> => { try { return await f(); } catch (e) { return { error: (e as Error).message }; } };
+      // Whatever isn't ready soon is left out this time; it carries on being worked out, so asking again is quick.
+      const part = async (f: () => Promise<unknown>): Promise<unknown> => {
+        let timer: NodeJS.Timeout | undefined;
+        const late = new Promise((r) => { timer = setTimeout(() => r({ notReady: 'Still being counted. Ask again in a minute' }), SOON.ms); });
+        try { return await Promise.race([f(), late]); } catch (e) { return { error: (e as Error).message }; } finally { clearTimeout(timer); }
+      };
       const isToday = day === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Vancouver' });
       const [jobs, board, bay] = await Promise.all([
         part(() => keep(`day|${day}`, 3, () => today({ name: 'Jarvis', role: 'advisor' }, from, to))),

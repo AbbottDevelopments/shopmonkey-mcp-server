@@ -7,7 +7,7 @@ import path from 'node:path';
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'jarvis-'));
 process.env.SHOPMONKEY_API_KEY = 'k'; process.env.ANTHROPIC_API_KEY = 'k'; process.env.JARVIS_KEY = 'k'.repeat(40);
 const { fakeWorld, ID } = await import('./tech-fake.js');
-const { handleJarvis, jarvisRunning } = await import('../jarvis.js');
+const { handleJarvis, jarvisRunning, SOON } = await import('../jarvis.js');
 
 type Row = Record<string, any>;
 describe("Jarvis's door", () => {
@@ -41,6 +41,12 @@ describe("Jarvis's door", () => {
     const j = await call(`job?id=${ID.open}`); assert.equal(j.s, 200); assert.match(JSON.stringify(j.d), /Rogue/);
     assert.equal((await call('job?id=../x')).s, 400); assert.equal((await call('order')).s, 404);
     assert.deepEqual(world.writes(), []);
+  });
+  it('answers in time even when Shopmonkey is slow', async () => {
+    const was = globalThis.fetch; SOON.ms = 60;
+    globalThis.fetch = (async (u: any, i?: RequestInit) => { await new Promise((r) => setTimeout(r, 400)); return was(u, i); }) as typeof fetch;
+    try { const r = await call('day?date=2026-01-05'); assert.equal(r.s, 200); assert.match(r.d.appointments.notReady, /Ask again/); }
+    finally { globalThis.fetch = was; SOON.ms = 20_000; }
   });
   it('runs the estimator and waits for a yes', async () => {
     const use = { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'remove_from_estimate', input: { orderId: ID.open, serviceId: 'x', itemType: 'service', description: 'Rear brakes' } }] };
