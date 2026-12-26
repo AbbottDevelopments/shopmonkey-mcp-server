@@ -148,6 +148,7 @@ export async function job(id: string, user?: TechUser): Promise<Row> {
   const km = Number(o.mileageIn ?? v.mileage ?? 0);
   return {
     id: o.id, number: str(o.number), status: o.status, vehicle: str(o.generatedVehicleName) || 'Vehicle not set', first: firstName(o), complaint: str(o.complaint),
+    year: Number(v.year) || null, make: str(v.make), model: str(v.model),
     vin: str(v.vin), plate: str(v.licensePlate), odometer: km > 0 ? `${km.toLocaleString('en-CA')} ${v.mileageUnit === 'Mile' ? 'mi' : 'km'}` : '',
     total: typeof o.totalCostCents === 'number' ? o.totalCostCents / 100 : null, canEdit: !editBlock(o), blocked: editBlock(o),
     services: services.map((s) => ({
