@@ -73,9 +73,9 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       const view = (b: Row) => (boss.admin ? b : { ...b, profit: undefined });
       if (route === 'board' && get) return json(res, 200, { board: view(await goal.board()), admin: boss.admin === true });
       if (!boss.admin) throw fail(403, 'Only admins can change the goal.');
-      const b = await body(req);
-      if (route === 'board/settings' && post) return json(res, 200, { settings: await goal.saveSettings(b) });
       if (route === 'board/settings' && get) return json(res, 200, { settings: await goal.getSettings() });
+      const b = await body(req); // a GET has no body, so only changes read one
+      if (route === 'board/settings' && post) return json(res, 200, { settings: await goal.saveSettings(b) });
       if (route === 'board/off' && post) { await goal.setOff(String(b.date ?? ''), id(b.techId), b.off === true); return json(res, 200, { board: await goal.board() }); }
       throw fail(404, 'Not found');
     }
