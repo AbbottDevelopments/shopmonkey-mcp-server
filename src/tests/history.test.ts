@@ -168,6 +168,21 @@ describe('fetchAllOrders', () => {
     assert.ok(passes >= 2);
   });
 
+  it('fetches known orders the scan skipped, forgets deleted ones, and says how many may be unseen', async () => {
+    const asked: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const id = String(input).split('/').pop()!; asked.push(id);
+      if (id === 'busy') return new Response(JSON.stringify({ success: false, message: 'No access' }), { status: 403 });
+      const text = JSON.stringify(id === 'gone' ? { success: false, message: 'Order not found' } : { success: true, data: { id, status: 'Invoice' } });
+      return new Response(text, { status: id === 'gone' ? 404 : 200, headers: { 'content-length': String(text.length) } });
+    }) as typeof fetch;
+    const scan = Array.from({ length: 90 }, (_, i) => ({ id: `s${i}` }));
+    const r = await history.recoverMissed([...scan.slice(0, 77).map((o) => o.id), 'gone', 'busy', 'late'], scan);
+    assert.deepEqual(asked.sort(), ['busy', 'gone', 'late']); assert.deepEqual(r.orders.map((o) => o.id), ['late']); assert.deepEqual(r.unread, ['busy']);
+    assert.equal(r.maybeMissing, 2); // 80 known of which 77 came back in a scan of 90: about 94 in all, 93 seen; and one couldn't be read
+    assert.equal((await history.recoverMissed([], scan)).maybeMissing, null);
+  });
+
   it('stops at the reported total', async () => {
     mock([ok([{ id: 'a' }, { id: 'b' }], undefined)]);
     queue = [{ body: { success: true, data: [{ id: 'a' }, { id: 'b' }], meta: { total: 2 } } }];

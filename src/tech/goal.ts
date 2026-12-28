@@ -123,7 +123,7 @@ export async function books(months = 13): Promise<Row> {
   const sum = (orders: Row[]) => { const p = profitOf(orders, s, []); return { invoices: orders.length, sales: p.sales, gross: p.gross === undefined ? null : r2(Number(p.gross)),
     unpaid: r2(orders.filter((o) => o.paid !== true).reduce((n, o) => n + cents(o.totalCostCents), 0)) }; };
   const today = shopDay(new Date().toISOString()), week = shopDay(new Date(Date.now() - 6 * 86400_000).toISOString());
-  return { asOf: snap.at, months: Object.fromEntries([...by].sort().slice(-months).map(([m, o]) => [m, sum(o)])),
+  return { asOf: snap.at, ordersMaybeMissing: snap.maybeMissing, months: Object.fromEntries([...by].sort().slice(-months).map(([m, o]) => [m, sum(o)])),
     last7Days: sum(snap.rows.filter((o) => { const d = shopDay(o.invoicedDate); return d >= week && d <= today; })), overheadMonthly: s.overheadMonthly };
 }
 
