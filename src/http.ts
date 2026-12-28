@@ -7,6 +7,7 @@ import { startHistoryIndex } from './tools/history.js';
 import { startLearning } from './tools/library.js';
 import { handleWeb } from './web/routes.js';
 import { handleTech } from './tech/routes.js';
+import { mediaReady } from './tech/media.js';
 import { startQueue } from './tech/price.js';
 import { handleJarvis } from './jarvis.js';
 
@@ -99,6 +100,7 @@ async function main(): Promise<void> {
     const addr = httpServer.address();
     const actualPort = typeof addr === 'object' && addr ? addr.port : PORT;
     process.stderr.write(`Shopmonkey MCP HTTP server listening on :${actualPort}\n`);
+    process.stderr.write(`Inspection photos and videos: ${mediaReady() ? 'bucket ready' : 'no bucket set (photos on the volume, no videos)'}\n`);
     // Build the past-invoice index in the background (find_past_jobs). HISTORY_INDEX=off disables it.
     if (process.env.SHOPMONKEY_API_KEY) { startHistoryIndex(); startLearning(); startQueue().catch(() => {}); }
   });

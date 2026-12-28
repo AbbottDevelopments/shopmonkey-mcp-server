@@ -8,7 +8,8 @@ import * as clock from './clock.js';
 import * as goal from './goal.js';
 import { wiringFor } from './wiring.js';
 import { recallsFor } from './recalls.js';
-import { addPhoto, load, photosFor, readPhoto, removePhoto, save } from './store.js';
+import { addPhoto, addStored, linkByToken, linkFor, linkUrl, load, photosFor, readPhoto, removePhoto, save, setLink, type Photo } from './store.js';
+import { MAX_VIDEO, VIDEO_TYPES, deleteObject, keyFor, mediaOrigin, mediaReady, newToken, presign, putObject } from './media.js';
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
 import { retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
@@ -17,6 +18,7 @@ import { modelFor } from './model3d.js';
 import { recentJobs, searchJobs } from './recent.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const csp = (): string => CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${mediaOrigin()}`.trim()) + `; media-src 'self' blob: ${mediaOrigin()}`.trimEnd();
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"].join('; ');
 const FILES: Record<string, [string, string]> = {
   '/tech': ['tech.html', 'text/html; charset=utf-8'], '/tech/bay': ['bay.html', 'text/html; charset=utf-8'], '/tech/goal': ['goal.html', 'text/html; charset=utf-8'],
@@ -47,9 +49,11 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (get && FILES[p]) {
       const [name, type] = FILES[p];
       const data = await readFile(path.join(process.cwd(), 'public', name));
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-store', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', ...(name === 'sw.js' ? { 'Service-Worker-Allowed': '/tech' } : {}) });
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-store', 'Content-Security-Policy': csp(), 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', ...(name === 'sw.js' ? { 'Service-Worker-Allowed': '/tech' } : {}) });
       res.end(data); return true;
     }
+    // Public photo and video links (in Shopmonkey inspection notes): no sign-in, unguessable token.
+    if (get && p.startsWith('/tech/m/')) return await mediaPage(res, p.slice('/tech/m/'.length));
     if (!p.startsWith('/tech/api/')) throw fail(404, 'Not found');
     const route = p.slice('/tech/api/'.length);
 
@@ -140,11 +144,12 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (route === 'job' && get) {
       const o = id(url.searchParams.get('id'));
       const [j, ph, s] = [await job(o, user), await photosFor(o), await load()];
-      return json(res, 200, { ...j, photos: ph.map((x) => ({ id: x.id, itemId: x.itemId, mine: x.by === user.name })), findings: Object.values(s.findings).filter((f) => f.orderId === o).map((f) => ({ itemId: f.itemId, state: f.state })) });
+      return json(res, 200, { ...j, photos: ph.map((x) => ({ id: x.id, itemId: x.itemId, mine: x.by === user.name, video: !!x.type?.startsWith('video/') })), videos: mediaReady(), findings: Object.values(s.findings).filter((f) => f.orderId === o).map((f) => ({ itemId: f.itemId, state: f.state })) });
     }
-    if (route.startsWith('photo/') && get) {
-      const pid = id(route.slice(6));
-      if (!(await load()).photos[pid]) throw fail(404, 'Photo not found');
+    if ((route.startsWith('photo/') || route.startsWith('media/')) && get) {
+      const pid = id(route.slice(route.indexOf('/') + 1)), ph = (await load()).photos[pid];
+      if (!ph) throw fail(404, 'Photo not found');
+      if (ph.key) { res.writeHead(302, { Location: presign('GET', ph.key, 3600), 'Cache-Control': 'private, max-age=3000' }); res.end(); return true; }
       const data = await readPhoto(pid);
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" });
       res.end(data); return true;
@@ -175,8 +180,34 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (bytes.length < 100 || bytes.length > 2_500_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw fail(400, 'That photo could not be read.');
       const ins = await getInspections(await editable(orderId));
       if (!ins.some((i) => (i.items as Row[]).some((x) => x.id === itemId))) throw fail(404, 'That inspection item is gone.');
-      const ph = await addPhoto({ id: id(b.id), orderId, itemId, by: user.name }, bytes);
+      const pid = id(b.id);
+      let ph: Photo;
+      if (mediaReady()) {
+        const key = keyFor(orderId, pid, 'image/jpeg');
+        if (!(await load()).photos[pid]) await putObject(key, bytes, bytes.length, 'image/jpeg');
+        ph = await addStored({ id: pid, orderId, itemId, by: user.name, size: bytes.length, type: 'image/jpeg', key });
+      } else ph = await addPhoto({ id: pid, orderId, itemId, by: user.name }, bytes);
+      await linkItem(req, user, orderId, itemId);
       return json(res, 200, { id: ph.id });
+    }
+    if (route === 'media' && post) {
+      // A video, sent as-is (not JSON) and passed straight on to the bucket.
+      if (!mediaReady()) throw fail(503, "Video storage isn't set up yet. Tell the office.");
+      const orderId = id(url.searchParams.get('orderId')), itemId = id(url.searchParams.get('itemId')), pid = id(url.searchParams.get('id'));
+      const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      const size = Number(req.headers['content-length']);
+      if (!VIDEO_TYPES.includes(type)) throw fail(415, 'That video type can’t be saved. Record it with the phone camera.');
+      if (!Number.isFinite(size) || size < 1000) throw fail(400, 'That video is empty.');
+      if (size > MAX_VIDEO) throw fail(413, 'That video is too long. Keep clips under about 2 minutes.');
+      const ins = await getInspections(await editable(orderId));
+      if (!ins.some((i) => (i.items as Row[]).some((x) => x.id === itemId))) throw fail(404, 'That inspection item is gone.');
+      if (!(await load()).photos[pid]) {
+        const key = keyFor(orderId, pid, type);
+        await putObject(key, req, size, type);
+        await addStored({ id: pid, orderId, itemId, by: user.name, size, type, key });
+      } else req.resume();
+      await linkItem(req, user, orderId, itemId);
+      return json(res, 200, { id: pid });
     }
     if (route === 'dash' && post) {
       const b = await body(req, 4_000_000), orderId = id(b.orderId);
@@ -210,6 +241,7 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (route === 'photo/delete' && post) {
       const pid = id((await body(req)).id), ph = (await load()).photos[pid];
       if (ph && ph.by !== user.name && user.role !== 'advisor') throw fail(403, 'Only the person who took it can remove it.');
+      if (ph?.key) await deleteObject(ph.key);
       if (ph) await removePhoto(pid);
       return json(res, 200, { ok: true });
     }
@@ -219,4 +251,64 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (!res.headersSent) json(res, status, { error: (e as Error).message, code: (e as { code?: unknown }).code }); else res.end();
     return true;
   }
+}
+
+/* ---- photo and video links for Shopmonkey ---- */
+
+/** Give the item its link (once) and make sure its Shopmonkey note carries it. A failed note write
+ *  doesn't lose the upload: the next save of that item adds the link. */
+async function linkItem(req: IncomingMessage, user: TechUser, orderId: string, itemId: string): Promise<void> {
+  try {
+    const o = await getOrder(orderId);
+    const ins = (await getInspections(o)).find((i) => (i.items as Row[]).some((x) => x.id === itemId));
+    const item = (ins?.items as Row[] | undefined)?.find((x) => x.id === itemId);
+    if (!ins || !item) return;
+    let link = await linkFor(itemId);
+    if (!link) {
+      const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
+      const base = `${isSecure(req) || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? 'https' : 'http'}://${host}`;
+      const j = await job(orderId, user).catch(() => ({} as Row));
+      link = await setLink({ token: newToken(), orderId, itemId, item: String(item.name ?? 'Inspection item'), vehicle: String(j.vehicle ?? ''), base, at: Date.now() });
+    }
+    if (String(item.message ?? '').includes(linkUrl(link))) return;
+    await saveItem(user, orderId, String(ins.id), itemId, null, String(item.message ?? ''));
+  } catch (e) {
+    process.stderr.write(`media link: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** /tech/m/<token>: every photo and video for one inspection item. /tech/m/<token>/<id>: one file. */
+async function mediaPage(res: ServerResponse, rest: string): Promise<true> {
+  const [token, file] = rest.split('/');
+  const link = /^[A-Za-z0-9_-]{16,}$/.test(token ?? '') ? await linkByToken(token) : undefined;
+  if (!link) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('This link has expired or is wrong.'); return true; }
+  const all = (await photosFor(link.orderId)).filter((x) => x.itemId === link.itemId);
+  if (file) {
+    const ph = all.find((x) => x.id === file);
+    if (!ph) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('That photo was removed.'); return true; }
+    if (ph.key) { res.writeHead(302, { Location: presign('GET', ph.key, 3600), 'Cache-Control': 'private, max-age=3000', 'Referrer-Policy': 'no-referrer' }); res.end(); return true; }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(await readPhoto(ph.id)); return true;
+  }
+  const items = all.map((x) => {
+    const src = `/tech/m/${link.token}/${x.id}`;
+    return x.type?.startsWith('video/')
+      ? `<figure><video controls playsinline preload="metadata" src="${src}"></video><figcaption><a href="${src}" download>Download video</a></figcaption></figure>`
+      : `<figure><a href="${src}"><img src="${src}" alt="Photo of ${esc(link.item)}" loading="lazy"></a></figure>`;
+  }).join('');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>${esc(link.item)} | TJ Auto Group</title>
+<style>:root{color-scheme:dark}body{margin:0;background:#0c0d0f;color:#ecedef;font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 60px}header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+header img{height:44px}h1{font-size:22px;font-weight:600;margin:0}p{color:#8b8f98;margin:2px 0 0}
+figure{margin:0 0 16px}img,video{display:block;width:100%;border-radius:10px;background:#141518}
+figcaption{margin-top:6px;font-size:14px}a{color:#ecedef}.none{padding:28px;border:1px dashed #24262b;border-radius:10px;color:#8b8f98}</style></head>
+<body><main><header><img src="/tech/logo.png" alt="TJ Auto Group"><div><h1>${esc(link.item)}</h1><p>${esc(link.vehicle || 'Inspection photos')}</p></div></header>
+${items || '<div class="none">No photos or video for this item yet.</div>'}
+<p style="margin-top:24px">TJ Auto Group, Richmond BC</p></main></body></html>`;
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': `default-src 'none'; img-src 'self' ${mediaOrigin()}; media-src 'self' ${mediaOrigin()}; style-src 'unsafe-inline'; base-uri 'none'` });
+  res.end(html); return true;
 }

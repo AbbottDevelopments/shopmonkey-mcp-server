@@ -150,7 +150,7 @@ label{display:block;font-size:14px;color:var(--soft);margin-bottom:6px}
 .more{display:flex;flex-direction:column;gap:10px;padding:8px 0 10px}
 .pics{display:flex;gap:8px;flex-wrap:wrap}
 .pic{position:relative;width:84px;height:84px;padding:0;border-radius:10px;overflow:hidden;background:var(--s2)}
-.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic img,.pic video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .pic span{position:absolute;inset:auto 0 0;background:#0c0d0fcc;font-size:12px;font-weight:500;padding:2px}
 .foot{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:12px 20px calc(14px + env(safe-area-inset-bottom));z-index:3}
 .foot>div{max-width:520px;margin:0 auto;display:flex;gap:10px}
@@ -200,6 +200,18 @@ async function api(path, body) {
   return d;
 }
 
+/** A video, sent as the file itself (too big for JSON). */
+async function upload(b, file) {
+  let r;
+  const q = new URLSearchParams({ id: b.id, orderId: b.orderId, itemId: b.itemId });
+  try { r = await fetch("/tech/api/media?" + q, { method: "POST", headers: { "Content-Type": file.type || "video/mp4" }, body: file }); }
+  catch { throw Object.assign(new Error("No signal. The video is kept on this phone."), { offline: true }); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { me = null; login(); throw Object.assign(new Error("Please sign in again."), { status: 401 }); }
+  if (!r.ok) throw Object.assign(new Error(d.error || "The video didn't save. Try again."), { status: r.status });
+  return d;
+}
+
 /* ---- outbox: changes wait on the phone until the server has them ---- */
 let dbp; const mem = new Map();
 function db() {
@@ -226,11 +238,11 @@ function flush() {
     for (;;) {
       const next = (await outAll())[0]; if (!next || !me || me.mustChange) break;
       try {
-        const r = await api(next.path, next.body);
+        const r = next.path === "media" ? await upload(next.body, next.file) : await api(next.path, next.body);
         const now = await outGet(next.key);
         if (now && now.v === next.v) await outDel(next.key); // changed again while sending: send the newer one too
         if (next.path === "item" || next.path === "item/new") merged(r);
-        if (next.path === "photo") photoSaved(next.body);
+        if (next.path === "photo" || next.path === "media") photoSaved(next.body);
       } catch (e) {
         if (e.offline || !e.status || e.status >= 500 && e.status !== 507 || e.status === 429 || e.status === 401) { const el = $("#pending"); if (el) el.textContent = `${(await outAll()).length} waiting to save`; if (!e.offline && e.status !== 401) say("Shopmonkey is slow to answer. Your work is kept on this phone."); break; }
         await outDel(next.key); say(`${next.label} wasn't saved: ${e.message}`, 9000);
@@ -240,7 +252,7 @@ function flush() {
   })().catch(() => {}).finally(() => { sending = null; });
   return sending;
 }
-async function queue(key, path, body, label) { const had = await outGet(key); await outPut({ key, path, body, label, at: had ? had.at : Date.now(), v: Math.random() }); await count(); void (sending ? sending.then(flush) : flush()); }
+async function queue(key, path, body, label, file) { const had = await outGet(key); await outPut({ key, path, body, label, at: had ? had.at : Date.now(), v: Math.random(), ...(file ? { file } : {}) }); await count(); void (sending ? sending.then(flush) : flush()); }
 addEventListener("online", flush); setInterval(async () => { if ((await outAll()).length) flush(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) flush(); });
 
@@ -370,6 +382,7 @@ async function loadJob(id) {
     if (o.path === "item") for (const i of j.inspections) for (const it of i.items) if (it.id === o.body.itemId) { if (o.body.status) it.status = o.body.status; it.note = o.body.note; }
     if (o.path === "item/new") for (const i of j.inspections) if (i.id === o.body.inspectionId && !i.items.some((x) => x.name.toLowerCase() === o.body.name.toLowerCase())) i.items.push({ id: o.key, name: o.body.name, status: o.body.status, note: o.body.note, pending: true });
     if (o.path === "photo" && !j.photos.some((p) => p.id === o.body.id)) j.photos.push({ id: o.body.id, itemId: o.body.itemId, mine: true, local: "data:image/jpeg;base64," + o.body.data });
+    if (o.path === "media" && o.file && !j.photos.some((p) => p.id === o.body.id)) j.photos.push({ id: o.body.id, itemId: o.body.itemId, mine: true, video: true, local: URL.createObjectURL(o.file) });
   }
   state.job = j; return j;
 }
@@ -542,21 +555,21 @@ function itemEl(it) {
   const j = state.job, el = h("div.item", { "data-i": it.id });
   const draw = () => {
     const pics = j.photos.filter((p) => p.itemId === it.id), open = state.open === it.id;
-    const sub = [it.status === "NotApplicable" && "N/A", it.note, pics.length && `${pics.length} photo${pics.length > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    const sub = [it.status === "NotApplicable" && "N/A", it.note, pics.length && [[pics.filter((p) => !p.video).length, "photo"], [pics.filter((p) => p.video).length, "video"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n > 1 ? "s" : ""}`).join(", ")].filter(Boolean).join(", ");
     const set = (s) => { it.status = s; if (s === "Yellow" || s === "Red") state.open = it.id; save(it); redraw(); head(); };
     el.replaceChildren(...[h("div.row", {}, h("button.name", { "aria-expanded": String(open), onclick: () => { if (it.pending) return; state.open = open ? null : it.id; redraw(); } }, it.name, h("small", {}, it.pending ? "Saving…" : sub || (it.status ? "Add a note or photo" : "Not checked"))),
       h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button", { "data-s": s, "aria-pressed": String(it.status === s), "aria-label": `${it.name}: ${LABEL[s]}`, disabled: !j.canEdit || it.pending, onclick: () => set(s) }, LABEL[s])))),
       open && h("div.more", {}, h("div", {}, h("label", { for: "n" + it.id }, "Note"), h("textarea", { id: "n" + it.id, value: null, disabled: !j.canEdit, placeholder: "What did you find?", style: "min-height:76px", oninput: (e) => { it.note = e.target.value; clearTimeout(el.t); el.t = setTimeout(() => save(it), 900); }, onchange: (e) => { it.note = e.target.value; clearTimeout(el.t); save(it); } }, it.note)),
-        pics.length > 0 && h("div.pics", {}, pics.map((p) => h("button.pic", { "aria-label": "Open photo", onclick: () => see(p) }, h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Photo of " + it.name })))),
-        j.canEdit && h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: () => shoot(it) }, "Take photo"), h("button", { style: "flex:1", onclick: () => set("NotApplicable"), disabled: it.status === "NotApplicable" }, "Doesn't apply")))].filter(Boolean));
+        pics.length > 0 && h("div.pics", {}, pics.map((p) => h("button.pic", { "aria-label": p.video ? "Play video" : "Open photo", onclick: () => see(p) }, p.video ? [h("video", { src: (p.local || "/tech/api/media/" + p.id) + "#t=0.5", muted: true, playsinline: true, preload: "metadata" }), h("span", {}, "▶ Video")] : h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Photo of " + it.name })))),
+        j.canEdit && h("div", { style: "display:flex;gap:10px;flex-wrap:wrap" }, h("button", { style: "flex:1", onclick: () => shoot(it) }, "Take photo"), j.videos && h("button", { style: "flex:1", onclick: () => film(it) }, "Take video"), h("button", { style: "flex:1", onclick: () => set("NotApplicable"), disabled: it.status === "NotApplicable" }, "Doesn't apply")))].filter(Boolean));
   };
   const redraw = () => { app.querySelectorAll(".item").forEach((x) => x.draw()); };
   el.draw = draw; draw(); return el;
 }
 function see(p) {
   const d = $("#viewer"), j = state.job;
-  d.replaceChildren(h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Inspection photo" }), h("div", { style: "display:flex;gap:10px" },
-    (p.mine || me.role === "advisor") && j.canEdit && h("button", { style: "flex:1", onclick: async () => { try { await outDel("photo:" + p.id); await api("photo/delete", { id: p.id }); j.photos = j.photos.filter((x) => x.id !== p.id); d.close(); app.querySelectorAll(".item").forEach((x) => x.draw()); head(); count(); } catch (e) { say(e.message); } } }, "Delete photo"),
+  d.replaceChildren(p.video ? h("video", { src: p.local || "/tech/api/media/" + p.id, controls: true, playsinline: true, autoplay: true, style: "width:100%;max-height:70vh;border-radius:10px;background:#000" }) : h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Inspection photo" }), h("div", { style: "display:flex;gap:10px" },
+    (p.mine || me.role === "advisor") && j.canEdit && h("button", { style: "flex:1", onclick: async () => { try { await outDel((p.video ? "media:" : "photo:") + p.id); await api("photo/delete", { id: p.id }); j.photos = j.photos.filter((x) => x.id !== p.id); d.close(); app.querySelectorAll(".item").forEach((x) => x.draw()); head(); count(); } catch (e) { say(e.message); } } }, p.video ? "Delete video" : "Delete photo"),
     h("button.main", { style: "flex:1", onclick: () => d.close() }, "Close")));
   d.showModal();
 }
@@ -577,6 +590,21 @@ function shoot(it) {
       const url = await shrink(f), id = uuid();
       j.photos.push({ id, itemId: it.id, mine: true, local: url });
       await queue("photo:" + id, "photo", { id, orderId: j.id, itemId: it.id, data: url.split(",")[1] }, "A photo of " + it.name);
+      app.querySelectorAll(".item").forEach((x) => x.draw()); head();
+    } catch (e) { say(e.message); }
+  } });
+  document.body.append(inp); inp.click();
+}
+const MAX_VIDEO = 500 * 1024 * 1024;
+function film(it) {
+  const j = state.job;
+  const inp = h("input", { type: "file", accept: "video/*", capture: "environment", hidden: true, onchange: async () => {
+    const f = inp.files[0]; inp.remove(); if (!f) return;
+    try {
+      if (f.size > MAX_VIDEO) throw new Error("That video is too long. Keep clips under about 2 minutes.");
+      const id = uuid(), local = URL.createObjectURL(f);
+      j.photos.push({ id, itemId: it.id, mine: true, local, video: true });
+      await queue("media:" + id, "media", { id, orderId: j.id, itemId: it.id }, "A video of " + it.name, f);
       app.querySelectorAll(".item").forEach((x) => x.draw()); head();
     } catch (e) { say(e.message); }
   } });

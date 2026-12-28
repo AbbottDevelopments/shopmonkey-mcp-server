@@ -2,7 +2,8 @@
 // server: first name, never a phone number, email or last name.
 import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from '../client.js';
 import { editBlock, findOrderByNumber } from '../tools/estimates.js';
-import { load, save } from './store.js';
+import { linkFor, linkUrl, load, save } from './store.js';
+import { stripLink, withLink } from './media.js';
 import { knownTeam, type TechUser } from './auth.js';
 
 import { wantsWiring } from './wiring.js';
@@ -115,7 +116,7 @@ export function findJob(q: string): Promise<string> {
 }
 
 const itemOut = (i: Row, preset: Record<string, true>): Row => ({
-  id: i.id, name: str(i.name), status: STATUSES.includes(i.status as never) && !preset[str(i.id)] ? i.status : null, note: str(i.message),
+  id: i.id, name: str(i.name), status: STATUSES.includes(i.status as never) && !preset[str(i.id)] ? i.status : null, note: stripLink(str(i.message)),
 });
 export async function inspectionOut(i: Row): Promise<Row> {
   const { preset } = await load();
@@ -223,8 +224,8 @@ export async function addItem(user: TechUser, orderId: string, inspectionId: str
       return { items: rows(ins.items), hit: rows(ins.items).find((i) => str(i.name).trim().toLowerCase() === name.toLowerCase()) };
     };
     const { items, hit } = await find();
-    if (hit) { const old = str(hit.message).trim(); if (old && note && !old.includes(note)) note = `${old}. ${note}`; else note ||= old; return str(hit.id); }
-    await shopmonkeyRequest('POST', `/inspection/${sp(inspectionId)}/item`, { name, status, message: note.slice(0, 2000), ordinal: Math.max(-1, ...items.map((i) => Number(i.ordinal ?? 0))) + 1, ...(user.shopId ? { inspectorUserId: user.shopId } : {}) });
+    if (hit) { const old = stripLink(str(hit.message)).trim(); if (old && note && !old.includes(note)) note = `${old}. ${note}`; else note ||= old; return str(hit.id); }
+    await shopmonkeyRequest('POST', `/inspection/${sp(inspectionId)}/item`, { name, status, message: stripLink(note).slice(0, 2000), ordinal: Math.max(-1, ...items.map((i) => Number(i.ordinal ?? 0))) + 1, ...(user.shopId ? { inspectorUserId: user.shopId } : {}) });
     const made = (await find()).hit;
     if (!made) throw new Error('Shopmonkey did not add that item. Try again.');
     return str(made.id);
@@ -240,7 +241,9 @@ export const saveItem = (user: TechUser, orderId: string, inspectionId: string, 
   if (!rows(ins?.items).some((i) => i.id === itemId)) ins = (await getInspections(o, true)).find((i) => i.id === inspectionId);
   const item = rows(ins?.items).find((i) => i.id === itemId);
   if (!ins || !item) throw fail(404, 'That inspection item is gone from Shopmonkey.');
-  const body: Row = { message: note.slice(0, 2000) };
+  // The item's photo and video link stays at the end of the note, whatever the tech types.
+  const link = await linkFor(itemId);
+  const body: Row = { message: withLink(stripLink(note).slice(0, 1800), link ? linkUrl(link) : undefined) };
   if (status) body.status = status;
   if (user.shopId) body.inspectorUserId = user.shopId;
   await shopmonkeyRequest<Row>('PUT', `/inspection/${sp(inspectionId)}/item/${sp(itemId)}`, body);
