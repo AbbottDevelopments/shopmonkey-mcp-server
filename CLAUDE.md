@@ -43,6 +43,13 @@ It is a proof of concept for TJ only; versions may be sold later.
 - Don't integrate unlicensed manual sources (Operation CHARM / charm.li, lemon-manuals). ALLDATA's API is too
   expensive; the shop has a normal ALLDATA subscription (no scraping or logging in for them).
 
+## Inspection photos and videos (`src/tech/media.ts`)
+
+Shopmonkey won't take uploads from us, so tech photos and videos go to the Railway bucket `tj-inspection-media`
+(MEDIA_* variables reference it). Each inspection item gets one unguessable public link (`/tech/m/<token>`, no customer
+details) written at the end of its Shopmonkey note as "Photos and video: <link>"; the tech tool hides that line from
+the tech and puts it back on every save. Files are never deleted except when a tech deletes one.
+
 ## Daily goal board (`src/tech/goal.ts`, `public/goal.html`)
 
 Shop goal = techs working x $1,000 (minimum $800) at $180/h. Labour counts on the day its tech marks the line complete.
