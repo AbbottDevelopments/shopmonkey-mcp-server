@@ -49,6 +49,11 @@ Shop goal = techs working x $1,000 (minimum $800) at $180/h. Labour counts on th
 Profit (admins only) uses Shopmonkey's own `profitability` on orders invoiced that day, minus tech pay (wage x paid
 hours) and overhead (monthly / working days). Default profit goal $10,000/day. Techs only see their own line.
 
+## TJ Shop (side build, not connected)
+
+`src/shop` + `public/shop.html`: a simpler Shopmonkey copy with a Shopmonkey v3 compatible API (`/v3`) and office
+screens (`/shop`). Not mounted in the Railway service yet. See `src/shop/README.md` for how it connects later.
+
 ## Working on the code
 
 - TypeScript, Node, no framework. Pages are single HTML files with inline script (check with `node --check`).
