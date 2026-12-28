@@ -101,6 +101,12 @@ describe('technician tool', () => {
     _resetGoal(); r = await send('/tech/api/board', undefined, admin);
     const k = r.body.board.techs.find((t: Row) => t.id === ID.kamal);
     assert.equal(r.body.board.done, 270); assert.equal(k.done, 270); assert.equal(k.pct, 27); assert.equal(r.body.board.booked, 1);
+    // The office sees who forgot to clock on, and who is on the clock.
+    assert.equal(k.clock, null);
+    assert.equal((await send('/tech/api/clock/on', { orderId: ID.open, serviceId: SVC1 })).status, 200);
+    _resetGoal(); const k2 = (await send('/tech/api/board', undefined, admin)).body.board.techs.find((t: Row) => t.id === ID.kamal);
+    assert.equal(k2.clock.number, '1042'); assert.ok(k2.clock.since);
+    await send('/tech/api/clock/off', {});
     // Mike is off today: the goal drops to one tech.
     r = await send('/tech/api/board/off', { date: r.body.board.date, techId: ID.mike, off: true }, admin);
     assert.equal(r.body.board.techsWorking, 1); assert.equal(r.body.board.goal, 1000);

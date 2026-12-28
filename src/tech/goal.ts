@@ -7,7 +7,7 @@ import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from
 import { team } from './auth.js';
 import { dayStart } from './recent.js';
 import { orderListSnapshot } from '../tools/history.js';
-import { fail, type Row } from './shop.js';
+import { fail, getOrder, type Row } from './shop.js';
 
 const rows = (x: unknown): Row[] => (Array.isArray(x) ? (x as Row[]) : []);
 const str = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : String(x));
@@ -165,6 +165,18 @@ async function build(from: number, to: number, date: string): Promise<Row> {
     }
   }
   const working = people.filter((m) => !off.has(m.id) || per.get(m.id)?.done);
+  // Who is on the clock right now, so the office can nudge anyone who forgot.
+  const clocks = new Map<string, Row>();
+  try {
+    const ids = people.map((m) => m.id);
+    const open = ids.length ? rows(await shopmonkeyRequest<Row[]>('POST', '/timesheet/search', { where: { technicianId: { in: ids }, inProgress: { equals: true } }, limit: 50 })) : [];
+    for (const t of open) {
+      const id = str(t.technicianId); if (!ids.includes(id) || t.clockOut || t.inProgress === false) continue;
+      if (clocks.has(id) && str(clocks.get(id)!.since) > str(t.clockIn)) continue;
+      const o = t.orderId ? await getOrder(str(t.orderId)).catch(() => undefined) : undefined;
+      clocks.set(id, { since: t.clockIn, number: o ? str(o.number) : '', vehicle: o ? str(o.generatedVehicleName) : '' });
+    }
+  } catch { /* the board still works without clock status */ }
   let profit: Row;
   try { const inv = await invoicedOn(from, to, orderIds); profit = { ...profitOf(inv.orders, s, working), complete: inv.complete }; }
   catch (e) { profit = { error: (e as Error).message }; }
@@ -178,7 +190,7 @@ async function build(from: number, to: number, date: string): Promise<Row> {
     toBook: r2(Math.max(0, goalHours - shop.doneHours - shop.booked)),
     orders: orderIds.length,
     techs: people.map((m) => { const t = per.get(m.id) ?? blank(); return { id: m.id, name: m.name, off: off.has(m.id) && !t.done, done: r2(t.done), doneHours: r2(t.doneHours), booked: r2(t.booked), pending: r2(t.pending),
-      pct: Math.round(100 * t.done / s.perTech), hitMinimum: t.done >= s.minPerTech, hitGoal: t.done >= s.perTech }; })
+      pct: Math.round(100 * t.done / s.perTech), hitMinimum: t.done >= s.minPerTech, hitGoal: t.done >= s.perTech, clock: clocks.get(m.id) ?? null }; })
       .sort((a, b) => Number(a.off) - Number(b.off) || b.done - a.done || b.booked - a.booked),
     profit,
     updated: new Date().toISOString(),

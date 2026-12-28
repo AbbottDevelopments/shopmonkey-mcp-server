@@ -37,6 +37,8 @@ input{min-height:44px;border-radius:10px;border:1px solid var(--edge);background
 .stat b{display:block;font-size:24px;font-weight:700}
 .stat span{color:var(--soft);font-size:14px}
 .techs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.noclock{color:#f2c46d;font-weight:600}
+.noclock::before{content:"⚠ "}
 .tech{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .tech.off{opacity:.45}
 .row,.tech .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -118,6 +120,7 @@ function render(b) {
     const pos = working.indexOf(t);
     return h("article.tech" + (t.off ? ".off" : ""), {},
       h("div.row", {}, h("h2", {}, !t.off && h("span.rank" + (pos < 3 && t.done > 0 ? ".r" + (pos + 1) : ""), {}, pos + 1), t.name), h("span.num", { style: "font-weight:700;font-size:20px" }, $(t.done))),
+      !t.off && h("p" + (t.clock ? ".soft" : ".noclock"), { style: "margin:0;font-size:14px" }, t.clock ? "On the clock" + (t.clock.number ? ", RO " + t.clock.number : "") + " since " + new Date(t.clock.since).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) : "Not clocked on to a job"),
       bar(t.pct, b.perTech ? 100 * b.minPerTech / b.perTech : null, b.rate ? 100 * (t.done + t.booked * b.rate) / b.perTech : null),
       h("div.row.soft.num", { style: "font-size:14px" }, h("span", {}, hrs(t.doneHours) + " done · " + hrs(t.booked) + " still on the board" + (t.pending ? " · " + hrs(t.pending) + " waiting" : "")), h("span", {}, t.pct + "%")),
       h("div.badges", {}, t.hitMinimum && h("span.badge.min", {}, "Minimum ✓"), t.hitGoal && h("span.badge.goal", {}, "Goal 🔥"),

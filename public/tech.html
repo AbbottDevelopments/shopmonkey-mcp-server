@@ -136,6 +136,15 @@ label{display:block;font-size:14px;color:var(--soft);margin-bottom:6px}
 .grow{flex:1}
 .box{background:var(--s1);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
 .warn{border:1px solid var(--soon);border-radius:12px;padding:12px 14px}
+.tick{appearance:none;-webkit-appearance:none;width:34px;height:34px;min-width:34px;min-height:0;max-width:34px;padding:0;flex:0 0 34px;margin:0;border:2.5px solid var(--ink);border-radius:8px;background:transparent;display:grid;place-items:center;cursor:pointer}
+.tick:checked{background:var(--ok);border-color:var(--ok)}
+.tick:checked::after{content:"";width:10px;height:18px;border:solid var(--bg);border-width:0 4px 4px 0;transform:translateY(-2px) rotate(45deg)}
+.steprow{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line);cursor:pointer}
+.steprow.done .txt{text-decoration:line-through;text-decoration-color:var(--edge)}
+.checkhead{border:2px solid var(--ok);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.clocknag{background:var(--soon);color:var(--bg);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.clocknag b{font-size:17px}
+.clocknag button{background:var(--bg);color:var(--ink);border-color:var(--bg)}
 .line{padding:12px 0;border-bottom:1px solid var(--line)}
 .back{min-height:44px;display:inline-flex;align-items:center;color:var(--soft);text-decoration:none}
 .item{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -311,10 +320,13 @@ async function clockOn(id, serviceId, opt = {}) {
   }
 }
 async function clockOff() { try { await api("clock/off", {}); clk = null; say("Clocked off"); return true; } catch (e) { say(e.message, 8000); return false; } }
+const LONG_CLOCK_MIN = 240;
 function clockCard(done) {
-  if (!clk) return null;
+  if (!clk) return me.linked ? h("div.clocknag", {}, h("b", {}, "You're not clocked on to a job"), h("span", {}, "Open the job you're working on and tap Clock on, so your hours count.")) : null;
+  const long = (Date.now() - Date.parse(clk.since)) / 60000 > LONG_CLOCK_MIN;
   return h("div", { style: "background:var(--ink);color:var(--bg);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px" },
     h("div.row", { style: "align-items:flex-start" }, h("div", {}, h("div.small", { style: "color:#4b4f58" }, clk.number ? "Clocked on, RO " + clk.number : "Clocked in"), h("div", { style: "font-size:18px;font-weight:600" }, clk.vehicle || "Shop time")), h("div.num.ran", { style: "font-size:26px;font-weight:600;line-height:1.2" }, ran())),
+    long && h("div", { style: "font-weight:600" }, "Over 4 hours on this one. Still working on it? If not, clock off."),
     h("div", { style: "display:flex;gap:10px" }, clk.orderId && h("a.btn", { href: "#/job/" + clk.orderId, style: "flex:1;background:var(--bg);border-color:var(--bg)" }, "Open job"),
       h("button", { style: "flex:1;color:var(--bg)", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await clockOff()) done(); else b.disabled = false; } }, "Clock off")));
 }
@@ -363,7 +375,7 @@ async function today() {
     h("form", { onsubmit: go, style: "display:flex;gap:10px" }, h("input", { name: "q", "aria-label": "RO number, customer or vehicle", placeholder: "RO #, customer or vehicle", required: true, autocomplete: "off" }), h("button.main", { type: "submit" }, "Find")), err,
     h("div", { style: "display:flex;gap:10px" }, h("button", { style: "flex:1", onclick: (e) => week("this", e.currentTarget) }, "This week"), h("button", { style: "flex:1", onclick: (e) => week("last", e.currentTarget) }, "Last week")),
     found, h("div", { id: "clk" }), list);
-  const drawClock = () => { const c = $("#clk"); if (c && v === view) { c.replaceChildren(...[clockCard(drawClock)].filter(Boolean)); c.hidden = !clk; } };
+  const drawClock = () => { const c = $("#clk"); if (c && v === view) { const card = clockCard(drawClock); c.replaceChildren(...[card].filter(Boolean)); c.hidden = !card; } };
   drawClock(); if (me.linked) api("clock").then((r) => { clk = r.clock; drawClock(); }).catch(() => {});
   const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setHours(23, 59, 59, 999);
   try {
@@ -425,12 +437,15 @@ async function jobView(id) {
   const line = (s) => h("div.line", {}, h("div.row", { style: "align-items:flex-start" }, j.canEdit && !s.recommended ? h("button.name", { style: "min-height:0", onclick: () => tapJob(s) }, s.name) : h("span.b", { style: "overflow-wrap:anywhere" }, s.name), h("span.num", {}, money(s.dollars))),
     h("div.soft.small.num", {}, [hours(s.hours) + " quoted", s.techs.join(" and ")].filter(Boolean).join(", ")), s.note && h("div.soft.small", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, s.note),
     s.parts.length > 0 && h("div.soft.small", { style: "overflow-wrap:anywhere" }, s.parts.map((p) => `${p.qty !== 1 ? p.qty + " x " : ""}${p.name}${p.number ? " (" + p.number + ")" : ""}`).join(", ")),
-    h("a.btn", { href: `#/guide/${j.id}/${s.id}`, style: "margin-top:10px;min-height:44px" }, "Step-by-step guide"),
+    h("a.btn", { href: `#/guide/${j.id}/${s.id}`, style: "margin-top:10px;min-height:44px" }, "Procedure checklist and guide"),
     s.wiring && h("a.btn", { href: `#/wiring/${j.id}/${s.id}`, style: "margin-top:8px;min-height:44px" }, "Wiring diagram"),
     j.canEdit && !s.recommended && h("div.row", { style: "margin-top:10px" }, onIt(s) ? h("span.num.b", {}, h("span.ran", {}, ran()), h("span.soft", { style: "font-weight:400" }, " on the clock")) : h("span"), onIt(s) ? press("Clock off", true, clockOff) : press("Clock on", false, () => me.linked ? clockOn(j.id, s.id) : tapJob(s).then(() => false))));
   show(h("div.row", {}, h("a.back", { href: "#/" }, "Back to today"), h("span.soft.num", {}, "RO " + j.number)),
     h("div", {}, h("h1", {}, j.vehicle), h("p.soft", {}, [j.first, j.odometer, j.plate].filter(Boolean).join(", "))),
-    j.blocked && h("p.warn", {}, j.blocked), j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
+    j.blocked && h("p.warn", {}, j.blocked),
+    me.linked && j.canEdit && real.length > 0 && !(clk && clk.orderId === j.id) && h("div.clocknag", {}, h("b", {}, clk ? `You're clocked on to RO ${clk.number || "another job"}, not this one` : "You're not clocked on to this job"),
+      h("button", { onclick: () => real.length === 1 ? clockOn(j.id, real[0].id, clk ? { swap: true } : {}).then((ok) => ok && jobView(id)) : (say("Tap Clock on under the repair you're starting."), document.querySelector(".line")?.scrollIntoView({ behavior: "smooth" })) }, real.length === 1 ? "Clock on" : "Pick the repair to clock on")),
+    j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
     recallCard(j.id),
     j.canEdit && mustLeft(j).length > 0 && h("p.warn.small", {}, "Before you start: " + mustLeft(j).map((m) => m.label.toLowerCase()).join(", ") + "."),
     insp.length ? insp : j.canEdit && !j.inspectionProblem && h("button.main", { style: "min-height:60px", onclick: () => pick(j) }, "Start inspection"),
@@ -691,15 +706,26 @@ async function guideView(orderId, serviceId, fresh) {
   const done = gGet(orderId, serviceId);
   g.sections.forEach((sec, i) => sec.steps.forEach((st, k) => { st.key = i + "." + k; }));
   const all = g.sections.flatMap((sec) => sec.steps);
-  const bar = h("div", { style: "height:8px;border-radius:4px;background:var(--s2);overflow:hidden" }, h("div", { style: "height:100%;width:0;background:var(--ok);transition:width .2s" }));
-  const count = h("span.soft.small.num", {});
-  const paint = () => { const n = all.filter((x) => done[x.key]).length; bar.firstChild.style.width = (100 * n / all.length) + "%"; count.textContent = n + " of " + all.length + " steps"; };
+  const bar = h("div", { style: "height:10px;border-radius:5px;background:var(--s2);border:1px solid var(--edge);overflow:hidden" }, h("div", { style: "height:100%;width:0;background:var(--ok);transition:width .2s" }));
+  const count = h("span.b.num", {});
+  const paint = () => { const n = all.filter((x) => done[x.key]).length; bar.firstChild.style.width = (100 * n / all.length) + "%"; count.textContent = n === all.length ? "Checklist done ✓ " + n + " of " + all.length + " steps" : "Procedure checklist: " + n + " of " + all.length + " steps ticked"; };
+  // Clocking: ticking the first step asks to clock on to this job, the last one asks to clock off.
+  const svc = state.job && state.job.id === orderId ? state.job.services.find((x) => x.id === serviceId) : null;
+  const onThis = () => clk && clk.orderId === orderId && (clk.serviceId === serviceId || (svc && svc.laborIds.includes(clk.laborId)));
+  let asked = false;
+  const nudge = async (n) => {
+    if (!me.linked) return;
+    if (n === 1 && !onThis() && !asked) { asked = true; if (await choose(clk ? `You're clocked on to RO ${clk.number || "another job"}. Switch your clock to this job?` : "You're not clocked on to this job. Clock on now?", ["Clock on", true])) await clockOn(orderId, serviceId, clk ? { swap: true } : {}); drawNag(); }
+    if (n === all.length && onThis()) { if (await choose("All steps ticked. Clock off this job?", ["Clock off", true])) await clockOff(); drawNag(); }
+  };
+  const nag = h("div");
+  const drawNag = () => nag.replaceChildren(...[me.linked && !onThis() && h("div.clocknag", {}, h("b", {}, "You're not clocked on to this job"), h("button", { onclick: async () => { if (await clockOn(orderId, serviceId, clk ? { swap: true } : {})) drawNag(); } }, "Clock on"))].filter(Boolean));
   const list = (title, items) => items && items.length ? h("section", {}, h("h2", {}, title), h("ul", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px" }, items.map((x) => h("li", {}, x)))) : null;
   const step = (st, n) => {
-    const box = h("input", { type: "checkbox", checked: Boolean(done[st.key]), style: "width:26px;height:26px;flex-shrink:0;margin-top:2px", onchange: (e) => { done[st.key] = e.target.checked; gSet(orderId, serviceId, done); row.style.opacity = e.target.checked ? ".55" : "1"; paint(); } });
-    const row = h("label", { style: "display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer;opacity:" + (done[st.key] ? ".55" : "1") },
+    const box = h("input.tick", { type: "checkbox", "aria-label": "Step " + n + " done", checked: Boolean(done[st.key]), onchange: (e) => { done[st.key] = e.target.checked; gSet(orderId, serviceId, done); row.classList.toggle("done", e.target.checked); row.style.opacity = e.target.checked ? ".6" : "1"; paint(); if (e.target.checked) nudge(all.filter((x) => done[x.key]).length); } });
+    const row = h("label" + (done[st.key] ? ".steprow.done" : ".steprow"), { style: "opacity:" + (done[st.key] ? ".6" : "1") },
       box, h("span", { style: "display:flex;flex-direction:column;gap:6px" },
-        h("span", {}, h("span.soft.num", {}, n + ". "), st.text),
+        h("span.txt", {}, h("span.soft.num", {}, n + ". "), st.text),
         st.spec && (st.spec.confirmed
           ? h("span.small", { style: "color:var(--ok);font-weight:600" }, "✓ " + st.spec.item + ": " + st.spec.value)
           : h("span.small", { style: "color:var(--soon)" }, st.spec.item + ": not confirmed, check OEM info")),
@@ -711,6 +737,7 @@ async function guideView(orderId, serviceId, fresh) {
   show(back,
     h("div", {}, h("h1", {}, g.title || g.job), h("p.soft", {}, [g.vehicle, g.engine, g.bookHours ? "about " + g.bookHours + " h book time" : ""].filter(Boolean).join(", "))),
     h("p.warn.small", {}, "Steps written by AI, not the factory procedure. Specs marked ✓ were confirmed by at least two separate sources. Anything marked not confirmed: look it up in OEM info. No spec is ever guessed."),
+    h("button.main", { style: "min-height:56px", onclick: () => document.getElementById("checklist").scrollIntoView({ behavior: "smooth" }) }, "Go to the procedure checklist (" + all.length + " steps)"),
     g.summary && h("div.box", {}, g.summary),
     g.reusedSpecs > 0 && h("p.soft.small", {}, g.reusedSpecs + " spec" + (g.reusedSpecs === 1 ? "" : "s") + " reused from earlier jobs on this vehicle, already checked."),
     g.confirmFirst.length > 0 && h("div.warn", {}, h("b", {}, "Confirm first"), h("ul", { style: "margin:6px 0 0;padding-left:20px" }, g.confirmFirst.map((x) => h("li", {}, x)))),
@@ -720,7 +747,9 @@ async function guideView(orderId, serviceId, fresh) {
       g.shortcuts.map((x) => h("div", { style: "padding:8px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px" },
         h("span.b", {}, x.tip), (x.step || x.saves) && h("span.small", { style: "color:var(--ok)" }, [x.step && "At: " + x.step, x.saves && "Saves " + x.saves].filter(Boolean).join(" · "))))),
     list("Safety", g.safety), list("Tools", g.tools), list("Parts and supplies", g.parts),
-    h("div", { style: "position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2;display:flex;flex-direction:column;gap:6px" }, bar, count),
+    h("div.checkhead", { id: "checklist" }, h("h2", { style: "margin:0" }, "✅ Procedure checklist"), h("p.soft.small", { style: "margin:0" }, "Tick each step as you finish it. Your ticks stay on this phone, so you can come back to it.")),
+    nag,
+    h("div", { style: "position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line)" }, count, bar),
     g.sections.map((sec) => h("section", {}, h("h2", {}, sec.title), sec.steps.map((st) => step(st, ++n)))),
     g.specs.length > 0 && h("section", {}, h("h2", {}, "Specs", h("span.soft.small", { style: "font-weight:400" }, " · " + (g.confirmedCount || 0) + " of " + g.specs.length + " confirmed")),
       g.specs.map((x) => h("div", { style: "padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px" },
@@ -729,7 +758,8 @@ async function guideView(orderId, serviceId, fresh) {
     list("Before it goes back to the customer", g.finalChecks),
     h("div.row", {}, h("button", { onclick: () => { gSet(orderId, serviceId, {}); guideView(orderId, serviceId); } }, "Clear ticks"), h("button", { onclick: () => guideView(orderId, serviceId, true) }, "Rewrite the guide")));
   app.insertBefore(h("a.btn.main", { href: `#/model/${orderId}/${serviceId}`, style: "min-height:56px" }, "3D walkthrough"), app.children[3] || null);
-  paint(); scrollTo(0, 0);
+  paint(); drawNag(); scrollTo(0, 0);
+  if (me.linked) api("clock").then((r) => { clk = r.clock; if (v === view) drawNag(); }).catch(() => {});
 }
 
 function bpGrid() { let g = ""; for (let x = 0; x <= 300; x += 15) g += `<line class="grid" x1="${x}" y1="0" x2="${x}" y2="180"/>`; for (let y = 0; y <= 180; y += 15) g += `<line class="grid" x1="0" y1="${y}" x2="300" y2="${y}"/>`; return g; }
