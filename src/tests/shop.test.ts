@@ -207,6 +207,8 @@ test("the estimator's own Shopmonkey tools work against TJ Shop", async () => {
 
     await tool('appointments', 'create_appointment', { customerId, vehicleId, orderId, name: 'Control arms', startDate: '2027-01-05T17:00:00Z', endDate: '2027-01-05T22:00:00Z' });
     assert.equal(shop.store.list('appointment').length, 1);
+    const appts = await (await fetch(`${process.env.SHOPMONKEY_BASE_URL}/appointment/search`, { method: 'POST', headers: { Authorization: `Bearer ${KEY}` }, body: '{}' })).json() as { data: Record<string, Record<string, unknown>>[] };
+    assert.equal(appts.data[0].order.generatedVehicleName, '2013 Honda CR-V', 'appointments carry their order, as Shopmonkey sends them');
     const byPlate = text(await runTool('lookup_vehicle_by_plate', { region: 'BC', plate: 'ab123c' }));
     assert.equal(byPlate.id, vehicleId);
 

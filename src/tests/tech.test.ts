@@ -117,6 +117,9 @@ describe('technician tool', () => {
     const day = (await send('/tech/api/board', undefined, admin)).body.board.date;
     await send('/tech/api/board/off', { date: day, techId: ID.mike, off: false }, admin);
     await send('/tech/api/board/settings', { overheadMonthly: 22000, workDays: 22, paidHours: 8, defaultWage: 40, wages: { [ID.mike]: 35 }, profitGoal: 10000 }, admin);
+    const read = await send('/tech/api/board/settings', undefined, admin); // the goal page reads them with a plain GET
+    assert.equal(read.status, 200, String(read.body.error));
+    assert.equal((read.body.settings as Row).overheadMonthly, 22000);
     const P = (await send('/tech/api/board', undefined, admin)).body.board.profit;
     assert.equal(P.invoices, 1); assert.equal(P.labour, 360); assert.equal(P.partsProfit, 90); assert.equal(P.partsSales, 200); assert.equal(P.partsCost, 110); assert.equal(P.partsMargin, 45);
     assert.equal(P.supplies, 20); assert.equal(P.techPay, 8 * 40 + 8 * 35); assert.equal(P.overhead, 1000);

@@ -33,6 +33,7 @@ textarea{resize:vertical}
 label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .muted{color:var(--soft);font-size:14px;margin:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+}
 </style>
 <style>
 .shell{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -42,7 +43,7 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .top{position:sticky;top:0;z-index:5;background:var(--bg)}
 .logo-big{width:min(300px,70vw);height:auto;display:block;margin:0 auto 22px}
 .tabs{display:flex;gap:2px}
-.tabs a{color:var(--soft);text-decoration:none;padding:6px 10px;border-radius:6px}
+.tabs a{color:var(--soft);text-decoration:none;padding:6px 10px;border-radius:6px;white-space:nowrap;min-height:40px;display:flex;align-items:center}
 .tabs a:hover{color:var(--ink)}
 .tabs a[aria-current=page]{color:var(--ink);background:var(--s1)}
 .status{margin-left:auto;display:flex;gap:14px;font-size:13px;color:var(--dim)}
@@ -158,6 +159,17 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 @keyframes drip{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}100%{opacity:0;transform:translate(1px,7px)}}
 .work .t{min-height:20px}
 .work .s{color:var(--dim);font-size:12px}
+/* Phones: one clean row of tabs that scrolls sideways, counters hidden, full-width message box. */
+@media (max-width:640px){
+  .top{gap:6px 12px;padding:10px 14px 0}
+  .top .status{order:2;margin-left:auto;gap:10px}
+  .top #c-hist,.top #c-lib{display:none}
+  .top .tabs{order:3;flex-basis:100%;overflow-x:auto;margin:0 -14px;padding:0 10px 6px;scrollbar-width:none}
+  .top .tabs::-webkit-scrollbar{display:none}
+  .tabs a{flex-shrink:0;min-height:44px}
+  #f{grid-template-columns:1fr;padding:10px 12px 14px}
+  #f .btns{justify-content:flex-end}
+  #f .btns button{min-height:44px}
 </style>
 </head>
 <body>

@@ -153,15 +153,22 @@ function apptBody(b: Row): Row {
   if (out.startDate && out.endDate && Date.parse(str(out.endDate)) < Date.parse(str(out.startDate))) throw new ShopError(400, 'endDate is before startDate', 'bad_request');
   return out;
 }
-on('GET', '/appointment', (s, _m, r) => page(s.store.list('appointment', alive), r));
-on('POST', '/appointment/search', (s, _m, r) => page(s.store.list('appointment', alive), r));
+/** Appointments come with their order, customer and vehicle, as Shopmonkey sends them. */
+const withLinks = (s: Shop, a: Row): Row => ({
+  ...a,
+  order: a.orderId ? s.store.get('order', str(a.orderId)) ?? null : null,
+  customer: a.customerId ? s.store.get('customer', str(a.customerId)) ?? null : null,
+  vehicle: a.vehicleId ? s.store.get('vehicle', str(a.vehicleId)) ?? null : null,
+});
+on('GET', '/appointment', (s, _m, r) => { const p = page(s.store.list('appointment', alive), r); return { ...p, data: (p.data as Row[]).map((a) => withLinks(s, a)) }; });
+on('POST', '/appointment/search', (s, _m, r) => { const p = page(s.store.list('appointment', alive), r); return { ...p, data: (p.data as Row[]).map((a) => withLinks(s, a)) }; });
 on('POST', '/appointment', (s, _m, r) => {
   const b = apptBody(obj(r.body));
   if (!b.startDate) throw new ShopError(400, 'startDate is required', 'bad_request');
   if (!b.endDate) b.endDate = new Date(Date.parse(str(b.startDate)) + 3600_000).toISOString();
   return ok(s.store.insert('appointment', { name: 'Appointment', confirmationStatus: 'Pending', deleted: false, ...b }));
 });
-on('GET', '/appointment/:id', (s, m) => ok(one(s, 'appointment', m[0], 'Appointment')));
+on('GET', '/appointment/:id', (s, m) => ok(withLinks(s, one(s, 'appointment', m[0], 'Appointment'))));
 on('PUT', '/appointment/:id', (s, m, r) => simpleUpdate(s, 'appointment', m[0], apptBody(obj(r.body)), 'Appointment'));
 on('DELETE', '/appointment/:id', (s, m) => { one(s, 'appointment', m[0], 'Appointment'); return ok(s.store.update('appointment', m[0], { deleted: true, confirmationStatus: 'Cancelled' })); });
 
