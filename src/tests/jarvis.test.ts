@@ -42,6 +42,18 @@ describe("Jarvis's door", () => {
     assert.equal((await call('job?id=../x')).s, 400); assert.equal((await call('order')).s, 404);
     assert.deepEqual(world.writes(), []);
   });
+  it('gives the books by month, without tax and without names', async () => {
+    const h = await import('../tools/history.js');
+    h._setInvoiceMoney(); assert.equal((await call('books')).s, 503);
+    const inv = (id: string, at: string, more: Row = {}) => ({ id, invoicedDate: at, status: 'Invoice', paid: true, generatedCustomerName: 'Secret Person', totalCostCents: 11200, taxCents: 0, gstCents: 500, pstCents: 700, shopSuppliesCents: 0,
+      profitability: { labor: { retailCents: 6000, discountCents: 0 }, parts: { retailCents: 5000, discountCents: 0, wholesaleCents: 3000, profitCents: 2000 }, tires: {}, subcontracts: {}, totalDiscountCents: 1000 }, ...more });
+    h._setInvoiceMoney([inv('a', '2026-11-20T18:00:00Z'), inv('b', '2026-12-01T03:00:00Z', { paid: false }), inv('c', '2026-12-02T18:00:00Z'), inv('d', '2026-12-02T18:00:00Z', { deleted: true })]);
+    const r = await call('books'); assert.equal(r.s, 200);
+    assert.deepEqual(r.d.months, { '2026-11': { invoices: 2, sales: 200, gross: 140, unpaid: 112 }, '2026-12': { invoices: 1, sales: 100, gross: 70, unpaid: 0 } });
+    assert.doesNotMatch(JSON.stringify(r.d), /Secret/);
+    const rev = await call('revenue?from=2026-11-01&to=2026-11-30'); assert.equal(rev.d.totals.totalCostCents, 22400); assert.equal(rev.d.truncated, false); assert.equal(rev.d.totals.unpaidCostCents, 11200);
+    h._setInvoiceMoney();
+  });
   it('answers in time even when Shopmonkey is slow', async () => {
     const was = globalThis.fetch; SOON.ms = 60;
     globalThis.fetch = (async (u: any, i?: RequestInit) => { await new Promise((r) => setTimeout(r, 400)); return was(u, i); }) as typeof fetch;

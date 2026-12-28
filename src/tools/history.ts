@@ -72,6 +72,16 @@ export function slimOrder(o: Row): SlimOrder {
     created: String(o.createdDate ?? ''), updated: String(o.updatedDate ?? o.createdDate ?? ''), hours: Number(o.totalLaborHours ?? 0), deleted: o.deleted === true || undefined };
 }
 function setOrderList(orders: Row[]): void { orderList = orders.filter((o) => o.id !== undefined).map(slimOrder); }
+/** What each invoice was worth, from the last full scan: money only, nothing that says whose it is. */
+let invoiceMoney: { at: string; orders: number; rows: Row[] } | undefined;
+const MONEY = ['id', 'invoicedDate', 'status', 'paid', 'totalCostCents', 'taxCents', 'gstCents', 'pstCents', 'hstCents', 'shopSuppliesCents', 'profitability'];
+function setInvoiceMoney(orders: Row[]): void {
+  invoiceMoney = { at: new Date().toISOString(), orders: orders.length, rows: orders.filter((o) => o.deleted !== true && o.invoicedDate).map((o) => Object.fromEntries(MONEY.map((k) => [k, o[k]]))) };
+}
+export function invoiceMoneySnapshot(): { at: string; orders: number; rows: Row[] } | undefined { return invoiceMoney; }
+export function _setInvoiceMoney(orders?: Row[]): void { if (orders) setInvoiceMoney(orders); else invoiceMoney = undefined; }
+/** The shop's own calendar day for a moment, so a late-afternoon invoice on the 31st stays in its month. */
+export function shopDay(x: unknown): string { const t = Date.parse(String(x ?? '')); return Number.isNaN(t) ? '' : new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Vancouver' }); }
 export function orderListSnapshot(): SlimOrder[] { return orderList; }
 export function _setOrderList(list: SlimOrder[]): void { orderList = list; }
 /** Order id for an order number, from the last full scan of orders (empty until the index has been built once). */
@@ -235,7 +245,7 @@ export async function buildHistoryIndex(): Promise<void> {
   try {
     const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
     for (const o of orders) if (o.number !== undefined && o.id !== undefined) orderNumbers.set(String(o.number), String(o.id));
-    setOrderList(orders);
+    setOrderList(orders); setInvoiceMoney(orders);
     index.ordersSeen = orders.length;
     index.passes = passes;
     // Jobs come from invoices only; supplier prices come from every order (estimates and repair orders

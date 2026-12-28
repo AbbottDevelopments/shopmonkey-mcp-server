@@ -125,6 +125,7 @@ export async function handleJarvis(req: IncomingMessage, res: ServerResponse): P
       if (!DAY.test(from) || !DAY.test(to) || from > to) throw fail(400, 'Bad dates');
       return send(res, 200, await keep(`rev|${from}|${to}`, 15, () => report('report_revenue_summary', { startDate: from, endDate: to })));
     }
+    if (get && p === 'books') return send(res, 200, await goal.books());
     if (get && p === 'past-jobs') return send(res, 200, await runTool('find_past_jobs', { query: String(q.get('q') ?? '').slice(0, 200), limit: 8 }));
     if (post && p === 'ask') {
       const b = await body(req), message = String(b.message ?? '').trim();
