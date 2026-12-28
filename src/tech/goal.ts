@@ -6,7 +6,7 @@ import path from 'node:path';
 import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from '../client.js';
 import { team } from './auth.js';
 import { dayStart } from './recent.js';
-import { orderListSnapshot } from '../tools/history.js';
+import { invoiceMoneySnapshot, orderListSnapshot, shopDay } from '../tools/history.js';
 import { fail, getOrder, type Row } from './shop.js';
 
 const rows = (x: unknown): Row[] => (Array.isArray(x) ? (x as Row[]) : []);
@@ -111,6 +111,22 @@ async function invoicedOn(from: number, to: number, candidates: string[]): Promi
   return { orders: [...found.values()], complete: whereWorks === true };
 }
 
+/** Tax on an order. In BC Shopmonkey leaves taxCents at 0 and records GST and PST by themselves. */
+const taxOf = (o: Row) => cents(o.taxCents) || cents(o.gstCents) + cents(o.pstCents) + cents(o.hstCents);
+
+/** Sales before tax and gross profit by month, worked out as on the daily board, from the last full scan of the orders
+ *  (no extra requests to Shopmonkey). Totals only. Gross is before the techs' pay and overhead. */
+export async function books(months = 13): Promise<Row> {
+  const snap = invoiceMoneySnapshot(); if (!snap) throw fail(503, 'The invoices are still being read. Try again in a few minutes');
+  const s = await getSettings(), r2 = (n: number) => Math.round(n * 100) / 100, by = new Map<string, Row[]>();
+  for (const o of snap.rows) { const m = shopDay(o.invoicedDate).slice(0, 7); if (m) by.set(m, [...(by.get(m) ?? []), o]); }
+  const sum = (orders: Row[]) => { const p = profitOf(orders, s, []); return { invoices: orders.length, sales: p.sales, gross: p.gross === undefined ? null : r2(Number(p.gross)),
+    unpaid: r2(orders.filter((o) => o.paid !== true).reduce((n, o) => n + cents(o.totalCostCents), 0)) }; };
+  const today = shopDay(new Date().toISOString()), week = shopDay(new Date(Date.now() - 6 * 86400_000).toISOString());
+  return { asOf: snap.at, months: Object.fromEntries([...by].sort().slice(-months).map(([m, o]) => [m, sum(o)])),
+    last7Days: sum(snap.rows.filter((o) => { const d = shopDay(o.invoicedDate); return d >= week && d <= today; })), overheadMonthly: s.overheadMonthly };
+}
+
 function profitOf(orders: Row[], s: GoalSettings, working: Array<{ id: string; name: string }>): Row {
   let labourSales = 0, labourDiscount = 0, partsSales = 0, partsCost = 0, partsProfit = 0, tiresSales = 0, tiresProfit = 0, subProfit = 0, supplies = 0, discounts = 0, sales = 0;
   for (const o of orders) {
@@ -118,7 +134,7 @@ function profitOf(orders: Row[], s: GoalSettings, working: Array<{ id: string; n
     labourSales += cents(L.retailCents); labourDiscount += cents(L.discountCents);
     partsSales += cents(P.retailCents) - cents(P.discountCents); partsCost += cents(P.wholesaleCents); partsProfit += cents(P.profitCents);
     tiresSales += cents(T.retailCents) - cents(T.discountCents); tiresProfit += cents(T.profitCents); subProfit += cents(U.profitCents);
-    supplies += cents(o.shopSuppliesCents); discounts += cents(p.totalDiscountCents); sales += cents(o.totalCostCents) - cents(o.taxCents);
+    supplies += cents(o.shopSuppliesCents); discounts += cents(p.totalDiscountCents); sales += cents(o.totalCostCents) - taxOf(o);
   }
   // Labour is counted at its sale price; the real cost of labour is the techs' pay for the day (below), not Shopmonkey's labour cost field.
   const labour = labourSales - labourDiscount;
