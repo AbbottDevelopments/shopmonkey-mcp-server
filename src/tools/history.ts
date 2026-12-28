@@ -73,12 +73,12 @@ export function slimOrder(o: Row): SlimOrder {
 }
 function setOrderList(orders: Row[]): void { orderList = orders.filter((o) => o.id !== undefined).map(slimOrder); }
 /** What each invoice was worth, from the last full scan: money only, nothing that says whose it is. */
-let invoiceMoney: { at: string; orders: number; rows: Row[] } | undefined;
+let invoiceMoney: { at: string; orders: number; maybeMissing: number | null; rows: Row[] } | undefined;
 const MONEY = ['id', 'invoicedDate', 'status', 'paid', 'totalCostCents', 'taxCents', 'gstCents', 'pstCents', 'hstCents', 'shopSuppliesCents', 'profitability'];
-function setInvoiceMoney(orders: Row[]): void {
-  invoiceMoney = { at: new Date().toISOString(), orders: orders.length, rows: orders.filter((o) => o.deleted !== true && o.invoicedDate).map((o) => Object.fromEntries(MONEY.map((k) => [k, o[k]]))) };
+function setInvoiceMoney(orders: Row[], maybeMissing: number | null = null): void {
+  invoiceMoney = { at: new Date().toISOString(), orders: orders.length, maybeMissing, rows: orders.filter((o) => o.deleted !== true && o.invoicedDate).map((o) => Object.fromEntries(MONEY.map((k) => [k, o[k]]))) };
 }
-export function invoiceMoneySnapshot(): { at: string; orders: number; rows: Row[] } | undefined { return invoiceMoney; }
+export function invoiceMoneySnapshot(): typeof invoiceMoney { return invoiceMoney; }
 export function _setInvoiceMoney(orders?: Row[]): void { if (orders) setInvoiceMoney(orders); else invoiceMoney = undefined; }
 /** The shop's own calendar day for a moment, so a late-afternoon invoice on the 31st stays in its month. */
 export function shopDay(x: unknown): string { const t = Date.parse(String(x ?? '')); return Number.isNaN(t) ? '' : new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Vancouver' }); }
@@ -234,6 +234,24 @@ export async function fetchAllOrders(onProgress?: (unique: number, pass: number)
   return { orders: [...byId.values()], passes, total };
 }
 
+/**
+ * Orders known from earlier scans that this scan skipped, read one by one, so an order once seen is never lost.
+ * How much of what was known came back also tells roughly how many orders nobody has seen yet (capture and recapture).
+ */
+export async function recoverMissed(known: string[], scanned: Row[]): Promise<{ orders: Row[]; unread: string[]; maybeMissing: number | null }> {
+  const ids = new Set(scanned.map((o) => String(o.id))), missed = known.filter((id) => !ids.has(id));
+  const live = scanned.filter((o) => o.deleted !== true).length, both = known.length - missed.length;
+  const orders: Row[] = [], unread: string[] = [];
+  for (let i = 0; i < missed.length; i += BATCH) {
+    await Promise.all(missed.slice(i, i + BATCH).map(async (id) => {
+      try { const o = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(id)}`); if (o?.id !== undefined) orders.push(o); }
+      catch (e) { if (!/\b404\b|not.?found/i.test((e as Error).message)) unread.push(id); } // gone from the shop is fine; anything else is tried again next time
+    }));
+    if (i + BATCH < missed.length) await sleepMs(BATCH_GAP_MS);
+  }
+  return { orders, unread, maybeMissing: both ? Math.max(0, Math.round(known.length * live / both - (live + missed.length))) + unread.length : null };
+}
+
 /** Rebuild the index from every invoice. Safe to call while a build runs (it is ignored). */
 export async function buildHistoryIndex(): Promise<void> {
   if (index.state === 'building') return;
@@ -244,8 +262,11 @@ export async function buildHistoryIndex(): Promise<void> {
   const jobs: PastJob[] = [];
   try {
     const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
+    const again = await recoverMissed([...orderCache.keys()], orders);
+    orders.push(...again.orders);
+    process.stdout.write(`orders ${JSON.stringify({ all: orders.length, skippedByTheScan: again.orders.length, unread: again.unread.length, maybeMissing: again.maybeMissing })}\n`);
     for (const o of orders) if (o.number !== undefined && o.id !== undefined) orderNumbers.set(String(o.number), String(o.id));
-    setOrderList(orders); setInvoiceMoney(orders);
+    setOrderList(orders); setInvoiceMoney(orders, again.maybeMissing);
     index.ordersSeen = orders.length;
     index.passes = passes;
     // Jobs come from invoices only; supplier prices come from every order (estimates and repair orders
@@ -255,6 +276,7 @@ export async function buildHistoryIndex(): Promise<void> {
     const parts: PriceLine[] = [];
     const fresh = new Map<string, CachedOrder>();
     const toRead: Row[] = [];
+    for (const id of again.unread) { const c = orderCache.get(id)!; fresh.set(id, c); jobs.push(...c.jobs); parts.push(...c.parts); }
     for (const o of live) {
       const c = orderCache.get(String(o.id));
       if (c && c.u === String(o.updatedDate ?? '')) { fresh.set(String(o.id), c); jobs.push(...c.jobs); parts.push(...c.parts); }
@@ -328,6 +350,7 @@ export function startHistoryIndex(): void {
 
 /** Test hook. */
 export function _setHistory(jobs: PastJob[], state: State = 'ready', parts: PriceLine[] = []): void {
+  if (state === 'empty') orderCache = new Map();
   index.jobs = jobs;
   index.parts = parts;
   index.state = state;

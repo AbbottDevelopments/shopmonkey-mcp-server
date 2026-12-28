@@ -113,7 +113,7 @@ export const handlers: ToolHandlerMap = {
       count: orders.length,
       scannedOrders: snap ? snap.orders : allOrders.length,
       truncated,
-      ...(snap ? { asOf: snap.at } : {}),
+      ...(snap ? { asOf: snap.at, ordersMaybeMissing: snap.maybeMissing } : {}),
     };
 
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
