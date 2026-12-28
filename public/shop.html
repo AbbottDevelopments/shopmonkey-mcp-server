@@ -6,122 +6,166 @@
 <title>TJ Shop</title>
 <meta name="theme-color" content="#0c0d0f">
 <style>
-:root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--s2:#1b1d21;--line:#24262b;--ink:#ecedef;--soft:#8b8f98;--dim:#5d616a;--acc:#ffffff;--ok:#6fd3a5;--bad:#ff8a8f;--warn:#f2c46d;--wo:#8fb4ff;--r:10px}
+/* Tokens: the estimator's dark colours, with key-tag colours for order status. */
+:root{
+  --paper:#0c0d0f;--sheet:#141518;--ink:#ecedef;--steel:#8b8f98;--faint:#5d616a;--rule:#24262b;--rule2:#1b1d21;
+  --tag-est:#3b3524;--tag-wo:#1f2f45;--tag-inv:#1f3a2a;--tag-paid:#24272c;
+  --ok:#6fd3a5;--bad:#ff8a8f;--warn:#f2c46d;--blue:#8fb4ff;
+  --stamp:Bahnschrift,"DIN Alternate","DIN Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:36px;
+  --r-sm:6px;--r-md:10px;
+  color-scheme:dark;
+}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-h1,h2,h3{font-weight:500;margin:0;line-height:1.2;letter-spacing:-.01em}
-h1{font-size:24px}h2{font-size:18px}h3{font-size:15px}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;line-height:1.15;font-weight:600}
+h1{font:600 26px/1.1 var(--stamp);letter-spacing:-.005em}
+h2{font-size:18px}h3{font-size:15px}
 a{color:inherit}
+.stamp{font-family:var(--stamp);font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 button,textarea,input,select{font:inherit;color:inherit}
-button{cursor:pointer;min-height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;padding:0 14px;white-space:nowrap}
-button:hover{border-color:var(--dim)}
+button{cursor:pointer;min-height:40px;border-radius:var(--r-sm);border:1px solid var(--rule);background:var(--sheet);padding:0 14px;white-space:nowrap}
+button:hover{border-color:var(--steel)}
 button:disabled{opacity:.45;cursor:not-allowed}
-.primary{background:var(--acc);color:#0c0d0f;border-color:var(--acc);font-weight:600}
-.primary:hover{opacity:.9}
-.ghost{border-color:transparent;color:var(--soft)}
-.ghost:hover{color:var(--ink);border-color:transparent}
+.primary{background:#fff;color:#0c0d0f;border-color:var(--ink);font-weight:600}
+.primary:hover{opacity:.88}
+.ghost{background:transparent;border-color:transparent;color:var(--steel)}
+.ghost:hover{color:var(--ink);border-color:var(--rule)}
 .danger{color:var(--bad)}
 .small{min-height:32px;padding:0 10px;font-size:13px}
-input,select,textarea{width:100%;min-height:42px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--s1);font-size:15px}
+input,select,textarea{width:100%;min-height:42px;padding:9px 12px;border-radius:var(--r-sm);border:1px solid var(--rule);background:var(--sheet);font-size:15px}
 textarea{resize:vertical;min-height:70px}
-::placeholder{color:var(--dim)}
+::placeholder{color:var(--faint)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-label{display:block;font-size:13px;color:var(--soft);margin:12px 0 5px}
-.muted{color:var(--soft);font-size:14px;margin:0}
-.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+label{display:block;font-size:13px;color:var(--steel);margin:12px 0 5px}
+.muted{color:var(--steel);font-size:14px;margin:0}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
-.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:16px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--soft)}
-.chip::before{content:"";width:7px;height:7px;border-radius:9px;background:currentColor}
-.st-Estimate{color:var(--soft)}.st-RepairOrder{color:var(--wo)}.st-Invoice{color:var(--ok)}.st-Locked{color:var(--warn)}.st-Paid{color:var(--ok)}
-.st-Declined{color:var(--bad)}.st-Recommended{color:var(--warn)}.st-Authorized{color:var(--ok)}
-/* shell */
-header{position:sticky;top:0;z-index:5;background:rgba(12,13,15,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.bar{display:flex;align-items:center;gap:6px;padding:10px 18px;max-width:1400px;margin:0 auto}
-.brand{font-weight:600;margin-right:12px;letter-spacing:-.01em}
-.brand span{color:var(--soft);font-weight:400}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-md);padding:var(--s4)}
+.sep>*+*::before{content:"";display:inline-block;width:1px;height:.9em;background:var(--rule);margin:0 10px;vertical-align:-1px}
+/* Status: the same tag colours everywhere */
+.chip{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:1px 8px;border-radius:var(--r-sm);background:var(--tag-paid);color:var(--ink)}
+.st-Estimate{background:var(--tag-est)}.st-RepairOrder{background:var(--tag-wo)}.st-Invoice{background:var(--tag-inv)}.st-Paid{background:var(--tag-paid)}
+.st-Locked{background:transparent;border:1px solid var(--rule);color:var(--warn)}
+.st-Declined{background:transparent;border:1px solid var(--rule);color:var(--bad)}
+.st-Recommended{background:transparent;border:1px solid var(--rule);color:var(--warn)}
+.st-Authorized{background:transparent;border:1px solid var(--rule);color:var(--ok)}
+/* Shell */
+header{position:sticky;top:0;z-index:5;background:var(--sheet);border-bottom:1px solid var(--rule)}
+.bar{display:flex;align-items:center;gap:6px;padding:8px 18px;max-width:1440px;margin:0 auto}
+.brand{font:600 17px var(--stamp);margin-right:14px;white-space:nowrap}
+.brand span{color:var(--steel);font:400 14px var(--body);margin-left:6px}
 nav{display:flex;gap:2px;overflow-x:auto;flex:1}
-nav a{flex-shrink:0;text-decoration:none;color:var(--soft);padding:8px 12px;border-radius:8px;white-space:nowrap;min-height:40px;display:flex;align-items:center}
-nav a[aria-current=page]{color:var(--ink);background:var(--s2)}
-main{max-width:1400px;margin:0 auto;padding:22px 18px 80px}
-.head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+nav a{flex-shrink:0;text-decoration:none;color:var(--steel);padding:8px 12px;border-radius:var(--r-sm);white-space:nowrap;min-height:40px;display:flex;align-items:center;border-bottom:2px solid transparent}
+nav a:hover{color:var(--ink)}
+nav a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink);border-radius:0;font-weight:600}
+main{max-width:1440px;margin:0 auto;padding:var(--s5) 18px 80px}
+.head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:var(--s5)}
 .head h1{flex:1}
-/* board */
-.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,1fr);gap:12px;overflow-x:auto;padding-bottom:10px;align-items:start}
-.col{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:120px}
-.col.drop{border-color:var(--ink)}
-.col h3{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);padding:2px 4px 10px}
-.ocard{display:block;text-decoration:none;background:var(--s2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:grab}
-.ocard:hover{border-color:var(--dim)}
-.ocard .t{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--soft)}
-.ocard .v{font-weight:500;margin:4px 0 2px}
-.ocard .m{display:flex;justify-content:space-between;align-items:center;font-size:13px}
-/* order */
-.order{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+/* Job board: a key board. Each order is a key tag hanging in its column. */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:var(--s3);overflow-x:auto;padding-bottom:10px;align-items:start}
+.col{border-top:3px solid var(--ink);padding-top:var(--s2);min-height:160px;border-radius:0}
+.col.drop{background:var(--rule2)}
+.col h3{display:flex;flex-direction:column;gap:2px;font-size:14px;padding:0 2px 10px;min-height:46px}
+.col h3 small{font:400 13px var(--body);color:var(--steel)}
+.tag{position:relative;display:block;text-decoration:none;background:var(--tag-est);border-radius:6px 6px 10px 10px;padding:22px 12px 10px;margin:0 0 10px;cursor:grab;
+  box-shadow:0 1px 0 var(--rule);transition:transform .15s}
+.tag::before{content:"";position:absolute;top:8px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--paper);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.12)}
+.tag:hover{transform:translateY(1px)}
+.tag.RepairOrder{background:var(--tag-wo)}.tag.Invoice{background:var(--tag-inv)}.tag.Paid{background:var(--tag-paid)}
+.tag .no{font:600 22px/1 var(--stamp);letter-spacing:.01em}
+.tag .v{font-weight:600;margin:6px 0 1px;line-height:1.25}
+.tag .c{font-size:13px;color:var(--steel)}
+.tag .m{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.16);font-size:13px}
+.tag .m b{font-weight:600}
+.col .none{font-size:13px;color:var(--faint);padding:8px 2px}
+/* Order: a repair order. Numbered jobs on ruled lines, receipt on the right. */
+.order{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:var(--s5);align-items:start}
 @media (max-width:980px){.order{grid-template-columns:1fr}}
-.job{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px}
-.job.declined{opacity:.6}
-.jobhead{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.jobhead input{background:transparent;border-color:transparent;font-weight:500;font-size:16px;padding:6px 8px;flex:1;min-width:180px}
-.jobhead input:hover,.jobhead input:focus{border-color:var(--line)}
+.sheet{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-md)}
+.concern{padding:var(--s3) var(--s4) var(--s4);border-bottom:1px solid var(--rule)}
+.job{border-bottom:1px solid var(--rule)}
+.job.declined{opacity:.55}
+.jobhead{display:flex;gap:10px;align-items:center;padding:var(--s3) var(--s4) 4px;flex-wrap:wrap}
+.jobhead .jn{font:600 20px var(--stamp);color:var(--faint);width:26px}
+.jobhead input{border-color:transparent;background:transparent;font-weight:600;font-size:16px;padding:6px 8px;flex:1;min-width:180px}
+.jobhead input:hover,.jobhead input:focus{border-color:var(--rule)}
 table{width:100%;border-collapse:collapse}
-th{font-weight:400;color:var(--dim);font-size:12px;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
-td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-weight:500;color:var(--faint);font-size:12px;text-align:left;padding:6px;border-bottom:1px solid var(--rule2)}
+td{padding:3px 6px;border-bottom:1px solid var(--rule2);vertical-align:middle}
 tr:last-child td{border-bottom:0}
 td input,td select{min-height:36px;padding:6px 8px;background:transparent;border-color:transparent;font-size:14px}
-td input:hover,td input:focus,td select:hover,td select:focus{border-color:var(--line);background:var(--bg)}
+td input:hover,td input:focus,td select:hover,td select:focus{border-color:var(--rule);background:var(--sheet)}
 td.r,th.r{text-align:right}
-td .kind{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
-.lines{overflow-x:auto;padding:0 8px}
-.lines table{min-width:600px}
-.lines td:first-child{min-width:200px}
-.jobfoot{display:flex;gap:6px;padding:10px 14px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line)}
-.jobfoot .total{margin-left:auto;font-weight:500}
-.side{position:sticky;top:72px;display:grid;gap:12px}
+td .kind{font-size:12px;color:var(--faint);padding-left:8px}
+.lines{overflow-x:auto;padding:0 var(--s3) 0 48px}
+.lines table{min-width:640px;table-layout:fixed}
+.lines th:nth-child(2){width:90px}.lines th:nth-child(3){width:110px}.lines th:nth-child(4){width:170px}.lines th:nth-child(5){width:110px}.lines th:nth-child(6){width:44px}
+
+.jobfoot{display:flex;gap:4px;padding:6px var(--s4) var(--s3) 48px;flex-wrap:wrap;align-items:center}
+.jobfoot .total{margin-left:auto;font-weight:600}
+.addjob{padding:var(--s3) var(--s4)}
+.side{position:sticky;top:72px;display:grid;gap:var(--s3)}
 .side button{white-space:normal;line-height:1.25;padding:8px 14px}
-.totals div{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;color:var(--soft)}
-.totals div span:last-child{color:var(--ink)}
-.totals .big{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-size:20px;color:var(--ink)}
+.receipt{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-md);padding:var(--s4)}
+.receipt div{display:flex;justify-content:space-between;padding:3px 0;font-size:14px;color:var(--steel)}
+.receipt div span:last-child{color:var(--ink)}
+.receipt .big{border-top:2px solid var(--ink);margin-top:8px;padding-top:10px;font:600 24px var(--stamp);color:var(--ink)}
+.receipt .note{display:block;font-size:13px;color:var(--steel);margin-top:6px}
 .stack{display:grid;gap:8px}
-.list{display:grid;gap:6px}
-.item{display:flex;gap:12px;align-items:center;padding:12px 14px;background:var(--s1);border:1px solid var(--line);border-radius:8px;text-decoration:none}
-.item:hover{border-color:var(--dim)}
-.empty{padding:28px;text-align:center;color:var(--soft);border:1px dashed var(--line);border-radius:var(--r)}
+.list{display:grid;gap:0;border-top:1px solid var(--rule)}
+.item{display:flex;gap:12px;align-items:center;padding:12px 6px;border-bottom:1px solid var(--rule);text-decoration:none;flex-wrap:wrap}
+a.item:hover{background:var(--rule2)}
+.empty{padding:28px;text-align:center;color:var(--steel);border:1px dashed var(--rule);border-radius:var(--r-md)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media (max-width:640px){.grid2{grid-template-columns:1fr}}
-/* calendar */
-.week{display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:8px;overflow-x:auto}
-.day{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);min-height:260px;padding:8px}
-.day.today{border-color:var(--dim)}
-.day h3{font-size:13px;color:var(--soft);padding:2px 4px 8px}
-.appt{display:block;width:100%;text-align:left;white-space:normal;background:var(--s2);border:1px solid var(--line);border-left:3px solid var(--wo);border-radius:6px;padding:8px;margin-bottom:6px;min-height:0}
-.appt.Confirmed{border-left-color:var(--ok)}.appt.Cancelled,.appt.NoShow{border-left-color:var(--bad);opacity:.6}
-.appt b{display:block;font-weight:500;font-size:14px}
-.appt small{color:var(--soft)}
-/* dialogs and toasts */
-dialog{background:var(--s1);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
+/* Calendar */
+.week{display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:var(--s2);overflow-x:auto}
+.day{border-top:3px solid var(--rule);min-height:260px;padding-top:6px}
+.day.today{border-top-color:var(--ink)}
+.day h3{font-size:13px;color:var(--steel);padding:2px 2px 8px;font-weight:500}
+.day.today h3{color:var(--ink);font-weight:600}
+.appt{display:block;width:100%;text-align:left;white-space:normal;background:var(--sheet);border:1px solid var(--rule);border-left:4px solid var(--tag-wo);border-radius:var(--r-sm);padding:8px;margin-bottom:6px;min-height:0}
+.appt.Confirmed,.appt.Arrived{border-left-color:var(--ok)}.appt.Cancelled,.appt.NoShow{border-left-color:var(--bad);opacity:.6}
+.appt b{display:block;font-weight:600;font-size:14px}
+.appt small{display:block;color:var(--steel);font-size:12px}
+/* Dialogs, toasts, sign in */
+dialog{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:var(--r-md);padding:22px;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin-bottom:6px}
 .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#0c0d0f;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:calc(100vw - 24px);transition:opacity .2s}
-#toast.err{background:var(--bad)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:var(--r-sm);font-size:14px;z-index:20;max-width:calc(100vw - 24px)}
+#toast.err{background:var(--bad);color:#fff}
 .signin{max-width:380px;margin:12vh auto;padding:0 18px}
-.badge{font-size:11px;color:var(--warn);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:8px;font-weight:400}
-.pick{display:grid;gap:6px;max-height:260px;overflow:auto;margin-top:8px}
-.pick button{text-align:left;white-space:normal;padding:10px 12px;min-height:44px}
-.pick button.on{border-color:var(--ink)}
-@media (max-width:640px){.bar{padding:8px 10px}.brand{display:none}main{padding:16px 12px 80px}nav a{padding:8px 9px}.newbtn .full{display:none}}
+.signin h1{font-size:34px}
+.pick{display:grid;gap:6px;max-height:280px;overflow:auto;margin-top:8px}
+.pick button{text-align:left;white-space:normal;padding:10px 12px;min-height:48px}
+.pick button.on{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
+.check{width:20px;min-height:20px;accent-color:var(--ink)}
+@media (max-width:640px){.bar{padding:6px 10px}.brand span{display:none}.brand{margin-right:4px}main{padding:16px 12px 80px}nav a{padding:8px 9px}.newbtn .full{display:none}
+  .lines,.jobfoot{padding-left:var(--s3)}.jobhead .jn{width:auto}}
 @media (min-width:641px){.newbtn .short{display:none}}
+@media (max-width:640px){
+  .brand{display:none}.head h1{flex-basis:100%}.board{grid-auto-columns:82vw}
+  .lines{padding:0 var(--s3)}.lines table{min-width:0;table-layout:auto}.lines thead{display:none}
+  .lines tbody{display:block}
+  .lines tr{display:grid;grid-template-columns:1fr 1fr 1fr 40px;grid-template-areas:"d d d d" "q p t x" "k k k k";gap:2px 6px;padding:8px 0;border-bottom:1px solid var(--rule2)}
+  .lines td{display:block;border:0;padding:0}
+  .lines td:nth-child(1){grid-area:d}.lines td:nth-child(2){grid-area:q}.lines td:nth-child(3){grid-area:p}.lines td:nth-child(4){grid-area:k}.lines td:nth-child(5){grid-area:t;align-self:end;padding-bottom:8px}.lines td:nth-child(6){grid-area:x}
+  .lines td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--faint);text-align:left;padding-left:8px}
+  .lines td input{width:100%!important;text-align:left!important}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header id="top" hidden>
   <div class="bar">
-    <div class="brand">TJ Shop <span id="shopname"></span></div>
+    <div class="brand">TJ Shop<span id="shopname"></span></div>
     <nav id="nav">
       <a href="#/board">Job board</a>
       <a href="#/calendar">Calendar</a>
@@ -157,6 +201,8 @@ function h(tag, attrs, ...kids) {
 }
 /** Replace an element's contents; lists are spread and empty bits skipped. */
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter((k) => k != null && k !== false));
+/** A line of details with quiet dividers between them (empty ones skipped). */
+const meta = (cls, ...bits) => h('span', { class: 'sep ' + (cls || '') }, bits.flat().filter(Boolean).map((b) => h('span', {}, b)));
 const money = (c) => (Number(c || 0) / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' });
 const cents = (v) => Math.round(Number(String(v).replace(/[$,\s]/g, '')) * 100);
 const nameOf = (c) => c ? (c.companyName || [c.firstName, c.lastName].filter(Boolean).join(' ')) || 'No name' : '';
@@ -243,16 +289,18 @@ async function viewBoard() {
         ondrop: async (e) => { e.preventDefault(); col.classList.remove('drop'); const id = e.dataTransfer.getData('text/plain'); const o = orders.find((x) => x.id === id); if (!o || o.workflowStatusId === s.id) return;
           const before = o.workflowStatusId; o.workflowStatusId = s.id; draw();
           try { await act(() => api('PUT', '/order/' + id, { workflowStatusId: s.id })); } catch { o.workflowStatusId = before; draw(); } } },
-        h('h3', {}, h('span', {}, s.name), h('span', { class: 'num' }, items.length)),
-        items.length ? items.map(card) : h('p', { class: 'muted', style: 'padding:4px;font-size:13px' }, 'Nothing here'));
+        h('h3', {}, h('span', {}, s.name), h('small', { class: 'num' }, items.length ? (items.length === 1 ? '1 car, ' : items.length + ' cars, ') + money(items.reduce((n, o) => n + (o.totalCostCents || 0), 0)) : '')),
+        items.length ? items.map(card) : h('p', { class: 'none' }, 'No cars here'));
       return col;
     }));
   }
   function card(o) {
-    return h('a', { class: 'ocard', href: '#/order/' + o.id, draggable: 'true', ondragstart: (e) => e.dataTransfer.setData('text/plain', o.id) },
-      h('div', { class: 't' }, h('span', { class: 'num' }, '#' + o.number), statusChip(o)),
+    const kind = o.status === 'Invoice' && o.paid ? 'Paid' : o.status;
+    return h('a', { class: 'tag ' + kind, href: '#/order/' + o.id, draggable: 'true', 'aria-label': 'Order ' + o.number + ', ' + (o.generatedVehicleName || 'no vehicle'), ondragstart: (e) => e.dataTransfer.setData('text/plain', o.id) },
+      h('div', { class: 'no' }, o.number),
       h('div', { class: 'v' }, o.generatedVehicleName || 'No vehicle yet'),
-      h('div', { class: 'm' }, h('span', { class: 'muted', style: 'font-size:13px' }, o.generatedCustomerName || 'No customer'), h('span', { class: 'num' }, money(o.totalCostCents))));
+      h('div', { class: 'c' }, o.generatedCustomerName || 'No customer'),
+      h('div', { class: 'm' }, h('span', {}, statusName(o)), h('b', { class: 'num' }, money(o.totalCostCents))));
   }
   q.addEventListener('input', draw); show.addEventListener('change', draw);
   put(main, h('div', { class: 'head' }, h('h1', {}, 'Job board'), q, show), board);
@@ -281,7 +329,7 @@ async function viewNew() {
     const [cs, vs] = await Promise.all([get('/customer?limit=8&q=' + encodeURIComponent(v)), get('/vehicle?limit=8&q=' + encodeURIComponent(v))]);
     const ids = new Set(cs.map((c) => c.id));
     for (const veh of vs) for (const cid of veh.customerIds || []) if (!ids.has(cid)) { ids.add(cid); const c = await get('/customer/' + cid).catch(() => null); if (c) cs.push(c); }
-    put(results, ...cs.map((c) => h('button', { type: 'button', onclick: () => pickCustomer(c) }, h('b', {}, nameOf(c)), h('div', { class: 'muted' }, [phoneOf(c), emailOf(c)].filter(Boolean).join(' · ') || 'No contact details'))),
+    put(results, ...cs.map((c) => h('button', { type: 'button', onclick: () => pickCustomer(c) }, h('b', {}, nameOf(c)), h('div', { class: 'muted' }, phoneOf(c) || emailOf(c) ? meta('', phoneOf(c), emailOf(c)) : 'No contact details'))),
       h('button', { type: 'button', onclick: () => newCustomer(v, pickCustomer) }, '+ New customer' + (v ? ' “' + v + '”' : '')));
   }
   async function pickCustomer(c) {
@@ -289,7 +337,7 @@ async function viewNew() {
     put(results, h('button', { type: 'button', class: 'on', onclick: () => { customer = null; go.disabled = true; put(vbox, ); find(); } }, h('b', {}, nameOf(c)), h('div', { class: 'muted' }, 'Change customer')));
     const vs = await get('/customer/' + c.id + '/vehicle');
     const draw = () => put(vbox, h('label', {}, 'Vehicle'), h('div', { class: 'pick' },
-      ...vs.map((v) => h('button', { type: 'button', class: vehicle?.id === v.id ? 'on' : '', onclick: () => { vehicle = v; draw(); } }, h('b', {}, carOf(v)), h('div', { class: 'muted' }, [v.licensePlate, v.vin].filter(Boolean).join(' · ') || 'No plate'))),
+      ...vs.map((v) => h('button', { type: 'button', class: vehicle?.id === v.id ? 'on' : '', onclick: () => { vehicle = v; draw(); } }, h('b', {}, carOf(v)), h('div', { class: 'muted' }, v.licensePlate || v.vin ? meta('', v.licensePlate, v.vin) : 'No plate'))),
       h('button', { type: 'button', onclick: () => newVehicle(c, (v) => { vs.push(v); vehicle = v; draw(); }) }, '+ Add vehicle')));
     if (vs.length === 1) vehicle = vs[0];
     draw();
@@ -350,29 +398,29 @@ async function viewOrder(id) {
   function draw() {
     const ro = !!locked();
     put(headEl, h('div', { class: 'head' },
-      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'margin-bottom:6px' }, h('span', { class: 'muted num' }, '#' + o.number), statusChip(o), locked() === 'locked' ? h('span', { class: 'chip st-Locked' }, 'Locked') : null),
+      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'margin-bottom:6px' }, h('span', { class: 'stamp', style: 'font-size:18px;color:var(--steel)' }, 'RO ' + o.number), statusChip(o), locked() === 'locked' ? h('span', { class: 'chip st-Locked' }, 'Locked') : null),
         h('h1', {}, carOf(vehicle) || 'No vehicle'),
-        h('p', { class: 'muted', style: 'margin-top:4px' }, customer ? h('a', { href: '#/customer/' + customer.id }, nameOf(customer)) : 'No customer', customer && phoneOf(customer) ? ' · ' + phoneOf(customer) : '', vehicle?.licensePlate ? ' · ' + vehicle.licensePlate : '')),
+        h('p', { class: 'muted', style: 'margin-top:6px' }, meta('', customer ? h('a', { href: '#/customer/' + customer.id }, nameOf(customer)) : 'No customer', phoneOf(customer), vehicle?.licensePlate, vehicle?.odometer ? Number(vehicle.odometer).toLocaleString('en-CA') + ' km' : ''))),
       h('select', { style: 'max-width:200px', 'aria-label': 'Board column', onchange: (e) => change(() => api('PUT', '/order/' + id, { workflowStatusId: e.target.value }), 'Moved') },
         STATUSES.map((s) => h('option', { value: s.id, selected: s.id === o.workflowStatusId }, s.name)))));
     const concern = h('textarea', { value: o.complaint || '', placeholder: 'Customer concern', disabled: ro, onchange: (e) => change(() => api('PUT', '/order/' + id, { complaint: e.target.value })) });
-    put(jobsEl, 
-      h('div', { class: 'card', style: 'margin-bottom:12px' }, field('Concern', concern)),
-      services.length ? services.map((s) => job(s, ro)) : h('div', { class: 'empty', style: 'margin-bottom:12px' }, 'No jobs yet. Add one below.'),
-      ro ? null : h('div', { class: 'row' }, h('button', { onclick: addJob }, '+ Add job'), h('button', { onclick: addCanned }, '+ From canned jobs')));
+    put(jobsEl, h('div', { class: 'sheet' },
+      h('div', { class: 'concern' }, field('Concern', concern)),
+      services.length ? services.map((s, i) => job(s, ro, i + 1)) : h('p', { class: 'muted', style: 'padding:20px 16px' }, 'No jobs yet. Add the first one, or pick a canned job.'),
+      ro ? null : h('div', { class: 'row addjob' }, h('button', { onclick: addJob }, '+ Add job'), h('button', { onclick: addCanned }, '+ Canned job'))));
     put(sideEl, totals(), status(), inspectionCard());
   }
 
-  function job(s, ro) {
+  function job(s, ro, n) {
     const declined = s.authorizationStatus === 'Declined';
     const lines = KINDS.flatMap(([k]) => (s[LIST[k]] || []).map((l) => ({ k, l })));
     const auth = s.authorizationStatus === 'Authorized' ? 'Approved' : declined ? 'Declined' : s.recommended ? 'Recommended' : '';
     return h('section', { class: 'job' + (declined ? ' declined' : ''), 'aria-label': s.name },
-      h('div', { class: 'jobhead' },
+      h('div', { class: 'jobhead' }, h('span', { class: 'jn', 'aria-hidden': 'true' }, n),
         h('input', { value: s.name, 'aria-label': 'Job name', disabled: ro, onchange: (e) => change(() => api('PUT', `/order/${id}/service/${s.id}`, { name: e.target.value })) }),
         auth ? h('span', { class: 'chip st-' + (auth === 'Approved' ? 'Authorized' : auth) }, auth) : null),
       h('div', { class: 'lines' }, lines.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Line'), h('th', { class: 'r' }, 'Qty / hrs'), h('th', { class: 'r' }, 'Price'), h('th', {}, 'Tech'), h('th', { class: 'r' }, 'Total'), h('th', {}, ''))),
-        h('tbody', {}, lines.map(({ k, l }) => line(s, k, l, ro)))) : h('p', { class: 'muted', style: 'padding:12px 6px' }, 'No lines yet.')),
+        h('tbody', {}, lines.map(({ k, l }) => line(s, k, l, ro)))) : h('p', { class: 'muted', style: 'padding:6px 6px 10px' }, 'No lines yet. Add labour or a part.')),
       h('div', { class: 'jobfoot' },
         ro ? null : h('select', { style: 'max-width:150px', class: 'small', 'aria-label': 'Add a line', onchange: (e) => { if (e.target.value) addLine(s, e.target.value); e.target.value = ''; } },
           h('option', { value: '' }, '+ Add line'), KINDS.map(([k, n]) => h('option', { value: k }, n))),
@@ -394,13 +442,13 @@ async function viewOrder(id) {
     const priceIn = h('input', { class: 'num', style: 'text-align:right;width:100px', inputmode: 'decimal', value: (Number(price || 0) / 100).toFixed(2), disabled: ro, 'aria-label': 'Price',
       onchange: (e) => put(k === 'labor' ? { rateCents: cents(e.target.value) } : k === 'fee' ? { amountCents: cents(e.target.value) } : { retailCostCents: cents(e.target.value) }) });
     return h('tr', {},
-      h('td', {}, h('div', { class: 'kind' }, KINDS.find((x) => x[0] === k)[1] + (l.partNumber ? ' · ' + l.partNumber : '') + (k !== 'labor' && l.wholesaleCostCents != null ? ' · cost ' + money(l.wholesaleCostCents) : '')),
+      h('td', {}, h('div', {}, meta('kind', KINDS.find((x) => x[0] === k)[1], l.partNumber, k !== 'labor' && l.wholesaleCostCents != null ? 'Cost ' + money(l.wholesaleCostCents) : '')),
         h('input', { value: l.name || '', disabled: ro, 'aria-label': 'Description', onchange: (e) => put({ name: e.target.value }) })),
-      h('td', { class: 'r' }, qtyIn), h('td', { class: 'r' }, priceIn),
+      h('td', { class: 'r', 'data-l': k === 'labor' ? 'Hours' : 'Qty' }, qtyIn), h('td', { class: 'r', 'data-l': k === 'labor' ? 'Rate' : 'Price' }, priceIn),
       h('td', {}, k === 'labor' ? h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:4px' },
         h('select', { 'aria-label': 'Technician', style: 'width:120px', disabled: o.status === 'Invoice', onchange: (e) => put({ technicianId: e.target.value || null }) }, h('option', { value: '' }, '—'), techs.map((t) => h('option', { value: t.id, selected: t.id === l.technicianId }, t.firstName))),
-        h('input', { type: 'checkbox', title: 'Work done', 'aria-label': 'Work done', style: 'width:20px;min-height:20px', checked: !!l.completed, disabled: o.status === 'Invoice', onchange: (e) => put({ completed: e.target.checked }) })) : ''),
-      h('td', { class: 'r num' }, total == null ? l.percent + '%' : money(total)),
+        h('input', { type: 'checkbox', title: 'Work done', 'aria-label': 'Work done', class: 'check', checked: !!l.completed, disabled: o.status === 'Invoice', onchange: (e) => put({ completed: e.target.checked }) })) : ''),
+      h('td', { class: 'r num', 'data-l': 'Total' }, total == null ? l.percent + '%' : money(total)),
       h('td', {}, ro ? '' : h('button', { class: 'small ghost', 'aria-label': 'Remove line', title: 'Remove line', onclick: () => { if (confirm('Remove “' + (l.name || 'this line') + '”?')) change(() => api('DELETE', path), 'Line removed'); } }, '✕')));
   }
 
@@ -426,7 +474,7 @@ async function viewOrder(id) {
 
   function addJob() {
     const name = h('input', { placeholder: 'Front brake pads and rotors' });
-    const rec = h('input', { type: 'checkbox', style: 'width:20px;min-height:20px' });
+    const rec = h('input', { type: 'checkbox', class: 'check' });
     modal('Add job', [field('Job name', name), h('label', { class: 'row', style: 'color:var(--ink)' }, rec, 'Recommended (shows on the estimate as a suggestion)')],
       [h('button', { class: 'primary', onclick: async () => { if (!name.value.trim()) return toast('Name the job', true); dlg.close(); await change(() => api('POST', `/order/${id}/service`, [{ name: name.value.trim(), recommended: rec.checked }]), 'Job added'); } }, 'Add job')]);
   }
@@ -445,13 +493,13 @@ async function viewOrder(id) {
   function totals() {
     const rows = [['Labour', o.laborCents], ['Parts', o.partsCents], ['Tires', o.tiresCents], ['Fees', o.feesCents], ['Sublet', o.subcontractsCents], ['Discount', -o.discountCents], ['Shop supplies', o.shopSuppliesCents], ['EPA', o.epaCents], ['GST', o.gstCents], ['PST', o.pstCents]]
       .filter(([, v]) => v);
-    return h('div', { class: 'card totals num' }, h('h3', { style: 'margin-bottom:8px' }, 'Totals'),
+    return h('div', { class: 'receipt num' }, h('h3', { style: 'margin-bottom:8px' }, 'Totals'),
       rows.map(([k, v]) => h('div', {}, h('span', {}, k), h('span', {}, money(v)))),
       h('div', { class: 'big' }, h('span', {}, 'Total'), h('span', {}, money(o.totalCostCents))),
       o.paidCostCents ? h('div', {}, h('span', {}, 'Paid'), h('span', {}, money(o.paidCostCents))) : null,
       o.paidCostCents ? h('div', {}, h('span', {}, 'Owing'), h('span', {}, money(o.remainingCostCents))) : null,
-      o.recommendedCostCents ? h('p', { class: 'muted', style: 'margin-top:8px;font-size:13px' }, 'Includes ' + money(o.recommendedCostCents) + ' of recommended work not yet approved.') : null,
-      o.declinedCostCents ? h('p', { class: 'muted', style: 'margin-top:4px;font-size:13px' }, money(o.declinedCostCents) + ' declined, left out.') : null,
+      o.recommendedCostCents ? h('span', { class: 'note' }, 'Includes ' + money(o.recommendedCostCents) + ' of recommended work not yet approved.') : null,
+      o.declinedCostCents ? h('span', { class: 'note' }, money(o.declinedCostCents) + ' declined, left out of the total.') : null,
       ME.admin && o.profitability ? h('div', { style: 'margin-top:8px' }, h('span', {}, 'Profit before tech pay'), h('span', {}, money(o.profitability.totalProfitCents))) : null);
   }
 
@@ -465,7 +513,7 @@ async function viewOrder(id) {
     if (o.status === 'Invoice' && o.invoiceLockState === 'Unlocked' && !o.paidCostCents) box.append(h('button', { onclick: () => go({ invoiceLockState: 'Locked' }, 'Locked') }, 'Lock invoice'));
     if (o.remainingCostCents > 0) box.append(h('button', { class: o.status === 'Invoice' ? 'primary' : 'ghost', onclick: takePayment }, o.status === 'Invoice' ? 'Take payment' : 'Take a deposit'));
     if (locked() === 'paid') box.append(h('p', { class: 'muted' }, 'Paid in full. Paid invoices can’t be changed.'));
-    if (payments.length) box.append(h('div', { class: 'list', style: 'margin-top:4px' }, payments.map((p) => h('div', { class: 'row muted', style: 'font-size:13px' }, h('span', { class: 'grow' }, day(p.recordedDate) + ' · ' + p.method), h('span', { class: 'num' }, money(p.amountCents))))));
+    if (payments.length) box.append(h('div', { class: 'list', style: 'margin-top:4px' }, payments.map((p) => h('div', { class: 'row muted', style: 'font-size:13px' }, h('span', { class: 'grow' }, day(p.recordedDate) + ', ' + p.method), h('span', { class: 'num' }, money(p.amountCents))))));
     if (o.status === 'Estimate' && !o.paidCostCents) box.append(h('button', { class: 'ghost danger small', onclick: async () => { if (confirm('Remove estimate #' + o.number + '? It stays in the records as removed.')) { await act(() => api('DELETE', '/order/' + id), 'Estimate removed'); location.hash = '#/board'; } } }, 'Remove estimate'));
     return box;
   }
@@ -502,7 +550,7 @@ async function viewCustomers() {
   async function find() {
     const v = q.value.trim();
     const cs = await get('/customer?limit=60&orderBy=-updatedDate' + (v ? '&q=' + encodeURIComponent(v) : ''));
-    put(list, ...cs.map((c) => h('a', { class: 'item', href: '#/customer/' + c.id }, h('b', { class: 'grow', style: 'font-weight:500' }, nameOf(c)), h('span', { class: 'muted' }, [phoneOf(c), emailOf(c)].filter(Boolean).join(' · ')))),
+    put(list, ...cs.map((c) => h('a', { class: 'item', href: '#/customer/' + c.id }, h('b', { class: 'grow', style: 'font-weight:500' }, nameOf(c)), h('span', { class: 'muted' }, meta('', phoneOf(c), emailOf(c))))),
       cs.length ? null : h('div', { class: 'empty' }, v ? 'No customer matches “' + v + '”.' : 'No customers yet.'));
   }
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 200); });
@@ -514,7 +562,7 @@ async function viewCustomer(id) {
   const [c, vs, os] = await Promise.all([get('/customer/' + id), get('/customer/' + id + '/vehicle'), get('/customer/' + id + '/order?limit=100')]);
   const f = { first: h('input', { value: c.firstName || '' }), last: h('input', { value: c.lastName || '' }), phone: h('input', { type: 'tel', value: phoneOf(c) }), email: h('input', { type: 'email', value: emailOf(c) }),
     note: h('textarea', { value: c.note || '', placeholder: 'Notes for the advisors (prices agreed, preferences)' }), disc: h('input', { inputmode: 'decimal', value: c.discountPercent || '' }) };
-  const flags = [['taxExempt', 'Tax exempt'], ['pstExempt', 'No PST'], ['noShopSupplies', 'No shop supplies'], ['noEpa', 'No EPA fee']].map(([k, n]) => h('label', { class: 'row', style: 'color:var(--ink);margin:6px 0' }, h('input', { type: 'checkbox', 'data-k': k, checked: !!c[k], style: 'width:20px;min-height:20px' }), n));
+  const flags = [['taxExempt', 'Tax exempt'], ['pstExempt', 'No PST'], ['noShopSupplies', 'No shop supplies'], ['noEpa', 'No EPA fee']].map(([k, n]) => h('label', { class: 'row', style: 'color:var(--ink);margin:6px 0' }, h('input', { type: 'checkbox', 'data-k': k, checked: !!c[k], class: 'check' }), n));
   const save = h('button', { class: 'primary', onclick: async () => {
     const body = { firstName: f.first.value.trim(), lastName: f.last.value.trim(), note: f.note.value, discountPercent: Number(f.disc.value) || 0,
       phoneNumbers: f.phone.value.trim() ? [{ number: f.phone.value.trim(), primary: true }] : [], emails: f.email.value.trim() ? [{ email: f.email.value.trim().toLowerCase(), primary: true }] : [] };
@@ -524,10 +572,10 @@ async function viewCustomer(id) {
   put(main, h('div', { class: 'head' }, h('h1', {}, nameOf(c)), h('a', { href: '#/new' }, h('button', {}, 'New estimate'))),
     h('div', { class: 'order' },
       h('div', { class: 'stack' },
-        h('div', { class: 'card' }, h('h3', {}, 'Vehicles'), h('div', { class: 'list', style: 'margin-top:10px' }, vs.map((v) => h('div', { class: 'item' }, h('b', { class: 'grow', style: 'font-weight:500' }, carOf(v)), h('span', { class: 'muted num' }, [v.licensePlate, v.vin].filter(Boolean).join(' · ')))),
+        h('div', { class: 'card' }, h('h3', {}, 'Vehicles'), h('div', { class: 'list', style: 'margin-top:10px' }, vs.map((v) => h('div', { class: 'item' }, h('b', { class: 'grow', style: 'font-weight:500' }, carOf(v)), h('span', { class: 'muted num' }, meta('', v.licensePlate, v.vin)))),
           h('button', { onclick: () => newVehicle(c, () => route()) }, '+ Add vehicle'))),
         h('div', { class: 'card' }, h('h3', {}, 'History'), h('div', { class: 'list', style: 'margin-top:10px' },
-          os.length ? os.map((o) => h('a', { class: 'item', href: '#/order/' + o.id }, h('span', { class: 'num muted' }, '#' + o.number), h('span', { class: 'grow' }, o.generatedVehicleName), statusChip(o), h('span', { class: 'num' }, money(o.totalCostCents)))) : h('p', { class: 'muted' }, 'No orders yet.')))),
+          os.length ? os.map((o) => h('a', { class: 'item', href: '#/order/' + o.id }, h('span', { class: 'stamp muted' }, o.number), h('span', { class: 'grow' }, o.generatedVehicleName), statusChip(o), h('span', { class: 'num' }, money(o.totalCostCents)))) : h('p', { class: 'muted' }, 'No orders yet.')))),
       h('div', { class: 'card' }, h('h3', {}, 'Details'), h('div', { class: 'grid2' }, field('First name', f.first), field('Last name', f.last), field('Phone', f.phone), field('Email', f.email)),
         field('Notes', f.note), field('Discount %', f.disc), h('label', {}, 'Customer settings (win over shop rules)'), flags, h('div', { class: 'actions' }, save))));
 }
@@ -547,7 +595,7 @@ async function viewCalendar() {
     h('div', { class: 'week' }, days.map((d) => {
       const list = appts.filter((a) => new Date(a.startDate).toDateString() === d.toDateString());
       return h('section', { class: 'day' + (d.toDateString() === today ? ' today' : ''), 'aria-label': day(d) }, h('h3', {}, day(d)),
-        list.map((a) => h('button', { class: 'appt ' + (a.confirmationStatus || ''), onclick: () => editAppt(a) }, h('small', { class: 'num' }, time(a.startDate) + ' – ' + time(a.endDate)), h('b', {}, a.name || 'Appointment'), h('small', {}, names[a.customerId] || ''), a.confirmationStatus !== 'Pending' ? h('small', {}, ' · ' + a.confirmationStatus) : null)),
+        list.map((a) => h('button', { class: 'appt ' + (a.confirmationStatus || ''), onclick: () => editAppt(a) }, h('small', { class: 'num' }, time(a.startDate) + ' – ' + time(a.endDate)), h('b', {}, a.name || 'Appointment'), h('small', {}, names[a.customerId] || ''), a.confirmationStatus !== 'Pending' ? h('small', {}, a.confirmationStatus === 'NoShow' ? 'No show' : a.confirmationStatus) : null)),
         h('button', { class: 'ghost small', style: 'width:100%', onclick: () => { const s = new Date(d); s.setHours(9, 0, 0, 0); editAppt({ startDate: s.toISOString() }); } }, '+'));
     })));
 }
@@ -588,7 +636,7 @@ async function viewCanned() {
   const all = await get('/canned_service?limit=500&orderBy=name');
   put(main, h('div', { class: 'head' }, h('h1', {}, 'Canned jobs'), h('button', { class: 'primary', onclick: newCanned }, '+ New canned job')),
     all.length ? h('div', { class: 'list' }, all.map((c) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', { style: 'font-weight:500' }, c.name),
-      h('div', { class: 'muted', style: 'font-size:13px' }, [...(c.labors || []).map((l) => l.hours + ' h ' + l.name), ...(c.parts || []).map((p) => p.name)].join(' · ') || 'No lines')),
+      h('div', { class: 'muted', style: 'font-size:13px' }, (c.labors || []).length + (c.parts || []).length ? meta('', ...(c.labors || []).map((l) => l.hours + ' h ' + l.name), ...(c.parts || []).map((p) => p.name)) : 'No lines')),
       h('span', { class: 'num' }, money(c.totalCents)), h('button', { class: 'small ghost danger', onclick: async () => { if (confirm('Remove the canned job “' + c.name + '”? Orders that used it keep their lines.')) { await act(() => api('DELETE', '/canned_service/' + c.id), 'Removed'); route(); } } }, 'Remove'))))
       : h('div', { class: 'empty' }, 'No canned jobs yet. Make the jobs you quote often (oil change, pads and rotors, BG kits) so they go on in one tap.'));
 }
