@@ -155,6 +155,11 @@ describe('technician tool', () => {
     const s = f.services[ID.open]; assert.equal(s.length, 2); assert.equal(s[1].recommended, true); assert.equal(s[1].hidden, true); assert.equal(s[1].labors.length, 1); assert.equal(s[1].parts.length, 1);
     const bay = (await send('/tech/api/bay', undefined, advisor)).body.findings as Row[];
     assert.deepEqual(bay.map((x) => x.state).sort(), ['added', 'already']); assert.equal(bay.find((x) => x.state === 'added')!.jobs[0].dollars, 260.18);
+    assert.deepEqual(bay.map((x) => x.customer), ['Priya Secretname', 'Priya Secretname'], 'the office sees whose car it is');
+    // Findings saved before names were kept get the name looked up and kept.
+    for (const x of Object.values((await load()).findings)) delete x.customer;
+    assert.equal(((await send('/tech/api/bay', undefined, advisor)).body.findings as Row[])[0].customer, 'Priya Secretname');
+    assert.equal(Object.values((await load()).findings)[0].customer, 'Priya Secretname');
     assert.equal((await send('/tech/api/bay/count', undefined, advisor)).body.count, 1);
     const serviceId = bay.find((x) => x.state === 'added')!.jobs[0].serviceId;
     assert.equal((await send('/tech/api/bay/show', { serviceId })).status, 401, 'a technician cannot show it to the customer'); assert.equal(s[1].hidden, true);
