@@ -271,3 +271,28 @@ export async function noteWithLink(orderId: string, itemId: string, itemName: st
   const videos = media.filter((p) => p.type?.startsWith('video/')).length;
   return withLink(stripLink(note).slice(0, 1800), linkUrl(link), linkLabel(itemName || link.item, media.length - videos, videos));
 }
+
+/** Once, after the link wording changed: rewrite old "Photos and video:" lines as "See pictures of <item>: <link>".
+ *  Only the note changes (never the result); locked or paid orders are left alone; one write at a time, never retried. */
+export async function refreshPhotoLinks(): Promise<{ updated: number; skipped: number }> {
+  const s = await load() as Awaited<ReturnType<typeof load>> & { linkWording?: number };
+  if (s.linkWording === 2) return { updated: 0, skipped: 0 };
+  let updated = 0, skipped = 0;
+  const byOrder = new Map<string, string[]>();
+  for (const l of Object.values(s.links ?? {})) byOrder.set(l.orderId, [...(byOrder.get(l.orderId) ?? []), l.itemId]);
+  for (const [orderId, itemIds] of byOrder) {
+    let o: Row;
+    try { o = await editable(orderId, true); } catch { skipped += itemIds.length; continue; }
+    for (const ins of await getInspections(o, true).catch(() => [] as Row[])) {
+      for (const it of rows(ins.items)) {
+        if (!itemIds.includes(str(it.id))) continue;
+        const want = await noteWithLink(orderId, str(it.id), str(it.name), str(it.message));
+        if (want === str(it.message)) continue;
+        try { await shopmonkeyRequest<Row>('PUT', `/inspection/${sp(str(ins.id))}/item/${sp(str(it.id))}`, { message: want }); it.message = want; updated++; }
+        catch { skipped++; }
+      }
+    }
+  }
+  s.linkWording = 2; await save();
+  return { updated, skipped };
+}
