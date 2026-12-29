@@ -168,7 +168,7 @@ describe('fetchAllOrders', () => {
     assert.ok(passes >= 2);
   });
 
-  it('fetches known orders the scan skipped, forgets deleted ones, and says how many may be unseen', async () => {
+  it('fetches known orders the scan skipped, forgets deleted ones, and counts the gaps', async () => {
     const asked: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
       const id = String(input).split('/').pop()!; asked.push(id);
@@ -176,11 +176,11 @@ describe('fetchAllOrders', () => {
       const text = JSON.stringify(id === 'gone' ? { success: false, message: 'Order not found' } : { success: true, data: { id, status: 'Invoice' } });
       return new Response(text, { status: id === 'gone' ? 404 : 200, headers: { 'content-length': String(text.length) } });
     }) as typeof fetch;
-    const scan = Array.from({ length: 90 }, (_, i) => ({ id: `s${i}` }));
-    const r = await history.recoverMissed([...scan.slice(0, 77).map((o) => o.id), 'gone', 'busy', 'late'], scan);
-    assert.deepEqual(asked.sort(), ['busy', 'gone', 'late']); assert.deepEqual(r.orders.map((o) => o.id), ['late']); assert.deepEqual(r.unread, ['busy']);
-    assert.equal(r.maybeMissing, 2); // 80 known of which 77 came back in a scan of 90: about 94 in all, 93 seen; and one couldn't be read
-    assert.equal((await history.recoverMissed([], scan)).maybeMissing, null);
+    const old = { id: 'old', status: 'Invoice', paid: true, invoicedDate: '2026-01-05T00:00:00Z' };
+    const known = new Map<string, { o?: Record<string, unknown> }>([['s1', {}], ['gone', {}], ['busy', {}], ['late', { o: { ...old, id: 'late', paid: false } }], ['old', { o: old }]]);
+    const r = await history.recoverMissed(known, [{ id: 's1' }]);
+    assert.deepEqual(asked.sort(), ['busy', 'gone', 'late']); assert.deepEqual(r.orders.map((o) => o.id).sort(), ['late', 'old']); assert.deepEqual(r.unread, ['busy']);
+    assert.equal(history.numberGaps([10, 11, 14, 14, 15, 900].map((n) => ({ number: String(n) }))), 2);
   });
 
   it('stops at the reported total', async () => {
