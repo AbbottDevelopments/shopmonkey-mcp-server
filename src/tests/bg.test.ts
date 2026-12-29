@@ -92,6 +92,7 @@ it('writes BG jobs from BG’s instructions, and BG’s values count as confirme
   const specs = g.specs as Array<{ id: string; confirmed: boolean }>;
   assert.equal(specs.find((x) => x.id === 's1')!.confirmed, true, 'BG’s own run time is confirmed by BG’s page');
   assert.equal(specs.find((x) => x.id === 's2')!.confirmed, false, 'anything else still needs two real sources');
+  assert.equal(g.bgLink, 'https://www.bgprod.com/reference/bmw-1-5l-b38-gdi-engines/');
 
   // No BG page for the engine: the guide maker is told not to invent BG's steps.
   _resetGuides();
@@ -103,4 +104,31 @@ it('writes BG jobs from BG’s instructions, and BG’s values count as confirme
   _resetGuides();
   await guideFor({ vehicle: '2019 BMW X3', vin: '', job: 'BG induction service' });
   assert.match(prompt, /More than one BG engine page could fit/);
+});
+
+it('when BG turns our server away, the guide maker opens BG’s pages itself (BG’s site only)', async () => {
+  process.env.ANTHROPIC_API_KEY = 'k'; process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bgf-')); _resetGuides();
+  const page = 'https://www.bgprod.com/reference/bmw-1-5l-b38-gdi-engines/';
+  let req: { tools: Array<Record<string, unknown>>; messages: { content: string }[] } | undefined, beta = '';
+  const reply = { title: 'BG Platinum fuel service', sections: [{ title: 'Service', steps: [{ text: 'Run each can 35-50 minutes', spec: 's1' }] }],
+    specs: [{ id: 's1', item: 'Run time per can', kind: 'time', value: '35-50 min', sources: [{ url: page }] }, { id: 's2', item: 'Made up', kind: 'torque', value: '9 N·m', sources: [{ url: 'https://www.bgprod.com/reference/never-fetched/' }] }] };
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const u = String(input);
+    if (u.includes('bgprod.com')) return new Response('Forbidden', { status: 403 });
+    if (!u.includes('anthropic')) return new Response('{}', { status: 404 });
+    req = JSON.parse(String(init?.body)); beta = String((init?.headers as Record<string, string>)['anthropic-beta'] ?? '');
+    return new Response(JSON.stringify({ content: [
+      { type: 'server_tool_use', id: 'f1', name: 'web_fetch', input: { url: page } },
+      { type: 'web_fetch_tool_result', tool_use_id: 'f1', content: { type: 'web_fetch_result', url: page, content: { type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'steps' } } } },
+      { type: 'text', text: JSON.stringify(reply) }] }));
+  }) as typeof fetch;
+  const g = await guideFor({ vehicle: '2019 BMW X1', vin: '', job: 'BG fuel system service' });
+  assert.equal(beta, 'web-fetch-2025-09-10');
+  const tool = req!.tools.find((t) => t.name === 'web_fetch')!;
+  assert.deepEqual(tool.allowed_domains, ['bgprod.com']);
+  assert.match(req!.messages[0].content, /Use web_fetch to open BG's list/);
+  const specs = g.specs as Array<{ id: string; confirmed: boolean }>;
+  assert.equal(specs.find((x) => x.id === 's1')!.confirmed, true, 'a BG page it actually opened confirms BG’s values');
+  assert.equal(specs.find((x) => x.id === 's2')!.confirmed, false, 'a BG link it never opened does not');
+  assert.equal(g.bgLink, 'https://www.bgprod.com/reference/bmw-1-5l-b38-gdi-engines', 'techs get a button to the BG page it used');
 });

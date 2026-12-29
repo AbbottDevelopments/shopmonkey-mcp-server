@@ -109,11 +109,11 @@ export function _resetBg(): void { cache = undefined; }
 /** At startup: read BG's list once and log how many engine pages were found (so a layout change shows up). */
 export async function warmBg(): Promise<void> {
   try { process.stderr.write(`BG fuel service instructions: ${parseIndex(await getPage(BG_INDEX)).length} engine pages\n`); }
-  catch (e) { process.stderr.write(`BG fuel service instructions: couldn't read the list (${e instanceof Error ? e.message : String(e)})\n`); }
+  catch (e) { process.stderr.write(`BG fuel service instructions: our server can't read BG's site (${e instanceof Error ? e.message : String(e)}), so guides open BG's pages through Claude's web fetch\n`); }
 }
 
 /** BG's procedure for this vehicle's engine, or undefined (with the reason) when none fits. */
-export async function bgProcedure(vehicle: string, engine: string): Promise<{ found?: BgProcedure; why?: string }> {
+export async function bgProcedure(vehicle: string, engine: string): Promise<{ found?: BgProcedure; why?: string; blocked?: boolean }> {
   try {
     const entries = parseIndex(await getPage(BG_INDEX));
     if (!entries.length) return { why: "BG's instructions list couldn't be read." };
@@ -123,12 +123,19 @@ export async function bgProcedure(vehicle: string, engine: string): Promise<{ fo
     const text = pages.map((p) => `=== ${p.e.name} (${p.e.url}) ===\n${p.text}`).join('\n\n').slice(0, 24_000);
     return { found: { url: hits[0].url, name: hits[0].name, text, candidates: hits.map((e) => e.name) } };
   } catch (e) {
-    return { why: `BG's instructions couldn't be fetched (${e instanceof Error ? e.message : String(e)}).` };
+    // BG's site turns away requests from servers: the guide maker then opens BG's pages itself (web fetch).
+    return { blocked: true, why: `BG's instructions couldn't be fetched (${e instanceof Error ? e.message : String(e)}).` };
   }
 }
 
 /** What the guide maker is told for a BG job. */
-export function bgBrief(r: { found?: BgProcedure; why?: string }): string {
+export const BG_HOST = 'bgprod.com';
+export function bgBrief(r: { found?: BgProcedure; why?: string; blocked?: boolean }): string {
+  if (r.blocked) {
+    return `\n\nBG PLATINUM FUEL SERVICE. This job uses the BG tool, so BG Products' official instructions ARE the procedure. Use web_fetch to open BG's list of engines at ${BG_INDEX}, find the instructions page for this vehicle's exact engine (make, size, engine code, turbo/hybrid), and fetch that page. If more than one page could fit, put "Confirm the engine against BG's instructions list" in confirmFirst.
+Build the steps from BG's page: same order, same BG products, the adaptor and its part number, where it connects, run times, rev/idle instructions, and every warning. Don't add, skip or reorder BG's steps (shop safety basics are fine). Put the BG adaptor and products in tools/parts. For values taken from BG's page cite that page's URL: they count as confirmed. Anything not on BG's page follows the normal two-source rule.
+If no BG page fits this engine, or the pages can't be opened, do NOT write BG's procedure from memory or other sites: put "Look this engine up in BG's Platinum Fuel Service instructions (bgprod.com/reference/platref) and follow BG's steps" first in confirmFirst, and keep the steps to safety, warm-up and checks that don't depend on BG's instructions.`;
+  }
   if (r.found) {
     const several = r.found.candidates.length > 1;
     return `\n\nBG PLATINUM FUEL SERVICE. This job uses the BG tool, so BG Products' official instructions ARE the procedure (source id "${BG_SOURCE}").${several ? ` More than one BG engine page could fit (${r.found.candidates.join('; ')}): use the one that matches this vehicle's exact engine, and if you can't tell which, put "Confirm the engine against BG's instructions list" in confirmFirst.` : ''}

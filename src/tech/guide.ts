@@ -10,7 +10,7 @@ import path from 'node:path';
 import { runTool } from '../registry.js';
 import { decodeVin } from '../tools/vin.js';
 import { fail, type Row } from './shop.js';
-import { BG_SOURCE, bgBrief, bgProcedure, isBgFuelJob } from './bg.js';
+import { BG_HOST, BG_INDEX, BG_SOURCE, bgBrief, bgProcedure, isBgFuelJob } from './bg.js';
 
 const file = () => path.join(process.env.DATA_DIR || './data', 'guides.json');
 let cache: Record<string, Row> | undefined;
@@ -118,7 +118,7 @@ export function checkSpecs(g: Row, seen: Set<string>, shopKeys: Set<string>): Ro
     const real = realSources(x.sources);
     const sites = new Set(real.map((q) => hostOf(q.url)).filter(Boolean));
     // BG's own instructions are the authority for BG's own service (run times, RPM, adaptors).
-    const confirmed = (sites.size >= 2 || real.some((q) => q.url === BG_SOURCE)) && !x.conflict && Boolean(String(x.value).trim());
+    const confirmed = (sites.size >= 2 || real.some((q) => q.url === BG_SOURCE || hostOf(q.url) === BG_HOST)) && !x.conflict && Boolean(String(x.value).trim());
     return { ...x, sources: real, siteCount: sites.size, confirmed, value: confirmed ? x.value : "" } as Row;
   });
   const byId = new Map(specs.map((x) => [String(x.id), x]));
@@ -203,7 +203,7 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
   let engine = '';
   if (input.vin) { try { const d = await decodeVin(input.vin); if (d.valid) engine = String(d.engine ?? ''); } catch { /* ok */ } }
   const bg = isBgFuelJob(job);
-  const key = guideKey(input.vehicle, engine, job) + (bg ? '|bg1' : '');
+  const key = guideKey(input.vehicle, engine, job) + (bg ? '|bg2' : '');
   if (!input.fresh && all[key]) return { ...all[key], key, cached: true };
   const running = pending.get(key);
   if (running) return running;
@@ -211,10 +211,12 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const base = await facts(input.vehicle, input.vin, job);
     const shopKeys = new Set<string>([base.fluidSpecs ? 'shop:fluids' : '', base.laborGuide ? 'shop:labor' : '', base.pastJobs ? 'shop:invoices' : ''].filter(Boolean));
     const messages: Row[] = [{ role: 'user', content: `Vehicle: ${input.vehicle}${engine ? ` (${engine})` : ''}${input.vin ? `, VIN ${input.vin}` : ''}\nJob: ${job}${input.note ? `\nAdvisor's note on the job: ${input.note.slice(0, 500)}` : ''}\n\nShop data (JSON):\n${JSON.stringify(base).slice(0, 12_000)}` }];
+    let bgFetch = false, bgPage = '';
     if (bg) {
       const r = await bgProcedure(input.vehicle, engine);
       (messages[0] as Row).content += bgBrief(r);
-      if (r.found) shopKeys.add(BG_SOURCE);
+      if (r.found) { shopKeys.add(BG_SOURCE); bgPage = r.found.url; }
+      bgFetch = Boolean(r.blocked);
     }
     const banked = await bankedSpecs(input.vehicle, engine);
     const seen = new Set<string>(banked.flatMap((x) => ((x.sources ?? []) as Row[]).map((q) => normUrl(String(q.url)))));
@@ -223,18 +225,21 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     for (let round = 0; round < 7; round++) {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
+        headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01', ...(bgFetch ? { 'anthropic-beta': 'web-fetch-2025-09-10' } : {}) },
         body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6', max_tokens: 32000, system: PROMPT, messages,
-          tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Number(process.env.GUIDE_SEARCHES || 12) }] }),
+          tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Number(process.env.GUIDE_SEARCHES || 12) },
+            // BG jobs: Anthropic opens BG's instruction pages (BG's site refuses our server), and only BG's site.
+            ...(bgFetch ? [{ type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 4, allowed_domains: [BG_HOST] }] : [])] }),
       });
       const data = (await res.json().catch(() => ({}))) as Row;
       if (!res.ok) throw fail(res.status === 429 || res.status === 529 ? 503 : 502, res.status === 429 || res.status === 529 ? 'Claude is busy. Try again in a minute.' : `Guide failed: ${String(((data.error ?? {}) as Row).message ?? res.status)}`);
       const blocks = (data.content ?? []) as Row[];
       for (const b of blocks) {
         if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content as Row[]) if (r.url) seen.add(normUrl(String(r.url)));
+        if (b.type === 'web_fetch_tool_result') { const c = (b.content ?? {}) as Row; if (c.type === 'web_fetch_result' && c.url) seen.add(normUrl(String(c.url))); }
         if (b.type === 'text') { text += String(b.text); for (const c of (b.citations ?? []) as Row[]) if (c.url) seen.add(normUrl(String(c.url))); }
       }
-      process.stdout.write(`guide ${JSON.stringify({ round, stop: data.stop_reason, urls: seen.size, chars: text.length })}\n`);
+      process.stdout.write(`guide ${JSON.stringify({ round, stop: data.stop_reason, urls: seen.size, chars: text.length, ...(bgFetch ? { bg: [...seen].filter((u) => u.includes(BG_HOST)) } : {}) })}\n`);
       if (data.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: blocks }); continue; }
       // Cut off mid-reply (a big job with many specs): keep the research and ask once for the whole JSON again, tighter.
       if (data.stop_reason === 'max_tokens' && !cutOff) {
@@ -248,7 +253,9 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const lg = base.laborGuide as Row | undefined;
     const t = Array.isArray(lg?.laborTimes) ? ((lg!.laborTimes as Row[])[0]) : undefined;
     await addToBank(input.vehicle, engine, (g.specs ?? []) as Row[]);
-    const out = { ...g, key, jobKey: jobKey(job), reusedSpecs: banked.length, vehicle: input.vehicle, engine: engine || undefined, job, bookHours: t?.hours, madeAt: new Date().toISOString() };
+    // BG jobs: the techs get a button to BG's own page for the engine (or BG's list when none was found).
+    const bgLink = bg ? (bgPage || [...seen].find((u) => u.includes(`${BG_HOST}/reference/`) && !u.includes('/platref')) || BG_INDEX) : undefined;
+    const out = { ...g, ...(bgLink ? { bgLink: bgLink.startsWith('http') ? bgLink.replace(/^https?:\/\/(www\.)?/, 'https://www.') : bgLink } : {}), key, jobKey: jobKey(job), reusedSpecs: banked.length, vehicle: input.vehicle, engine: engine || undefined, job, bookHours: t?.hours, madeAt: new Date().toISOString() };
     all[key] = out;
     await store();
     return out;
