@@ -32,16 +32,29 @@ describe('tech tool history and search', () => {
     assert.deepEqual(((await searchJobs('rogue')).jobs as Array<{ id: string }>).map((j) => j.id), ['b']);
   });
 
-  it('finds today\'s cars right after a restart, even past the first 200 orders, and takes initials', async () => {
+  it('finds today\'s cars with a date filter (Shopmonkey\'s plain paging skips orders), and takes initials', async () => {
     process.env.SHOPMONKEY_API_KEY = 'k'; _resetRecent(); _setOrderList([]); // the 6-hourly scan hasn't run yet
-    const order = (n: number) => ({ id: `o${n}`, number: String(5000 + n), status: 'Estimate', generatedCustomerName: n === 264 ? 'Bobby D' : `Customer ${n}`, generatedVehicleName: n === 264 ? '2013 Honda CR-V' : '2015 Ford Focus', createdDate: '2026-12-22T01:19:34Z', updatedDate: '2026-12-22T01:21:40Z' });
+    const day = 86400_000, now = Date.now();
+    const order = (n: number) => ({ id: `o${n}`, number: String(5000 + n), status: 'Estimate', generatedCustomerName: n === 264 ? 'Bobby D' : `Customer ${n}`, generatedVehicleName: n === 264 ? '2007 Toyota Yaris' : '2015 Ford Focus',
+      createdDate: new Date(now - (n % 50) * day).toISOString(), updatedDate: new Date(now - (n % 50) * day - n * 1000).toISOString() });
     const all = Array.from({ length: 415 }, (_, i) => order(i));
     let calls = 0;
-    globalThis.fetch = (async (u: string | URL) => { calls++; const q = new URL(String(u)).searchParams; const skip = Number(q.get('skip')), limit = Number(q.get('limit'));
-      return new Response(JSON.stringify({ success: true, data: all.slice(skip, skip + limit) })); }) as typeof fetch;
-    assert.deepEqual(((await searchJobs('Bobby D crv')).jobs as Array<{ number: string }>).map((j) => j.number), ['5264']);
-    assert.equal(calls, 5, 'reads every page once');
-    assert.equal(((await searchJobs('Bobby X crv')).jobs as unknown[]).length, 0, 'an initial must start a word');
-    assert.equal(calls, 5, 'then answers from the 5-minute cache');
+    globalThis.fetch = (async (u: string | URL) => { calls++; const q = new URL(String(u)).searchParams;
+      const w = q.get('where') ? JSON.parse(q.get('where')!) : undefined, limit = Number(q.get('limit'));
+      const hit = w ? all.filter((o) => o.updatedDate >= w.updatedDate.gte && o.updatedDate < w.updatedDate.lt) : all;
+      return new Response(JSON.stringify({ success: true, data: hit.slice(0, limit) })); }) as typeof fetch;
+    assert.deepEqual(((await searchJobs('Bobby D yaris')).jobs as Array<{ number: string }>).map((j) => j.number), ['5264']);
+    const first = calls;
+    assert.ok(first >= 4 && first < 40, `a handful of filtered requests (${first})`);
+    assert.equal(((await searchJobs('Bobby X yaris')).jobs as unknown[]).length, 0, 'an initial must start a word');
+    assert.equal(calls, first, 'then answers from the cache');
+  });
+
+  it('falls back to plain pages when Shopmonkey ignores the filter', async () => {
+    process.env.SHOPMONKEY_API_KEY = 'k'; _resetRecent(); _setOrderList([]);
+    const all = Array.from({ length: 150 }, (_, i) => ({ id: `p${i}`, number: String(7000 + i), status: 'Estimate', generatedCustomerName: i === 120 ? 'Bobby D' : 'X', generatedVehicleName: 'Car', createdDate: '2020-01-01T00:00:00Z', updatedDate: '2020-01-02T00:00:00Z' }));
+    globalThis.fetch = (async (u: string | URL) => { const q = new URL(String(u)).searchParams; const skip = Number(q.get('skip') ?? 0);
+      return new Response(JSON.stringify({ success: true, data: all.slice(skip, skip + Number(q.get('limit'))) })); }) as typeof fetch;
+    assert.deepEqual(((await searchJobs('bobby')).jobs as Array<{ number: string }>).map((j) => j.number), ['7120']);
   });
 });

@@ -252,13 +252,13 @@ describe('existing estimates', () => {
     assert.match(estimates.editBlock({ status: 'Invoice', number: '4', paid: false, invoiceLockState: 'Locked' })!, /locked/);
   });
 
-  it('find_order_by_number uses the order search and returns services with line ids', async () => {
+  it('find_order_by_number asks Shopmonkey with a number filter and returns services with line ids', async () => {
     mock([
       d([{ id: 'o9', number: '5458', status: 'Estimate', customerId: 'c1', vehicleId: 'v1', totalCostCents: 50000 }]),
       d([{ id: 's1', name: 'Oil change', labors: [{ id: 'l1', name: 'Labour', hours: 0.5, rateCents: 18000 }], parts: [{ id: 'p1', name: '0W-20', quantity: 4.4 }] }]),
     ]);
     const r = JSON.parse((await estimates.handlers.find_order_by_number({ number: '#5458' }) as { content: Array<{ text: string }> }).content[0].text);
-    assert.equal(calls[0].method, 'POST'); assert.equal(calls[0].path, '/order/search');
+    assert.equal(calls[0].method, 'GET'); assert.equal(calls[0].path, '/order');
     assert.equal(r.found, true); assert.equal(r.orderId, 'o9'); assert.equal(r.canEdit, true);
     assert.equal(r.services[0].labor[0].id, 'l1'); assert.equal(r.services[0].parts[0].quantity, 4.4);
   });
