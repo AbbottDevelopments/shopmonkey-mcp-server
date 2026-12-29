@@ -15,7 +15,7 @@ import { _clear } from '../tech/shop.js';
 import { _setHistory } from '../tools/history.js';
 import { _resetKnowledge } from '../tools/knowledge.js';
 import { _resetLibrary } from '../tools/library.js';
-import { presign, stripLink, withLink } from '../tech/media.js';
+import { linkLabel, presign, stripLink, withLink } from '../tech/media.js';
 
 type Row = Record<string, any>;
 const MEDIA_ENV = ['MEDIA_ENDPOINT', 'MEDIA_BUCKET', 'MEDIA_REGION', 'MEDIA_KEY_ID', 'MEDIA_SECRET', 'MEDIA_PATH_STYLE'];
@@ -28,12 +28,21 @@ it('signs bucket links the way S3 checks them (AWS published example)', () => {
   for (const k of MEDIA_ENV) delete process.env[k];
 });
 
-it('keeps the tech’s words and the link apart in a note', () => {
+it('keeps the tech’s words and the labelled link apart in a note', () => {
   const url = 'https://tj.example/tech/m/AbCdEfGhIjKlMnOpQrStUv';
-  assert.equal(withLink('Pads at 2 mm', url), `Pads at 2 mm\n\nPhotos and video: ${url}`);
-  assert.equal(withLink(withLink('Pads at 2 mm', url), url), `Pads at 2 mm\n\nPhotos and video: ${url}`, 'never doubled');
-  assert.equal(stripLink(`Pads at 2 mm\n\nPhotos and video: ${url}`), 'Pads at 2 mm');
-  assert.equal(withLink('', url), `Photos and video: ${url}`);
+  assert.equal(linkLabel('Tires', 3, 0), 'See pictures of tires');
+  assert.equal(linkLabel('Front brakes', 0, 1), 'See video of front brakes');
+  assert.equal(linkLabel('Battery', 2, 1), 'See pictures and video of battery');
+  assert.equal(linkLabel('CV axles', 1, 0), 'See pictures of CV axles', 'acronyms keep their capitals');
+  assert.equal(withLink('Pads at 2 mm', url, 'See pictures of tires'), `Pads at 2 mm\n\nSee pictures of tires: ${url}`);
+  assert.equal(withLink(withLink('Pads at 2 mm', url, 'See pictures of tires'), url, 'See pictures and video of tires'), `Pads at 2 mm\n\nSee pictures and video of tires: ${url}`, 'never doubled, label updated');
+  assert.equal(stripLink(`Pads at 2 mm\n\nSee video of front brakes: ${url}`), 'Pads at 2 mm');
+  assert.equal(stripLink(`Tires have good tread. Photos and video: ${url}`), 'Tires have good tread.', 'links written the old way still come off');
+  assert.equal(stripLink(`Ok\n\n[See pictures of tires](${url})`), 'Ok');
+  assert.equal(stripLink(`Ok\n\n<a href="${url}">See pictures of tires</a>`), 'Ok');
+  process.env.MEDIA_LINK_STYLE = 'markdown';
+  assert.equal(withLink('', url, 'See pictures of tires'), `[See pictures of tires](${url})`);
+  delete process.env.MEDIA_LINK_STYLE;
 });
 
 describe('inspection photos and videos', () => {
@@ -88,7 +97,7 @@ describe('inspection photos and videos', () => {
     assert.equal(objects.get(`/tj-media/orders/${ID.open}/${vid}.mov`)?.body.length, 5000, 'video went to the bucket whole');
 
     const sm = f.inspections[0].items.find((x: Row) => x.id === item.id);
-    const m = String(sm.message).match(/^Pads at 2 mm\n\nPhotos and video: (http:\/\/127\.0\.0\.1:\d+\/tech\/m\/[A-Za-z0-9_-]{22})$/);
+    const m = String(sm.message).match(/^Pads at 2 mm\n\nSee pictures and video of (?:\S.*): (http:\/\/127\.0\.0\.1:\d+\/tech\/m\/[A-Za-z0-9_-]{22})$/);
     assert.ok(m, `Shopmonkey note carries the link: ${sm.message}`);
     const url = m[1];
 
@@ -97,12 +106,14 @@ describe('inspection photos and videos', () => {
     assert.equal(job.inspections[0].items[0].note, 'Pads at 2 mm');
     assert.deepEqual(job.photos.map((x: Row) => x.video), [false, true]);
     await send('/tech/api/item', { orderId: ID.open, inspectionId: ins.id, itemId: item.id, status: 'Red', note: 'Pads at 2 mm, rotor scored' });
-    assert.equal(sm.message, `Pads at 2 mm, rotor scored\n\nPhotos and video: ${url}`);
+    assert.match(sm.message, new RegExp(`^Pads at 2 mm, rotor scored\\n\\nSee pictures and video of .+: ${url}$`));
 
     // Anyone with the link sees the photos and video, with no sign-in and no customer details.
     const page = await f.real(url); const html = await page.text();
     assert.equal(page.status, 200);
     assert.match(html, /<video controls/); assert.match(html, /<img src="\/tech\/m\//);
+    assert.match(html, /<h1>[^<]+<\/h1><span class="chip bad">Failed<\/span>/, 'the item, its result and counts head the page');
+    assert.match(html, /Photo 1<\/b>/); assert.match(html, /Video 1<\/b>/); assert.match(html, /RO 1042/);
     assert.doesNotMatch(html, /Secretname|6045550199|secret\.test/);
     const file = await f.real(`${url}/${vid}`, { redirect: 'manual' });
     assert.equal(file.status, 302);

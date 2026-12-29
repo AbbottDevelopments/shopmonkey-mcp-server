@@ -73,12 +73,28 @@ export const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
 export const MAX_VIDEO = 500 * 1024 * 1024;
 
 /* ---- the link line in a Shopmonkey inspection note ---- */
+// It reads like "See pictures of tires: <link>". MEDIA_LINK_STYLE=markdown or html writes it as a real link,
+// for when Shopmonkey's note box is known to show those as links.
 export const LINK_LABEL = 'Photos and video:';
-const LINE = /\s*Photos and video: https?:\/\/\S+\/tech\/m\/[A-Za-z0-9_-]{16,}\s*$/;
+const URL_RE = String.raw`https?:\/\/\S+?\/tech\/m\/[A-Za-z0-9_-]{16,}`;
+const LINE = new RegExp(String.raw`\s*(?:(?:Photos and video:|See (?:pictures|video|pictures and video) of [^\n]*?:)\s*${URL_RE}|\[See [^\]\n]*\]\(${URL_RE}\)|<a href="${URL_RE}">[^<\n]*<\/a>)\s*$`);
 /** The tech's own words, without our link line. */
 export const stripLink = (message: string): string => message.replace(LINE, '').trimEnd();
-/** The note as Shopmonkey should keep it: the tech's words, then the link on its own line. */
-export const withLink = (note: string, url?: string): string => {
+
+/** "See pictures of tires" / "See video of front brakes" / "See pictures and video of the battery". */
+export function linkLabel(item: string, photos: number, videos: number): string {
+  const name = item.trim() || 'this item';
+  const first = name.split(/\s+/)[0];
+  const lower = /[A-Z].*[A-Z]|\d/.test(first) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+  const what = photos && videos ? 'pictures and video' : videos ? (videos > 1 ? 'videos' : 'video') : 'pictures';
+  return `See ${what === 'videos' ? 'video' : what} of ${lower}`;
+}
+
+/** The note as Shopmonkey should keep it: the tech's words, then the labelled link on its own line. */
+export const withLink = (note: string, url?: string, label = 'See pictures'): string => {
   const words = stripLink(note);
-  return url ? (words ? `${words}\n\n${LINK_LABEL} ${url}` : `${LINK_LABEL} ${url}`) : words;
+  if (!url) return words;
+  const style = process.env.MEDIA_LINK_STYLE;
+  const line = style === 'markdown' ? `[${label}](${url})` : style === 'html' ? `<a href="${url}">${label}</a>` : `${label}: ${url}`;
+  return words ? `${words}\n\n${line}` : line;
 };

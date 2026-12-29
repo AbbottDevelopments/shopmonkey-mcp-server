@@ -49,8 +49,9 @@ It is a proof of concept for TJ only; versions may be sold later.
 
 Shopmonkey won't take uploads from us, so tech photos and videos go to the Railway bucket `tj-inspection-media`
 (MEDIA_* variables reference it). Each inspection item gets one unguessable public link (`/tech/m/<token>`, no customer
-details) written at the end of its Shopmonkey note as "Photos and video: <link>"; the tech tool hides that line from
-the tech and puts it back on every save. Files are never deleted except when a tech deletes one.
+details) written at the end of its Shopmonkey note as "See pictures of <item>: <link>" (MEDIA_LINK_STYLE=markdown|html for a
+real link); the tech tool hides that line from the tech and puts it back on every save. The page shows that item first,
+then the rest of the job's photos grouped by item. Files are never deleted except when a tech deletes one.
 
 ## Daily goal board (`src/tech/goal.ts`, `public/goal.html`)
 
