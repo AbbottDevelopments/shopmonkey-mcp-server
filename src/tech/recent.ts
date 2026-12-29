@@ -6,23 +6,56 @@ import { orderListSnapshot, slimOrder, type SlimOrder } from '../tools/history.j
 import type { Row } from './shop.js';
 
 let fresh: { at: number; list: SlimOrder[] } = { at: 0, list: [] };
-async function newest(): Promise<SlimOrder[]> {
-  if (Date.now() - fresh.at < 5 * 60_000) return fresh.list;
-  // Shopmonkey sends orders in no set order, so the newest can be on any page: read them all
-  // (one page at a time, cached 5 minutes). The full scan behind the invoice index only refreshes every
-  // 6 hours and starts empty after a restart, so it can't be relied on for today's cars.
-  const list: SlimOrder[] = [];
+let refreshing: Promise<SlimOrder[]> | undefined;
+const DAYS = 60, CHUNK = 15 * 86400_000;
+
+/** Orders changed between two times, asked of Shopmonkey with a filter (its plain paging comes in no set order and
+ *  skips orders). A window that comes back full is split in half until every part fits in one page. */
+async function changedBetween(from: number, to: number, depth = 0): Promise<SlimOrder[] | undefined> {
+  const page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { where: JSON.stringify({ updatedDate: { gte: new Date(from).toISOString(), lt: new Date(to).toISOString() } }), limit: '100' });
+  if (!Array.isArray(page)) return undefined;
+  const inside = page.every((o) => { const t = Date.parse(String(o.updatedDate ?? '')); return t >= from && t < to; });
+  if (!inside) return undefined; // filter ignored: let the caller fall back
+  if (page.length < 100 || depth >= 8) return page.map(slimOrder);
+  const mid = from + Math.floor((to - from) / 2);
+  const [a, b] = [await changedBetween(from, mid, depth + 1), await changedBetween(mid, to, depth + 1)];
+  return a && b ? [...a, ...b] : undefined;
+}
+
+async function readRecent(): Promise<SlimOrder[]> {
+  const now = Date.now() + 60_000, list: SlimOrder[] = [];
+  const windows: [number, number][] = [];
+  for (let to = now; to > now - DAYS * 86400_000; to -= CHUNK) windows.push([to - CHUNK, to]);
+  let ok = true;
+  for (let i = 0; i < windows.length && ok; i += 3) {
+    const got = await Promise.all(windows.slice(i, i + 3).map(([f, t]) => changedBetween(f, t).catch(() => undefined)));
+    for (const g of got) { if (!g) { ok = false; break; } list.push(...g); }
+  }
+  if (ok) return list;
+  // Filter not available: read the plain pages (may miss a few).
+  const pages: SlimOrder[] = [];
   for (let skip = 0; skip < 5000; skip += 100) {
     let page: Row[];
     try { page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { limit: '100', skip: String(skip) }); } catch { break; }
     if (!Array.isArray(page)) break;
-    list.push(...page.map(slimOrder));
+    pages.push(...page.map(slimOrder));
     if (page.length < 100) break;
   }
-  fresh = { at: Date.now(), list };
-  return list;
+  return pages;
 }
-export function _resetRecent(): void { fresh = { at: 0, list: [] }; }
+
+/** The last 60 days of orders, at most 2 minutes old. After the first read, an old copy is answered straight away
+ *  while a fresh one is fetched in the background, so a tech never waits on Shopmonkey. */
+async function newest(): Promise<SlimOrder[]> {
+  const age = Date.now() - fresh.at;
+  if (age < 2 * 60_000) return fresh.list;
+  refreshing ??= readRecent().then((list) => { fresh = { at: Date.now(), list }; return list; }).finally(() => { refreshing = undefined; });
+  if (fresh.at && age < 6 * 3600_000) { refreshing.catch(() => undefined); return fresh.list; }
+  return refreshing;
+}
+export function _resetRecent(): void { fresh = { at: 0, list: [] }; refreshing = undefined; }
+/** Read the newest orders now (after an estimate is made, so the tech tool finds it straight away). */
+export function refreshRecent(): void { refreshing ??= readRecent().then((list) => { fresh = { at: Date.now(), list }; return list; }).finally(() => { refreshing = undefined; }); refreshing.catch(() => undefined); }
 
 async function allOrders(): Promise<SlimOrder[]> {
   const byId = new Map<string, SlimOrder>();

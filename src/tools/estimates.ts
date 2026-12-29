@@ -450,6 +450,11 @@ export async function findOrderByNumber(numberIn: string): Promise<Row | undefin
   if (known) {
     try { const o = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(known)}`); if (String(o.number) === n) return o; } catch { /* look it up */ }
   }
+  // Shopmonkey honours a `where` filter on GET /order (the number is stored as text, sometimes as a number).
+  for (const num of [n, Number(n)]) {
+    if (typeof num === 'number' && !Number.isFinite(num)) continue;
+    try { const hit = match(await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { where: JSON.stringify({ number: num }), limit: '5' })); if (hit) return hit; } catch { /* try the next way */ }
+  }
   try { const hit = match(await shopmonkeyRequest<Row[]>('POST', '/order/search', { where: { number: n }, limit: 5 } as Row)); if (hit) return hit; } catch { /* not supported */ }
   try { const hit = match(await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { number: n, limit: '5' })); if (hit) return hit; } catch { /* not supported */ }
   // Estimates the estimator saved itself are in the library.
