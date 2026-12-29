@@ -11,7 +11,7 @@ import { recallsFor } from './recalls.js';
 import { addPhoto, addStored, linkByToken, linkFor, linkUrl, load, photosFor, readPhoto, removePhoto, save, setLink, type Photo } from './store.js';
 import { MAX_VIDEO, VIDEO_TYPES, deleteObject, keyFor, mediaOrigin, mediaReady, newToken, presign, putObject } from './media.js';
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
-import { retry, showJob, sortSpeech, syncFindings } from './price.js';
+import { customerName, retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
 import { guideFor } from './guide.js';
 import { modelFor } from './model3d.js';
@@ -101,6 +101,15 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (route === 'bay' && get) {
         const photos = Object.values(s.photos);
         const recent = all.filter((f) => !f.done || Date.now() - f.at < 14 * 86400_000).sort((a, b) => b.at - a.at).slice(0, 300);
+        // Findings saved before customer names were kept: look the name up once per order (3 at a time) and keep it.
+        const missing = [...new Set(recent.filter((f) => f.customer === undefined).map((f) => f.orderId))];
+        for (let i = 0; i < missing.length; i += 3) {
+          await Promise.all(missing.slice(i, i + 3).map(async (oid) => {
+            const name = await getOrder(oid).then(customerName).catch(() => undefined);
+            if (name !== undefined) for (const f of all) if (f.orderId === oid) f.customer = name;
+          }));
+        }
+        if (missing.length) await save();
         return json(res, 200, { admin: boss.admin, findings: recent.map((f) => ({ ...f, photos: photos.filter((x) => x.itemId === f.itemId).map((x) => x.id) })) });
       }
       const b = await body(req);

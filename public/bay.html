@@ -29,6 +29,7 @@ button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .f .act{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-variant-numeric:tabular-nums}
 .pics{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.pics img{width:92px;height:92px;object-fit:cover;border-radius:10px;display:block}
 @media(max-width:560px){.f{grid-template-columns:56px minmax(0,1fr)}.f .act{grid-column:2;align-items:flex-start}}
+.cust{font-weight:600;margin-top:2px}
 </style>
 </head>
 <body>
@@ -53,7 +54,7 @@ async function draw(force) {
   const groups = new Map(); for (const f of d.findings) { if (!groups.has(f.orderId)) groups.set(f.orderId, []); groups.get(f.orderId).push(f); }
   const els = [...groups.values()].sort((a, b) => a.every((f) => f.done) - b.every((f) => f.done)).map((fs) => {
     const done = fs.every((f) => f.done), o = fs[0], shown = new Set();
-    const box = h("section", "order" + (done ? " done" : ""), h("div", "top", h("div", "", h("h2", "", `RO ${o.number}, ${o.vehicle}`), h("div", "soft", `${o.tech}, ${new Date(o.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`)),
+    const box = h("section", "order" + (done ? " done" : ""), h("div", "top", h("div", "", h("h2", "", `RO ${o.number}, ${o.vehicle}`), o.customer && h("div", "cust", o.customer), h("div", "soft", `${o.tech}, ${new Date(o.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`)),
       done || fs.some((f) => f.state === "waiting" || f.state === "pricing") ? "" : act("Mark done", false, () => api("bay/done", { orderId: o.orderId }))));
     for (const f of fs) {
       const right = h("div", "act"), jobs = f.jobs || [], what = h("div", "");

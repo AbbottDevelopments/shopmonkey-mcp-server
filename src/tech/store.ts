@@ -6,7 +6,7 @@ import path from 'node:path';
 export type FindingState = 'waiting' | 'pricing' | 'added' | 'already' | 'blocked' | 'failed';
 export interface Job { serviceId: string; name: string; dollars?: number; hidden?: boolean; partial?: boolean; basis?: string }
 export interface Finding {
-  key: string; orderId: string; number: string; vehicle: string; inspectionId: string; itemId: string; item: string;
+  key: string; orderId: string; number: string; vehicle: string; customer?: string; inspectionId: string; itemId: string; item: string;
   status: 'Yellow' | 'Red'; note: string; tech: string; at: number; runAt: number; state: FindingState;
   detail?: string; done?: boolean;
   jobs?: Job[];        // what has been added to the estimate for this item, over time

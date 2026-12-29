@@ -8,6 +8,12 @@ import { rebaseline } from '../tools/library.js';
 import { editBlock } from '../tools/estimates.js';
 import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from '../client.js';
 import { load, save, type Finding, type Job } from './store.js';
+
+/** The customer's full name as the office knows it (company name for fleet accounts). */
+export function customerName(o: Row): string {
+  const c = (o.customer ?? {}) as Row;
+  return String(o.generatedCustomerName ?? '').trim() || [c.firstName, c.lastName].filter(Boolean).join(' ').trim() || String(c.companyName ?? '').trim();
+}
 import { fail, freshOrder, inOrder, type Row } from './shop.js';
 
 const DELAY = () => Number(process.env.TECH_PRICE_DELAY_MS ?? 60_000); // time to undo a wrong tap
@@ -47,7 +53,7 @@ export async function syncFindings(order: Row, inspection: Row, tech: string): P
     if (f && f.note === note && f.status === i.status && !f.reverted) continue;
     const again = f && !f.jobs?.length ? undefined : f?.jobs;
     s.findings[key] = {
-      key, orderId: String(order.id), number: String(order.number), vehicle: String(order.generatedVehicleName ?? ''), inspectionId: String(inspection.id), itemId: String(i.id),
+      key, orderId: String(order.id), number: String(order.number), vehicle: String(order.generatedVehicleName ?? ''), customer: customerName(order), inspectionId: String(inspection.id), itemId: String(i.id),
       item: String(i.name), status: i.status, note, tech, at: Date.now(), runAt: Date.now() + DELAY(), state: 'waiting', ...(again ? { jobs: again } : {}),
     };
     changed = true;
