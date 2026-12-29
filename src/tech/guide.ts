@@ -10,6 +10,7 @@ import path from 'node:path';
 import { runTool } from '../registry.js';
 import { decodeVin } from '../tools/vin.js';
 import { fail, type Row } from './shop.js';
+import { BG_SOURCE, bgBrief, bgProcedure, isBgFuelJob } from './bg.js';
 
 const file = () => path.join(process.env.DATA_DIR || './data', 'guides.json');
 let cache: Record<string, Row> | undefined;
@@ -99,7 +100,7 @@ export function parseGuide(text: string): Row {
 // Numbers that are specs: torque, angle, capacity, pressure, viscosity. Socket sizes (mm) are left alone.
 const SPEC_NUM = /\b\d+(?:[.,]\d+)?(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?\s*(?:N[·.\s-]?m\b|Nm\b|kgf[·.\s-]?m|ft[\s.·-]*lbs?\b|lbs?[\s.·-]*ft\b|in[\s.·-]*lbs?\b|lbs?[\s.·-]*in\b|qts?\b|quarts?\b|litres?\b|liters?\b|L\b|ml\b|oz\b|psi\b|kPa\b|bar\b|°|degrees?\b)|\b[05]?\d{1,2}W-?\d{2}\b/gi;
 export const scrubSpecs = (t: string): string => t.replace(SPEC_NUM, '(see spec)').replace(/(\(see spec\)[\s,+]*)+/g, '(see spec) ');
-const SHOP_SOURCES: Record<string, string> = { 'shop:fluids': 'Shop data: fluid specs (Open Labor Project)', 'shop:labor': 'Shop data: Open Labor Project', 'shop:invoices': "Shop data: this shop's past invoices" };
+const SHOP_SOURCES: Record<string, string> = { [BG_SOURCE]: 'BG Products: official Platinum fuel service instructions', 'shop:fluids': 'Shop data: fluid specs (Open Labor Project)', 'shop:labor': 'Shop data: Open Labor Project', 'shop:invoices': "Shop data: this shop's past invoices" };
 const normUrl = (u: string) => u.trim().replace(/^(https?:\/\/)www\./i, '$1').replace(/#.*$/, '').replace(/[?&](utm_[^=]+|fbclid)=[^&]*/g, '').replace(/\/+$/, '').toLowerCase();
 const hostOf = (u: string) => { if (u.startsWith('shop:')) return 'shop'; try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 /**
@@ -116,7 +117,8 @@ export function checkSpecs(g: Row, seen: Set<string>, shopKeys: Set<string>): Ro
   const specs = ((g.specs ?? []) as Row[]).map((x) => {
     const real = realSources(x.sources);
     const sites = new Set(real.map((q) => hostOf(q.url)).filter(Boolean));
-    const confirmed = sites.size >= 2 && !x.conflict && Boolean(String(x.value).trim());
+    // BG's own instructions are the authority for BG's own service (run times, RPM, adaptors).
+    const confirmed = (sites.size >= 2 || real.some((q) => q.url === BG_SOURCE)) && !x.conflict && Boolean(String(x.value).trim());
     return { ...x, sources: real, siteCount: sites.size, confirmed, value: confirmed ? x.value : "" } as Row;
   });
   const byId = new Map(specs.map((x) => [String(x.id), x]));
@@ -200,7 +202,8 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
   const all = await load();
   let engine = '';
   if (input.vin) { try { const d = await decodeVin(input.vin); if (d.valid) engine = String(d.engine ?? ''); } catch { /* ok */ } }
-  const key = guideKey(input.vehicle, engine, job);
+  const bg = isBgFuelJob(job);
+  const key = guideKey(input.vehicle, engine, job) + (bg ? '|bg1' : '');
   if (!input.fresh && all[key]) return { ...all[key], key, cached: true };
   const running = pending.get(key);
   if (running) return running;
@@ -208,6 +211,11 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
     const base = await facts(input.vehicle, input.vin, job);
     const shopKeys = new Set<string>([base.fluidSpecs ? 'shop:fluids' : '', base.laborGuide ? 'shop:labor' : '', base.pastJobs ? 'shop:invoices' : ''].filter(Boolean));
     const messages: Row[] = [{ role: 'user', content: `Vehicle: ${input.vehicle}${engine ? ` (${engine})` : ''}${input.vin ? `, VIN ${input.vin}` : ''}\nJob: ${job}${input.note ? `\nAdvisor's note on the job: ${input.note.slice(0, 500)}` : ''}\n\nShop data (JSON):\n${JSON.stringify(base).slice(0, 12_000)}` }];
+    if (bg) {
+      const r = await bgProcedure(input.vehicle, engine);
+      (messages[0] as Row).content += bgBrief(r);
+      if (r.found) shopKeys.add(BG_SOURCE);
+    }
     const banked = await bankedSpecs(input.vehicle, engine);
     const seen = new Set<string>(banked.flatMap((x) => ((x.sources ?? []) as Row[]).map((q) => normUrl(String(q.url)))));
     if (banked.length) (messages[0] as Row).content += `\n\nAlready confirmed for this vehicle (JSON):\n${JSON.stringify(banked.map((x) => ({ item: x.item, kind: x.kind, value: x.value, sources: x.sources }))).slice(0, 8000)}`;
