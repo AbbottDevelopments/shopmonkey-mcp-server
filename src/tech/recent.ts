@@ -8,12 +8,16 @@ import type { Row } from './shop.js';
 let fresh: { at: number; list: SlimOrder[] } = { at: 0, list: [] };
 async function newest(): Promise<SlimOrder[]> {
   if (Date.now() - fresh.at < 5 * 60_000) return fresh.list;
+  // Shopmonkey sends orders in no set order, so the newest can be on any page: read them all
+  // (one page at a time, cached 5 minutes). The full scan behind the invoice index only refreshes every
+  // 6 hours and starts empty after a restart, so it can't be relied on for today's cars.
   const list: SlimOrder[] = [];
-  for (const skip of [0, 100]) {
-    try {
-      const page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { limit: '100', skip: String(skip) });
-      if (Array.isArray(page)) list.push(...page.map(slimOrder));
-    } catch { break; }
+  for (let skip = 0; skip < 5000; skip += 100) {
+    let page: Row[];
+    try { page = await shopmonkeyRequest<Row[]>('GET', '/order', undefined, { limit: '100', skip: String(skip) }); } catch { break; }
+    if (!Array.isArray(page)) break;
+    list.push(...page.map(slimOrder));
+    if (page.length < 100) break;
   }
   fresh = { at: Date.now(), list };
   return list;
@@ -65,9 +69,11 @@ export async function recentJobs(weeksBack: number, now = new Date()): Promise<R
 
 /** Find jobs by customer name, vehicle (e.g. "civic", "2017 rogue") or RO number; every word must match. */
 export async function searchJobs(q: string): Promise<Row> {
-  const words = q.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter((w) => w.length > 1 || /\d/.test(w)).slice(0, 6);
-  if (!words.length) return { jobs: [] };
-  const list = (await allOrders()).filter((o) => { const hay = `${o.number} ${o.customer} ${o.vehicle}`.toLowerCase().replace(/[^a-z0-9 ]/g, ''); return words.every((w) => hay.includes(w)); })
+  const words = q.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!words.some((w) => w.length > 1 || /\d/.test(w))) return { jobs: [] };
+  // A single letter is an initial ("Bobby D"): it must start a word. Longer words can match anywhere.
+  const fits = (hay: string, w: string) => (w.length === 1 && !/\d/.test(w) ? hay.split(' ').some((x) => x.startsWith(w)) : hay.includes(w));
+  const list = (await allOrders()).filter((o) => { const hay = `${o.number} ${o.customer} ${o.vehicle}`.toLowerCase().replace(/[^a-z0-9 ]/g, ''); return words.every((w) => fits(hay, w)); })
     .sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 40);
   return { jobs: list.map(out) };
 }
