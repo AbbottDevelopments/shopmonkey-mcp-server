@@ -8,9 +8,7 @@ dist/
 .env
 .env.local
 
-# BMAD framework
-_bmad/
-_bmad-output/
+# Local tooling
 .claude/
 .cursor/
 
