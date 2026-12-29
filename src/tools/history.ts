@@ -49,7 +49,7 @@ type State = 'empty' | 'building' | 'ready' | 'error';
 
 // Per-order cache kept on the volume: an order whose updatedDate hasn't changed is not read again,
 // so a restart or refresh costs a few list calls instead of ~1,400 service reads.
-type CachedOrder = { u: string; n?: string; jobs: PastJob[]; parts: PriceLine[] };
+type CachedOrder = { /** Our copy, for when a scan skips it. */ o?: Row; u: string; n?: string; jobs: PastJob[]; parts: PriceLine[] };
 let orderCache = new Map<string, CachedOrder>();
 const cacheFile = () => (process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'history-cache.json') : '');
 async function saveCache(): Promise<void> {
@@ -100,6 +100,7 @@ const MAX_PASSES = 8;
 const BATCH = 3;          // Shopmonkey rate-limits hard (429s at 25 at once); stay gentle so estimates stay fast
 const BATCH_GAP_MS = 400;
 const REFRESH_MS = 6 * 60 * 60 * 1000;
+const SOON_MS = 30 * 60 * 1000; // while scans still turn up orders we hadn't seen
 
 const cents = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const dollars = (c: number) => Math.round(c) / 100;
@@ -235,21 +236,31 @@ export async function fetchAllOrders(onProgress?: (unique: number, pass: number)
 }
 
 /**
- * Orders known from earlier scans that this scan skipped, read one by one, so an order once seen is never lost.
- * How much of what was known came back also tells roughly how many orders nobody has seen yet (capture and recapture).
+ * Orders known from earlier scans that this scan skipped, so an order once seen is never lost. An invoice that was paid
+ * a while ago comes from our own copy; the rest are read again one by one.
  */
-export async function recoverMissed(known: string[], scanned: Row[]): Promise<{ orders: Row[]; unread: string[]; maybeMissing: number | null }> {
-  const ids = new Set(scanned.map((o) => String(o.id))), missed = known.filter((id) => !ids.has(id));
-  const live = scanned.filter((o) => o.deleted !== true).length, both = known.length - missed.length;
-  const orders: Row[] = [], unread: string[] = [];
-  for (let i = 0; i < missed.length; i += BATCH) {
-    await Promise.all(missed.slice(i, i + BATCH).map(async (id) => {
+const COPY = [...MONEY, 'number', 'generatedCustomerName', 'generatedVehicleName', 'createdDate', 'updatedDate', 'totalLaborHours'];
+const copyOf = (o: Row): Row => Object.fromEntries(COPY.map((k) => [k, o[k]]));
+export async function recoverMissed(known: Map<string, { o?: Row }>, scanned: Row[]): Promise<{ orders: Row[]; unread: string[]; read: number }> {
+  const ids = new Set(scanned.map((o) => String(o.id))), orders: Row[] = [], unread: string[] = [], ask: string[] = [];
+  for (const [id, c] of known) {
+    if (ids.has(id)) continue;
+    if (c.o && c.o.status === 'Invoice' && c.o.paid === true && Date.now() - Date.parse(String(c.o.invoicedDate)) > 14 * 86400_000) orders.push(c.o); else ask.push(id);
+  }
+  for (let i = 0; i < ask.length; i += BATCH) {
+    await Promise.all(ask.slice(i, i + BATCH).map(async (id) => {
       try { const o = await shopmonkeyRequest<Row>('GET', `/order/${sanitizePathParam(id)}`); if (o?.id !== undefined) orders.push(o); }
       catch (e) { if (!/\b404\b|not.?found/i.test((e as Error).message)) unread.push(id); } // gone from the shop is fine; anything else is tried again next time
     }));
-    if (i + BATCH < missed.length) await sleepMs(BATCH_GAP_MS);
+    if (i + BATCH < ask.length) await sleepMs(BATCH_GAP_MS);
   }
-  return { orders, unread, maybeMissing: both ? Math.max(0, Math.round(known.length * live / both - (live + missed.length))) + unread.length : null };
+  return { orders, unread, read: ask.length };
+}
+
+/** Order numbers run on, so a gap is an order we haven't seen (or one that was deleted). A big jump is a renumbering, not a gap. */
+export function numberGaps(orders: Row[]): number {
+  const n = [...new Set(orders.map((o) => Number(o.number)).filter((x) => Number.isInteger(x) && x > 0))].sort((a, b) => a - b);
+  return n.reduce((gaps, x, i) => { const jump = i ? x - n[i - 1] - 1 : 0; return gaps + (jump <= 50 ? jump : 0); }, 0);
 }
 
 /** Rebuild the index from every invoice. Safe to call while a build runs (it is ignored). */
@@ -262,11 +273,15 @@ export async function buildHistoryIndex(): Promise<void> {
   const jobs: PastJob[] = [];
   try {
     const { orders, passes } = await fetchAllOrders((unique, pass) => { index.ordersSeen = unique; index.pass = pass; });
-    const again = await recoverMissed([...orderCache.keys()], orders);
+    const known = new Map(orderCache), again = await recoverMissed(known, orders), young = Date.now() - 2 * 86400_000;
     orders.push(...again.orders);
-    process.stdout.write(`orders ${JSON.stringify({ all: orders.length, skippedByTheScan: again.orders.length, unread: again.unread.length, maybeMissing: again.maybeMissing })}\n`);
+    // Once a whole scan turns up nothing old that we hadn't seen, what gaps are left are deleted orders.
+    const found = orders.filter((o) => !known.has(String(o.id)) && o.deleted !== true && !(Date.parse(String(o.createdDate)) > young)).length;
+    const settled = known.size > 0 && found <= 1 && !again.unread.length, gaps = numberGaps(orders);
+    scanAgain = !settled;
+    process.stdout.write(`orders ${JSON.stringify({ all: orders.length, skippedByTheScan: again.orders.length, readAgain: again.read, unread: again.unread.length, newlyFound: found, gaps, settled })}\n`);
     for (const o of orders) if (o.number !== undefined && o.id !== undefined) orderNumbers.set(String(o.number), String(o.id));
-    setOrderList(orders); setInvoiceMoney(orders, again.maybeMissing);
+    setOrderList(orders); setInvoiceMoney(orders, settled ? 0 : gaps);
     index.ordersSeen = orders.length;
     index.passes = passes;
     // Jobs come from invoices only; supplier prices come from every order (estimates and repair orders
@@ -279,7 +294,7 @@ export async function buildHistoryIndex(): Promise<void> {
     for (const id of again.unread) { const c = orderCache.get(id)!; fresh.set(id, c); jobs.push(...c.jobs); parts.push(...c.parts); }
     for (const o of live) {
       const c = orderCache.get(String(o.id));
-      if (c && c.u === String(o.updatedDate ?? '')) { fresh.set(String(o.id), c); jobs.push(...c.jobs); parts.push(...c.parts); }
+      if (c && c.u === String(o.updatedDate ?? '')) { c.o = copyOf(o); fresh.set(String(o.id), c); jobs.push(...c.jobs); parts.push(...c.parts); }
       else toRead.push(o);
     }
     index.invoicesDone = live.length - toRead.length;
@@ -290,7 +305,7 @@ export async function buildHistoryIndex(): Promise<void> {
           const svcs = await shopmonkeyRequest<Row[]>('GET', `/order/${sanitizePathParam(String(o.id))}/service`);
           const list = Array.isArray(svcs) ? svcs : [];
           const r: CachedOrder = {
-            u: String(o.updatedDate ?? ''), n: o.number !== undefined ? String(o.number) : undefined,
+            u: String(o.updatedDate ?? ''), o: copyOf(o), n: o.number !== undefined ? String(o.number) : undefined,
             jobs: o.status === 'Invoice' ? list.map((s) => toPastJob(o, s)).filter((j): j is PastJob => !!j) : [],
             parts: list.flatMap((s) => toPriceLines(o, s)),
           };
@@ -324,6 +339,7 @@ export async function buildHistoryIndex(): Promise<void> {
   }
 }
 
+let scanAgain = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Load the saved per-order cache so searches work right after a restart. */
 function loadCache(): void {
@@ -343,8 +359,9 @@ function loadCache(): void {
 export function startHistoryIndex(): void {
   if (process.env.HISTORY_INDEX === 'off' || timer) return;
   loadCache();
-  void buildHistoryIndex();
-  timer = setInterval(() => void buildHistoryIndex(), REFRESH_MS);
+  const run = () => void buildHistoryIndex().then(() => { if (scanAgain) { scanAgain = false; setTimeout(run, SOON_MS).unref?.(); } });
+  run();
+  timer = setInterval(run, REFRESH_MS);
   timer.unref?.();
 }
 
