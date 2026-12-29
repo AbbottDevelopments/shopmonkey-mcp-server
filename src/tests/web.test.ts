@@ -216,3 +216,18 @@ describe('web routes', () => {
     assert.match((await r.json()).error, /ANTHROPIC_API_KEY/);
   });
 });
+
+// Voice in the estimator: what gets read out loud leaves out tables, links and formatting, and stays short.
+import { readFileSync as readPage } from 'node:fs';
+import { test as voiceTest } from 'node:test';
+import assertVoice from 'node:assert/strict';
+voiceTest('estimator reads replies aloud without tables, links or formatting', () => {
+  const html = readPage(new URL('../../public/app.html', import.meta.url), 'utf8');
+  assertVoice.match(html, /id="mic"/); assertVoice.match(html, /id="handsfree"/);
+  const src = html.slice(html.indexOf('function speakable('), html.indexOf('function speak(text'));
+  const speakable = new Function(src + '; return speakable;')() as (t: string) => string;
+  const said = speakable('Estimate #5463 is saved.\n\n| Line | Price |\n|---|---|\n| Labour | $774.00 |\n\nTotal **$1,511.34** with tax. [Open it](https://app.shopmonkey.cloud/x)');
+  assertVoice.equal(said, 'Estimate 5463 is saved. Total $1,511.34 with tax.');
+  const long = speakable('This is a sentence about the job. '.repeat(40));
+  assertVoice.ok(long.length < 700 && long.endsWith('The rest is on the screen.'));
+});

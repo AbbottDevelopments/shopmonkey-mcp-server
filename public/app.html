@@ -82,7 +82,10 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .yes{background:var(--acc);color:#0c0d0f;border-color:var(--acc);font-weight:600}
 #f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;padding:12px max(16px,calc((100% - 760px)/2)) 18px}
 #f textarea{resize:none;min-height:48px;max-height:180px;border-radius:12px}
-#f .btns{display:flex;gap:6px}
+#f .btns{display:flex;gap:6px;flex-wrap:wrap}
+#mic.live{background:var(--bad);border-color:var(--bad);color:#0c0d0f;font-weight:600}
+#handsfree[aria-pressed=true]{color:var(--ok);border-color:var(--ok)}
+.heard{font-size:13px;color:var(--soft);padding:0 max(16px,calc((100% - 760px)/2))}
 #stop{display:none}.busy #stop{display:inline-block}.busy .send{display:none}
 </style>
 <style>
@@ -223,6 +226,8 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
       <button id="vinbtn" class="ghost" type="button" title="Read a VIN from a photo of the VIN plate, door sticker or registration">VIN</button>
       <input type="file" id="vinfile" hidden accept="image/*" capture="environment">
       <button id="clear" class="ghost" type="button" title="Start a new conversation">New</button>
+      <button id="handsfree" class="ghost" type="button" aria-pressed="false" hidden title="Hands-free: it sends when you stop talking, reads the answer out loud, then listens again">Hands-free</button>
+      <button id="mic" type="button" aria-pressed="false" hidden title="Talk instead of typing">🎤 Talk</button>
       <button class="send primary" type="submit">Send</button>
       <button id="stop" type="button">Stop</button>
     </div>
@@ -540,9 +545,9 @@ async function send(text) {
         const data = JSON.parse(raw);
         if (ev === "start") { cid = data.conversationId; persist(); }
         else if (ev === "activity") { work.step(data.label, ev); if (data.state === "fail") work.set("Hit a snag, working around it…"); else work.set(friendly(data.label)); }
-        else if (ev === "approval") { work.step("", ev); approvalCard(data, thinking); work.set("Waiting for you to approve…"); }
+        else if (ev === "approval") { work.step("", ev); approvalCard(data, thinking); work.set("Waiting for you to approve…"); speak("I need you to approve something on the screen.", false); }
         else if (ev === "estimate") refreshStatus();
-        else if (ev === "reply") { work.stop(true); addMsg("bot", data.text, data.sources); replied = true; }
+        else if (ev === "reply") { work.stop(true); addMsg("bot", data.text, data.sources); replied = true; speak(data.text); }
         else if (ev === "error") { work.stop(); note(data.message); replied = true; }
       }
     }
@@ -552,10 +557,72 @@ async function send(text) {
     note(err.name === "AbortError" ? "Stopped." : err instanceof TypeError ? "Lost the connection to the server (it may be restarting for an update). Wait 30 seconds and send your message again; the conversation is kept." : err.message);
   } finally { document.body.classList.remove("busy"); ctl = null; box.focus(); }
 }
-form.addEventListener("submit", (e) => { e.preventDefault(); const t = box.value; box.value = ""; box.style.height = "auto"; send(t); });
+form.addEventListener("submit", (e) => { e.preventDefault(); stopTalk(false); window.speechSynthesis?.cancel(); const t = box.value; box.value = ""; box.style.height = "auto"; send(t); });
+
+/* ---- voice: advisors can talk to the estimator instead of typing ----
+   Tap Talk, speak, tap again to send. Hands-free: it sends after a short pause, reads the answer
+   out loud, then listens again. Uses the browser's own speech (Chrome, Edge, Safari). */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn = $("mic"), freeBtn = $("handsfree");
+let rec = null, listening = false, quiet = null, handsFree = false;
+try { handsFree = localStorage.getItem("tj-handsfree") === "1"; } catch {}
+function drawMic() {
+  micBtn.classList.toggle("live", listening);
+  micBtn.setAttribute("aria-pressed", String(listening));
+  micBtn.textContent = listening ? (handsFree ? "Listening…" : "Tap to send") : "🎤 Talk";
+  freeBtn.setAttribute("aria-pressed", String(handsFree));
+}
+function listen() {
+  if (!SR || listening || document.body.classList.contains("busy")) return;
+  window.speechSynthesis?.cancel();
+  rec = new SR(); rec.lang = "en-CA"; rec.continuous = true; rec.interimResults = true;
+  const base = box.value.trim() ? box.value.trimEnd() + " " : ""; let heard = "";
+  rec.onresult = (e) => {
+    let now = "";
+    for (let n = e.resultIndex; n < e.results.length; n++) { const t = e.results[n][0].transcript; if (e.results[n].isFinal) heard += t; else now += t; }
+    box.value = base + heard + now; box.dispatchEvent(new Event("input"));
+    if (handsFree) { clearTimeout(quiet); quiet = setTimeout(() => stopTalk(true), 2200); }
+  };
+  rec.onerror = (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
+    note(e.error === "not-allowed" || e.error === "service-not-allowed" ? "The microphone is blocked. Allow the microphone for this site in the browser, then tap Talk again." : "Listening stopped. Tap Talk to go on.");
+    listening = false; drawMic();
+  };
+  rec.onend = () => { if (listening) { try { rec.start(); return; } catch {} } listening = false; drawMic(); };
+  try { rec.start(); listening = true; } catch { listening = false; }
+  drawMic();
+}
+function stopTalk(sendIt) {
+  clearTimeout(quiet);
+  if (!listening) return;
+  listening = false; try { rec.stop(); } catch {}
+  drawMic();
+  if (sendIt && box.value.trim()) form.requestSubmit();
+}
+/** What to read out: the words, not tables, links or formatting; long answers are cut short. */
+function speakable(t) {
+  let s = String(t).replace(/```[\s\S]*?```/g, " ").split("\n").filter((l) => !/^\s*\|/.test(l) && !/^\s*[-=]{3,}\s*$/.test(l)).join("\n")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "").replace(/https?:\/\/\S+/g, "").replace(/[*_#>`~]/g, "").replace(/\s*\n+\s*/g, ". ").replace(/\.\s*\./g, ".").replace(/\s{2,}/g, " ").trim();
+  if (s.length > 600) { const cut = s.slice(0, 600); s = cut.slice(0, Math.max(cut.lastIndexOf(". "), 300) + 1) + " The rest is on the screen."; }
+  return s;
+}
+function speak(text, thenListen = true) {
+  if (!handsFree || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(speakable(text)); u.lang = "en-CA"; u.rate = 1.05;
+  u.onend = () => { if (thenListen && handsFree && !document.querySelector(".approve:not(.done)")) listen(); };
+  window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+}
+if (SR) {
+  micBtn.hidden = false; freeBtn.hidden = false; drawMic();
+  micBtn.addEventListener("click", () => (listening ? stopTalk(true) : listen()));
+  freeBtn.addEventListener("click", () => {
+    handsFree = !handsFree; try { localStorage.setItem("tj-handsfree", handsFree ? "1" : "0"); } catch {}
+    drawMic(); if (handsFree) listen(); else { stopTalk(false); window.speechSynthesis?.cancel(); }
+  });
+}
 box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 box.addEventListener("input", () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 180) + "px"; });
-$("stop").addEventListener("click", () => ctl?.abort());
+$("stop").addEventListener("click", () => { ctl?.abort(); window.speechSynthesis?.cancel(); });
 $("clear").addEventListener("click", async () => {
   ctl?.abort(); if (cid) { try { await api("/api/new", { conversationId: cid }); } catch {} }
   cid = null; view = []; persist(); log.textContent = ""; acts.clear(); log.append(startScreen.cloneNode(true));
