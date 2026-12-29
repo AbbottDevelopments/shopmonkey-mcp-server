@@ -40,7 +40,9 @@ It is a proof of concept for TJ only; versions may be sold later.
   the part library variants in `public/tech.html` (`partLib`) and `LIB_VARIANTS` in `src/tech/model3d.ts`.
   Default style is line drawing; style changes need the model key version bumped (`cad4|` in `src/tech/routes.ts`).
 - BG Platinum fuel service jobs (BG tool: fuel service, induction, carbon clean) follow BG's own page for the engine from
-  https://www.bgprod.com/reference/platref/ (`src/tech/bg.ts`); no matching page means no invented BG steps.
+  https://www.bgprod.com/reference/platref/ (`src/tech/bg.ts`); no matching page means no invented BG steps. BG's site blocks
+  our server, so with Jo's OK (Dec 29) the guide maker opens BG's pages via Anthropic's web fetch (bgprod.com only).
+  Techs get a button to BG's page (the one exception to hiding sources).
 - Wiring viewer shows a labelled DEMO until a licensed source is connected (`src/tech/wiring.ts` provider slot).
 - Don't integrate unlicensed manual sources (Operation CHARM / charm.li, lemon-manuals). ALLDATA's API is too
   expensive; the shop has a normal ALLDATA subscription (no scraping or logging in for them).
