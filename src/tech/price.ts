@@ -179,7 +179,8 @@ HOW
     alreadyOnOrder: services.map((x) => x.name), findings: list.map((f) => ({ itemId: f.itemId, item: f.item, result: f.status === 'Red' ? 'failed' : 'needs attention soon', technicianNote: f.note })),
   }) }];
   for (let round = 0; round < 8; round++) {
-    const r = await claude({ system, tools, messages }); // newer models refuse a forced tool_choice
+    // Each round sends the research so far again, so it is read back from the cache.
+    const r = await claude({ system, tools, messages, cache_control: { type: 'ephemeral' } }); // newer models refuse a forced tool_choice
     const content = rows(r.content);
     messages.push({ role: 'assistant', content });
     const done = content.find((b) => b.type === 'tool_use' && b.name === 'submit_jobs');
