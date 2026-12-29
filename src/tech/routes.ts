@@ -9,8 +9,8 @@ import * as goal from './goal.js';
 import { wiringFor } from './wiring.js';
 import { recallsFor } from './recalls.js';
 import { addPhoto, addStored, linkByToken, linkFor, linkUrl, load, photosFor, readPhoto, removePhoto, save, setLink, type Photo } from './store.js';
-import { MAX_VIDEO, VIDEO_TYPES, deleteObject, keyFor, mediaOrigin, mediaReady, newToken, presign, putObject } from './media.js';
-import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, saveItem, startInspection, today, type Row } from './shop.js';
+import { MAX_VIDEO, VIDEO_TYPES, deleteObject, keyFor, mediaOrigin, mediaReady, newToken, presign, putObject, stripLink } from './media.js';
+import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, noteWithLink, saveItem, startInspection, today, type Row } from './shop.js';
 import { customerName, retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
 import { guideFor } from './guide.js';
@@ -279,7 +279,8 @@ async function linkItem(req: IncomingMessage, user: TechUser, orderId: string, i
       const j = await job(orderId, user).catch(() => ({} as Row));
       link = await setLink({ token: newToken(), orderId, itemId, item: String(item.name ?? 'Inspection item'), vehicle: String(j.vehicle ?? ''), base, at: Date.now() });
     }
-    if (String(item.message ?? '').includes(linkUrl(link))) return;
+    // Write the note only when it changes (first photo, or a video added after photos changes the label).
+    if (String(item.message ?? '') === await noteWithLink(orderId, itemId, String(item.name ?? ''), String(item.message ?? ''))) return;
     await saveItem(user, orderId, String(ins.id), itemId, null, String(item.message ?? ''));
   } catch (e) {
     process.stderr.write(`media link: ${e instanceof Error ? e.message : String(e)}\n`);
@@ -287,13 +288,16 @@ async function linkItem(req: IncomingMessage, user: TechUser, orderId: string, i
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const STATUS_LABEL: Record<string, [string, string]> = { Green: ['Passed', 'ok'], Yellow: ['Needs attention', 'soon'], Red: ['Failed', 'bad'] };
+const when = (t: number) => new Date(t).toLocaleString('en-CA', { timeZone: 'America/Vancouver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-/** /tech/m/<token>: every photo and video for one inspection item. /tech/m/<token>/<id>: one file. */
+/** /tech/m/<token>: the photos and video for one inspection item first, then the rest of that job's, grouped by item.
+ *  /tech/m/<token>/<id>: one file. Public (no sign-in), so it shows no customer details. */
 async function mediaPage(res: ServerResponse, rest: string): Promise<true> {
   const [token, file] = rest.split('/');
   const link = /^[A-Za-z0-9_-]{16,}$/.test(token ?? '') ? await linkByToken(token) : undefined;
   if (!link) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('This link has expired or is wrong.'); return true; }
-  const all = (await photosFor(link.orderId)).filter((x) => x.itemId === link.itemId);
+  const all = (await photosFor(link.orderId)).sort((a, b) => a.at - b.at);
   if (file) {
     const ph = all.find((x) => x.id === file);
     if (!ph) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('That photo was removed.'); return true; }
@@ -301,23 +305,75 @@ async function mediaPage(res: ServerResponse, rest: string): Promise<true> {
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
     res.end(await readPhoto(ph.id)); return true;
   }
-  const items = all.map((x) => {
-    const src = `/tech/m/${link.token}/${x.id}`;
-    return x.type?.startsWith('video/')
-      ? `<figure><video controls playsinline preload="metadata" src="${src}"></video><figcaption><a href="${src}" download>Download video</a></figcaption></figure>`
-      : `<figure><a href="${src}"><img src="${src}" alt="Photo of ${esc(link.item)}" loading="lazy"></a></figure>`;
+  // Item names, results and notes from Shopmonkey; if it can't be reached the page still shows the files.
+  const items = new Map<string, { name: string; status?: string; note: string; order: number }>();
+  let number = '', vehicle = link.vehicle;
+  try {
+    const o = await getOrder(link.orderId);
+    number = String(o.number ?? ''); vehicle = String(o.generatedVehicleName ?? '') || vehicle;
+    let n = 0;
+    for (const ins of await getInspections(o)) for (const it of (ins.items ?? []) as Row[]) items.set(String(it.id), { name: String(it.name ?? 'Inspection item'), status: it.status ? String(it.status) : undefined, note: stripLink(String(it.message ?? '')), order: n++ });
+  } catch { /* fall back to what the link remembers */ }
+  const groups = new Map<string, typeof all>();
+  for (const p of all) groups.set(p.itemId, [...(groups.get(p.itemId) ?? []), p]);
+  const ids = [...groups.keys()].sort((a, b) => (a === link.itemId ? -1 : b === link.itemId ? 1 : (items.get(a)?.order ?? 999) - (items.get(b)?.order ?? 999)));
+  const nonce = newToken();
+  const tile = (p: (typeof all)[number], n: number, item: string) => {
+    const src = `/tech/m/${link.token}/${p.id}`, video = p.type?.startsWith('video/');
+    const label = `${video ? 'Video' : 'Photo'} ${n}`;
+    return `<figure class="tile">${video
+      ? `<video controls playsinline preload="metadata" src="${src}#t=0.1" aria-label="${esc(label)} of ${esc(item)}"></video>`
+      : `<button class="open" data-src="${src}" data-cap="${esc(item)}, ${label.toLowerCase()}" aria-label="Open ${esc(label)} of ${esc(item)} full size"><img src="${src}" alt="${esc(item)}, ${label.toLowerCase()}" loading="lazy"></button>`}
+      <figcaption><b>${label}</b><span>${esc(when(p.at))}${p.by ? `, ${esc(p.by.split(' ')[0].replace(/^./, (c) => c.toUpperCase()))}` : ''}</span>${video ? ` <a href="${src}" download>Download</a>` : ''}</figcaption></figure>`;
+  };
+  const sections = ids.map((id, gi) => {
+    const info = items.get(id), list = groups.get(id)!;
+    const name = info?.name ?? (id === link.itemId ? link.item : 'Inspection item');
+    const st = info?.status ? STATUS_LABEL[info.status] : undefined;
+    const counts = [list.filter((p) => !p.type?.startsWith('video/')).length, list.filter((p) => p.type?.startsWith('video/')).length];
+    const sum = [counts[0] && `${counts[0]} photo${counts[0] > 1 ? 's' : ''}`, counts[1] && `${counts[1]} video${counts[1] > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+    return `${gi === 1 ? '<h2 class="more">More from this inspection</h2>' : ''}<section class="${gi === 0 ? 'item main' : 'item'}" id="i${gi}">
+      <div class="ihead"><h${gi === 0 ? 1 : 3}>${esc(name)}</h${gi === 0 ? 1 : 3}>${st ? `<span class="chip ${st[1]}">${st[0]}</span>` : ''}<span class="count">${sum}</span></div>
+      ${info?.note ? `<p class="note">${esc(info.note)}</p>` : ''}
+      <div class="grid">${list.map((p, n) => tile(p, list.slice(0, n + 1).filter((x) => !!x.type?.startsWith('video/') === !!p.type?.startsWith('video/')).length, name)).join('')}</div></section>`;
   }).join('');
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>${esc(link.item)} | TJ Auto Group</title>
-<style>:root{color-scheme:dark}body{margin:0;background:#0c0d0f;color:#ecedef;font:16px/1.5 Inter,system-ui,sans-serif}
-main{max-width:880px;margin:0 auto;padding:24px 16px 60px}header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
-header img{height:44px}h1{font-size:22px;font-weight:600;margin:0}p{color:#8b8f98;margin:2px 0 0}
-figure{margin:0 0 16px}img,video{display:block;width:100%;border-radius:10px;background:#141518}
-figcaption{margin-top:6px;font-size:14px}a{color:#ecedef}.none{padding:28px;border:1px dashed #24262b;border-radius:10px;color:#8b8f98}</style></head>
-<body><main><header><img src="/tech/logo.png" alt="TJ Auto Group"><div><h1>${esc(link.item)}</h1><p>${esc(link.vehicle || 'Inspection photos')}</p></div></header>
-${items || '<div class="none">No photos or video for this item yet.</div>'}
-<p style="margin-top:24px">TJ Auto Group, Richmond BC</p></main></body></html>`;
+<meta name="robots" content="noindex,nofollow"><title>${esc(items.get(link.itemId)?.name ?? link.item)}: inspection photos | TJ Auto Group</title>
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--s1:#141518;--s2:#1b1d21;--line:#24262b;--ink:#ecedef;--soft:#8b8f98;--ok:#6fd3a5;--soon:#f2c46d;--bad:#ff8a8f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.top{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--s1)}
+.top img{height:34px;width:auto;display:block}.top .who{color:var(--soft);font-size:14px;line-height:1.3}.top .who b{display:block;color:var(--ink);font-weight:600;font-size:15px}
+main{max-width:1100px;margin:0 auto;padding:24px 20px 60px}
+.item{margin-bottom:34px}.ihead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+h1{font-size:30px;line-height:1.15;margin:0;font-weight:650}h3{font-size:19px;margin:0;font-weight:600}
+.more{font-size:14px;font-weight:600;color:var(--soft);margin:8px 0 16px;padding-top:22px;border-top:1px solid var(--line)}
+.chip{font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;border:1px solid currentColor}.chip.ok{color:var(--ok)}.chip.soon{color:var(--soon)}.chip.bad{color:var(--bad)}
+.count{color:var(--soft);font-size:14px;margin-left:auto}
+.note{margin:2px 0 12px;color:var(--ink);max-width:70ch;background:var(--s1);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}.main .grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.tile{margin:0;background:var(--s1);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tile img,.tile video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000}
+.open{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
+figcaption{display:flex;gap:8px;align-items:baseline;padding:8px 12px;font-size:14px}figcaption b{white-space:nowrap}figcaption span{color:var(--soft)}figcaption a{margin-left:auto;color:var(--ink)}
+.none{padding:28px;border:1px dashed var(--line);border-radius:12px;color:var(--soft)}
+footer{color:var(--soft);font-size:14px;text-align:center;padding:10px 20px 30px}footer a{color:var(--soft)}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:94vh}dialog::backdrop{background:rgba(0,0,0,.88)}
+dialog img{display:block;max-width:96vw;max-height:86vh;border-radius:8px}dialog p{color:#fff;text-align:center;margin:8px 0 0}
+dialog button{position:fixed;top:14px;right:14px;min-width:48px;min-height:48px;border-radius:24px;border:0;background:#fff;color:#000;font-size:20px;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (max-width:600px){h1{font-size:24px}main{padding:18px 14px 50px}.grid,.main .grid{grid-template-columns:1fr 1fr;gap:8px}figcaption{flex-wrap:wrap;gap:2px 8px;font-size:13px}}
+</style></head><body>
+<header class="top"><img src="/tech/logo.png" alt="TJ Auto Group"><div class="who"><b>${esc(vehicle || 'Inspection photos')}</b>${number ? `RO ${esc(number)}, ` : ''}inspection photos and video</div></header>
+<main>${sections || '<div class="none">No photos or video for this item yet.</div>'}</main>
+<footer>TJ Auto Group, Richmond BC. <a href="https://tjautorichmond.ca">tjautorichmond.ca</a></footer>
+<dialog id="big" aria-label="Photo"><button type="button" aria-label="Close">✕</button><img alt=""><p></p></dialog>
+<script nonce="${nonce}">
+const d=document.getElementById('big');
+document.querySelectorAll('.open').forEach(b=>b.addEventListener('click',()=>{d.querySelector('img').src=b.dataset.src;d.querySelector('img').alt=b.dataset.cap;d.querySelector('p').textContent=b.dataset.cap;d.showModal();}));
+d.querySelector('button').addEventListener('click',()=>d.close());d.addEventListener('click',e=>{if(e.target===d)d.close();});
+</script></body></html>`;
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': `default-src 'none'; img-src 'self' ${mediaOrigin()}; media-src 'self' ${mediaOrigin()}; style-src 'unsafe-inline'; base-uri 'none'` });
+    'Content-Security-Policy': `default-src 'none'; img-src 'self' ${mediaOrigin()}; media-src 'self' ${mediaOrigin()}; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'` });
   res.end(html); return true;
 }

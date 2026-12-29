@@ -2,8 +2,8 @@
 // server: first name, never a phone number, email or last name.
 import { shopmonkeyRequest, sanitizePathParam as sp, getDefaultLocationId } from '../client.js';
 import { editBlock, findOrderByNumber } from '../tools/estimates.js';
-import { linkFor, linkUrl, load, save } from './store.js';
-import { stripLink, withLink } from './media.js';
+import { linkFor, linkUrl, load, photosFor, save } from './store.js';
+import { linkLabel, stripLink, withLink } from './media.js';
 import { knownTeam, type TechUser } from './auth.js';
 
 import { wantsWiring } from './wiring.js';
@@ -242,8 +242,7 @@ export const saveItem = (user: TechUser, orderId: string, inspectionId: string, 
   const item = rows(ins?.items).find((i) => i.id === itemId);
   if (!ins || !item) throw fail(404, 'That inspection item is gone from Shopmonkey.');
   // The item's photo and video link stays at the end of the note, whatever the tech types.
-  const link = await linkFor(itemId);
-  const body: Row = { message: withLink(stripLink(note).slice(0, 1800), link ? linkUrl(link) : undefined) };
+  const body: Row = { message: await noteWithLink(orderId, itemId, str(item.name), note) };
   if (status) body.status = status;
   if (user.shopId) body.inspectorUserId = user.shopId;
   await shopmonkeyRequest<Row>('PUT', `/inspection/${sp(inspectionId)}/item/${sp(itemId)}`, body);
@@ -263,3 +262,12 @@ export const saveItem = (user: TechUser, orderId: string, inspectionId: string, 
   }
   return { inspection: out, order: o };
 });
+
+/** The note for Shopmonkey: the tech's words, then "See pictures of <item>: <link>" when the item has photos or video. */
+export async function noteWithLink(orderId: string, itemId: string, itemName: string, note: string): Promise<string> {
+  const link = await linkFor(itemId);
+  if (!link) return stripLink(note).slice(0, 1800);
+  const media = (await photosFor(orderId)).filter((p) => p.itemId === itemId);
+  const videos = media.filter((p) => p.type?.startsWith('video/')).length;
+  return withLink(stripLink(note).slice(0, 1800), linkUrl(link), linkLabel(itemName || link.item, media.length - videos, videos));
+}
