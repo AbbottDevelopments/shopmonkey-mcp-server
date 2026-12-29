@@ -135,6 +135,13 @@ label{display:block;font-size:14px;color:var(--soft);margin-bottom:6px}
 .job .when{width:76px;flex-shrink:0;white-space:nowrap;font-size:15px;color:var(--soft)}
 .grow{flex:1}
 .box{background:var(--s1);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
+details.qs{background:var(--s1);border-radius:12px;padding:0 14px}
+details.qs>summary{min-height:52px;display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer;list-style:none}
+details.qs>summary::-webkit-details-marker{display:none}
+details.qs>summary::after{content:"▾";margin-left:auto;color:var(--soft);transition:transform .15s}
+details.qs[open]>summary::after{transform:rotate(180deg)}
+.qsrow{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+.qsrow .lbl{font-size:13px;color:var(--soft)}.qsrow .val{font-size:17px;font-weight:600}.qsrow .no{color:var(--soon);font-weight:500;font-size:15px}
 .warn{border:1px solid var(--soon);border-radius:12px;padding:12px 14px}
 .tick{appearance:none;-webkit-appearance:none;width:34px;height:34px;min-width:34px;min-height:0;max-width:34px;padding:0;flex:0 0 34px;margin:0;border:2.5px solid var(--ink);border-radius:8px;background:transparent;display:grid;place-items:center;cursor:pointer}
 .tick:checked{background:var(--ok);border-color:var(--ok)}
@@ -445,6 +452,7 @@ async function jobView(id) {
     j.blocked && h("p.warn", {}, j.blocked),
     me.linked && j.canEdit && real.length > 0 && !(clk && clk.orderId === j.id) && h("div.clocknag", {}, h("b", {}, clk ? `You're clocked on to RO ${clk.number || "another job"}, not this one` : "You're not clocked on to this job"),
       h("button", { onclick: () => real.length === 1 ? clockOn(j.id, real[0].id, clk ? { swap: true } : {}).then((ok) => ok && jobView(id)) : (say("Tap Clock on under the repair you're starting."), document.querySelector(".line")?.scrollIntoView({ behavior: "smooth" })) }, real.length === 1 ? "Clock on" : "Pick the repair to clock on")),
+    quickSpecsBox(j),
     j.complaint && h("div", {}, h("h2", {}, "Customer says"), h("div.box", {}, j.complaint)),
     recallCard(j.id),
     j.canEdit && mustLeft(j).length > 0 && h("p.warn.small", {}, "Before you start: " + mustLeft(j).map((m) => m.label.toLowerCase()).join(", ") + "."),
@@ -609,6 +617,22 @@ function shoot(it) {
     } catch (e) { say(e.message); }
   } });
   document.body.append(inp); inp.click();
+}
+/** Quick specs for this vehicle: oil, transmission fluid and wheel torque (looked up once per vehicle, two sources each). */
+const qsCache = {};
+function quickSpecsBox(j) {
+  const body = h("div", { style: "padding-bottom:12px" });
+  const show = (r) => body.replaceChildren(
+    ...r.rows.map((x) => h("div.qsrow", {}, h("span.lbl", {}, x.label), ...(x.values.length ? x.values.map((v) => h("span.val", {}, v.value, x.values.length > 1 ? h("span.soft.small", { style: "font-weight:400" }, "  " + v.item) : null)) : [h("span.no", {}, "Not confirmed, check OEM info")]))),
+    h("p.soft.small", { style: "margin:8px 0 0" }, (r.engine ? r.vehicle + ", " + r.engine : r.vehicle) + ". Each value checked against two sources."));
+  const load = async () => {
+    if (qsCache[j.id]) return show(qsCache[j.id]);
+    body.replaceChildren(h("p.soft", {}, "Looking up and double-checking the specs for this car… about a minute the first time, instant after that."));
+    try { qsCache[j.id] = await api("specs?orderId=" + encodeURIComponent(j.id)); show(qsCache[j.id]); }
+    catch (e) { body.replaceChildren(h("p.warn", {}, e.message || "Couldn't get the specs. Try again."), h("button", { onclick: load }, "Try again")); }
+  };
+  const d = h("details.qs", { ontoggle: () => { if (d.open && !body.firstChild) load(); } }, h("summary", {}, "🔧 Quick specs: oil, trans fluid, wheel torque"), body);
+  return d;
 }
 const MAX_VIDEO = 500 * 1024 * 1024;
 function film(it) {

@@ -13,7 +13,7 @@ import { MAX_VIDEO, VIDEO_TYPES, deleteObject, keyFor, mediaOrigin, mediaReady, 
 import { addItem, editable, fail, findJob, getInspections, getOrder, inspectionOut, job, listTemplates, noteWithLink, saveItem, startInspection, today, type Row } from './shop.js';
 import { customerName, retry, showJob, sortSpeech, syncFindings } from './price.js';
 import { readDash, saveMileage } from './dash.js';
-import { guideFor } from './guide.js';
+import { guideFor, quickSpecs } from './guide.js';
 import { modelFor } from './model3d.js';
 import { recentJobs, searchJobs } from './recent.js';
 
@@ -226,6 +226,10 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       // Keep the dash photo with the job (shown to the advisor with the job's photos).
       const ph = await addPhoto({ id: id(b.id), orderId, itemId: orderId, by: user.name }, bytes);
       return json(res, 200, { photoId: ph.id, ...(await readDash(bytes.toString('base64'))) });
+    }
+    if (route === 'specs' && get) {
+      const o = await job(id(url.searchParams.get('orderId')), user);
+      return json(res, 200, await quickSpecs({ vehicle: String(o.vehicle), vin: String(o.vin ?? ''), fresh: url.searchParams.get('fresh') === '1' }));
     }
     if (route === 'guide' && get) {
       const o = await job(id(url.searchParams.get('orderId')), user);

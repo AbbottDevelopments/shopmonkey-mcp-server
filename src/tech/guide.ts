@@ -263,3 +263,27 @@ export async function guideFor(input: { vehicle: string; vin: string; job: strin
   pending.set(key, p);
   try { return await p; } finally { pending.delete(key); }
 }
+
+/* ---- Quick specs: oil, transmission fluid and wheel torque for the vehicle ----
+   Same research and two-source rule as the guides (cached per vehicle and engine), reference values only. */
+export const QUICK_JOB = 'Quick reference specs';
+const QUICK_NOTE = 'Reference card only, no repair procedure needed (one short section is fine). Find, with sources: engine oil viscosity and spec (e.g. API/ILSAC/OEM approval), engine oil capacity with filter, transmission fluid type (the exact OEM fluid name/spec), transmission fluid capacity (drain and refill, and total/dry if listed), and wheel lug nut torque. Give each as its own spec.';
+const QUICK_KINDS: [string, string, (s: string, kind: string) => boolean][] = [
+  ['oilType', 'Engine oil type', (s, k) => /\boil\b/.test(s) && !/trans|gear|diff|power steering|brake/.test(s) && k !== 'capacity' && !/capacit|quantit|fill|litre|liter|quart/.test(s)],
+  ['oilCap', 'Engine oil capacity', (s, k) => /\boil\b/.test(s) && !/trans|gear|diff/.test(s) && (k === 'capacity' || /capacit|quantit|fill/.test(s))],
+  ['transType', 'Transmission fluid', (s, k) => /trans|atf|cvt|mtf|dct|gearbox/.test(s) && k !== 'capacity' && !/capacit|quantit|fill|drain/.test(s)],
+  ['transCap', 'Transmission fluid capacity', (s, k) => /trans|atf|cvt|mtf|dct|gearbox/.test(s) && (k === 'capacity' || /capacit|quantit|fill|drain/.test(s))],
+  ['wheel', 'Wheel lug nut torque', (s, k) => /wheel|lug/.test(s) && (k === 'torque' || /torque/.test(s))],
+];
+export async function quickSpecs(input: { vehicle: string; vin: string; fresh?: boolean }): Promise<Row> {
+  const g = await guideFor({ vehicle: input.vehicle, vin: input.vin, job: QUICK_JOB, note: QUICK_NOTE, fresh: input.fresh });
+  const specs = ((g.specs ?? []) as Row[]).map((x) => ({ ...x, s: String(x.item ?? '').toLowerCase(), k: String(x.kind ?? '').toLowerCase() }) as Row & { s: string; k: string });
+  const rows = QUICK_KINDS.map(([key, label, test]) => {
+    const hits = specs.filter((x) => test(x.s, x.k)).sort((a, b) => Number(Boolean(b.confirmed)) - Number(Boolean(a.confirmed)));
+    const ok = hits.filter((x) => x.confirmed && String(x.value ?? '').trim());
+    // Confirmed values only; several are kept when they differ (drain-and-refill vs total, front vs rear).
+    const values = [...new Map(ok.map((x) => [String(x.value).trim(), { item: String(x.item), value: String(x.value).trim() }])).values()].slice(0, 3);
+    return { key, label, values, confirmed: values.length > 0 };
+  });
+  return { vehicle: g.vehicle, engine: g.engine, rows, madeAt: g.madeAt, cached: g.cached ?? undefined };
+}
