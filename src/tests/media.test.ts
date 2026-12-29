@@ -11,7 +11,7 @@ import { handleTech } from '../tech/routes.js';
 import { handleWeb } from '../web/routes.js';
 import { _resetAuth } from '../tech/auth.js';
 import { _reset, load } from '../tech/store.js';
-import { _clear } from '../tech/shop.js';
+import { _clear, refreshPhotoLinks } from '../tech/shop.js';
 import { _setHistory } from '../tools/history.js';
 import { _resetKnowledge } from '../tools/knowledge.js';
 import { _resetLibrary } from '../tools/library.js';
@@ -119,6 +119,15 @@ describe('inspection photos and videos', () => {
     assert.equal(file.status, 302);
     assert.equal((await f.real(file.headers.get('location')!)).headers.get('content-type'), 'video/quicktime');
     assert.equal((await f.real(`${base}/tech/m/not-a-real-token-at-all`)).status, 404);
+
+    // Links written the old way are reworded once, without touching the item's result.
+    sm.message = `Pads at 2 mm, rotor scored Photos and video: ${url}`; const status = sm.status;
+    const r1 = await refreshPhotoLinks();
+    assert.equal(r1.updated, 1);
+    assert.match(sm.message, new RegExp(`^Pads at 2 mm, rotor scored\\n\\nSee pictures and video of .+: ${url}$`));
+    assert.equal(sm.status, status);
+    sm.message = 'Photos and video: ' + url;
+    assert.equal((await refreshPhotoLinks()).updated, 0, 'only runs once');
 
     // Signed-in staff open files through the tech tool too; deleting removes it from the bucket.
     assert.equal((await f.real(`${base}/tech/api/media/${vid}`, { headers: { cookie: kamal }, redirect: 'manual' })).status, 302);
