@@ -31,4 +31,17 @@ describe('tech tool history and search', () => {
     assert.deepEqual(((await searchJobs('bobby honda')).jobs as Array<{ id: string }>).map((j) => j.id), ['a']);
     assert.deepEqual(((await searchJobs('rogue')).jobs as Array<{ id: string }>).map((j) => j.id), ['b']);
   });
+
+  it('finds today\'s cars right after a restart, even past the first 200 orders, and takes initials', async () => {
+    process.env.SHOPMONKEY_API_KEY = 'k'; _resetRecent(); _setOrderList([]); // the 6-hourly scan hasn't run yet
+    const order = (n: number) => ({ id: `o${n}`, number: String(5000 + n), status: 'Estimate', generatedCustomerName: n === 264 ? 'Bobby D' : `Customer ${n}`, generatedVehicleName: n === 264 ? '2013 Honda CR-V' : '2015 Ford Focus', createdDate: '2026-12-22T01:19:34Z', updatedDate: '2026-12-22T01:21:40Z' });
+    const all = Array.from({ length: 415 }, (_, i) => order(i));
+    let calls = 0;
+    globalThis.fetch = (async (u: string | URL) => { calls++; const q = new URL(String(u)).searchParams; const skip = Number(q.get('skip')), limit = Number(q.get('limit'));
+      return new Response(JSON.stringify({ success: true, data: all.slice(skip, skip + limit) })); }) as typeof fetch;
+    assert.deepEqual(((await searchJobs('Bobby D crv')).jobs as Array<{ number: string }>).map((j) => j.number), ['5264']);
+    assert.equal(calls, 5, 'reads every page once');
+    assert.equal(((await searchJobs('Bobby X crv')).jobs as unknown[]).length, 0, 'an initial must start a word');
+    assert.equal(calls, 5, 'then answers from the 5-minute cache');
+  });
 });
