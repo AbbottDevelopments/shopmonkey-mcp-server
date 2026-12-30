@@ -140,7 +140,7 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     // A tech sees the shop's progress and their own line, not everyone's numbers.
     if (route === 'goal' && get) {
       const g = await goal.board(), mine = (g.techs as Row[]).find((t) => t.id === user.shopId);
-      return json(res, 200, { goal: g.goal, done: g.done, hoursLeft: g.hoursLeft, perTech: g.perTech, minPerTech: g.minPerTech, rate: g.rate, mine: mine ?? null });
+      return json(res, 200, { goal: g.goal, done: g.done, invoiced: g.invoiced ? (g.invoiced as Row).labour : null, hoursLeft: g.hoursLeft, perTech: g.perTech, minPerTech: g.minPerTech, rate: g.rate, mine: mine ?? null });
     }
     if (route === 'clock' && get) return json(res, 200, { clock: await clock.status(user) });
     if (route === 'clock/on' && post) { const b = await body(req); return json(res, 200, await clock.on(user, id(b.orderId), id(b.serviceId), { mode: b.mode ? String(b.mode) : undefined, swap: b.swap === true })); }

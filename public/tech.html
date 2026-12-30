@@ -352,7 +352,7 @@ function goalCard() {
   const $ = (n) => "$" + Math.round(n).toLocaleString("en-CA"), hh = (n) => (Math.round(n * 10) / 10) + " h";
   const bar = (pct, color) => h("div", { style: "height:12px;border-radius:8px;background:var(--line);overflow:hidden" }, h("i", { style: `display:block;height:100%;width:${Math.min(100, pct)}%;background:${pct >= 100 ? "linear-gradient(90deg,#ff9f43,#ffd166)" : color};border-radius:8px;transition:width .8s` }));
   api("goal").then((g) => {
-    const m = g.mine, kids = [h("div.row", {}, h("span.b", {}, "Shop today"), h("span.num.small", {}, $(g.done) + " of " + $(g.goal))), bar(g.goal ? 100 * g.done / g.goal : 0, "var(--ok)")];
+    const m = g.mine, shop = g.invoiced ?? g.done, kids = [h("div.row", {}, h("span.b", {}, g.invoiced != null ? "Shop today (invoiced)" : "Shop today"), h("span.num.small", {}, $(shop) + " of " + $(g.goal))), bar(g.goal ? 100 * shop / g.goal : 0, "var(--ok)")];
     if (m) kids.push(h("div.row", { style: "margin-top:4px" }, h("span.b", {}, "You"), h("span.num.small", {}, $(m.done) + " of " + $(g.perTech))), bar(m.pct, "#4ea3ff"),
       h("p.small", { style: m.hitGoal ? "color:#ff9f43;font-weight:600" : m.hitMinimum ? "color:var(--ok)" : "color:var(--soft)" },
         m.hitGoal ? "Goal hit 🔥 Nice work." : m.hitMinimum ? "Minimum ✓ " + hh((g.perTech - m.done) / g.rate) + " more to the goal." : hh((g.minPerTech - m.done) / g.rate) + " to your minimum, " + hh((g.perTech - m.done) / g.rate) + " to the goal" + (m.booked ? " · " + hh(m.booked) + " on your board" : "") + "."));
