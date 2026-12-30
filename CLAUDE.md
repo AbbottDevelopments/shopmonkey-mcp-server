@@ -5,7 +5,8 @@ service with three parts:
 
 - **Claude connector (MCP)**: about 100 Shopmonkey tools (`src/tools`, `src/server.ts`, `src/registry.ts`).
 - **Estimate desk** for service advisors: https://tj-auto-estimator.up.railway.app/app (`public/app.html`, `src/web`).
-  Tabs: Chat, Library, Knowledge, From the bay (`/tech/bay`), Daily goal (`/tech/goal`).
+  Tabs: Chat, Quick price (vehicle + job -> price breakdown, nothing saved; `src/web/quick.ts`), Library, Knowledge,
+  From the bay (`/tech/bay`), Daily goal (`/tech/goal`).
 - **Tech tool** for technicians' phones: https://tj-auto-estimator.up.railway.app/tech (`public/tech.html`, `src/tech`).
   Installable as a phone app (manifest + pass-through service worker).
 
