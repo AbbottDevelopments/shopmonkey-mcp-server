@@ -649,6 +649,43 @@ function film(it) {
   } });
   document.body.append(inp); inp.click();
 }
+/** "Add pics" at the bottom of an inspection: choose the item, then take or pick any number of photos and videos for it. */
+async function addFiles(it, files) {
+  const j = state.job; let n = 0;
+  for (const f of files) {
+    try {
+      const id = uuid();
+      if (f.type.startsWith("video/")) {
+        if (!j.videos) { say("Videos aren't turned on yet, so that video was skipped."); continue; }
+        if (f.size > MAX_VIDEO) { say("That video is too long. Keep clips under about 2 minutes."); continue; }
+        j.photos.push({ id, itemId: it.id, mine: true, local: URL.createObjectURL(f), video: true });
+        await queue("media:" + id, "media", { id, orderId: j.id, itemId: it.id }, "A video of " + it.name, f);
+      } else {
+        const url = await shrink(f);
+        j.photos.push({ id, itemId: it.id, mine: true, local: url });
+        await queue("photo:" + id, "photo", { id, orderId: j.id, itemId: it.id, data: url.split(",")[1] }, "A photo of " + it.name);
+      }
+      n++;
+    } catch (e) { say(e.message); }
+  }
+  app.querySelectorAll(".item").forEach((x) => x.draw()); head();
+  if (n) say((n === 1 ? "1 file" : n + " files") + " added to " + it.name + ". Uploading in the background.");
+}
+function addPics(insp) {
+  const j = state.job, d = h("dialog", { "aria-label": "Add pictures" });
+  const close = () => { d.close(); d.remove(); };
+  const choose = (it) => {
+    const inp = h("input", { type: "file", accept: j.videos ? "image/*,video/*" : "image/*", multiple: true, hidden: true, onchange: () => { const fs = [...inp.files]; inp.remove(); if (fs.length) addFiles(it, fs); } });
+    close(); document.body.append(inp); inp.click();
+  };
+  const count = (it) => j.photos.filter((p) => p.itemId === it.id).length;
+  d.append(h("div.row", { style: "margin-bottom:8px" }, h("h2", {}, "Which item are the pictures for?"), h("button", { onclick: close, "aria-label": "Close" }, "✕")),
+    h("div", { style: "display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:70dvh" },
+      insp.items.map((it) => h("button", { style: "justify-content:space-between;text-align:left;min-height:56px", onclick: () => choose(it) }, h("span", {}, it.name), count(it) ? h("span.soft.small", {}, count(it) + " already") : null))),
+    h("p.soft.small", { style: "margin:10px 0 0" }, "Next you can take new ones or pick several from your gallery."));
+  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.body.append(d); d.showModal();
+}
 async function inspView(id, iid) {
   const v = ++view; state.insp = iid; state.open = null;
   if (!state.job || state.job.id !== id || !cur()) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.soft", {}, "Opening the inspection…")); }
@@ -659,7 +696,7 @@ async function inspView(id, iid) {
   show(h("div.row", {}, h("a.back", { href: "#/job/" + id }, "Back to job"), h("span.soft.small", { id: "pending", role: "status" })),
     h("div", {}, h("div.row", { style: "align-items:baseline" }, h("h1", {}, i.name), h("span.soft.num", { id: "prog", style: "flex-shrink:0" })), h("p.soft", {}, j.vehicle)),
     j.blocked && h("p.warn", {}, j.blocked), j.canEdit && mustCard(j), h("div", { id: "items" }, i.items.map(itemEl)), h("div", { id: "sum" }),
-    j.canEdit && h("div.foot", {}, h("div", {}, h("a.btn.main", { href: `#/talk/${id}/${iid}` }, "Talk through it"))));
+    j.canEdit && h("div.foot", {}, h("div", {}, h("button", { onclick: () => addPics(i) }, "📷 Add pics"), h("a.btn.main", { href: `#/talk/${id}/${iid}` }, "Talk through it"))));
   head(); count();
 }
 
