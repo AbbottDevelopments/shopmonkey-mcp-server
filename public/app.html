@@ -173,23 +173,44 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
   #f{grid-template-columns:1fr;padding:10px 12px 14px}
   #f .btns{justify-content:flex-end}
   #f .btns button{min-height:44px}
+}
 
-/* Quick price */
+/* Quick price (TJ colours: red #e0181f, navy #10406f) */
+#quick{--tjred:#e0181f;--tjnavy:#10406f;--tjblue:#6f9fd8}
 #quick form{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:14px 0 8px}
 #quick form .wide{grid-column:1/-1}
 #quick label{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}
 #quick .go{grid-column:1/-1;display:flex;gap:10px;align-items:center}
-#quick .go .primary{min-height:46px;padding:0 22px}
-.qjob{border-top:1px solid var(--line);padding:14px 0}
-.qjob h3{font-size:16px;display:flex;justify-content:space-between;gap:12px}
-.qjob .rec{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:8px;font-weight:400;vertical-align:2px}
-.qline{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--soft);padding:2px 0}
-.qline span:last-child,.qsum span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
-.qbasis{font-size:12px;color:var(--dim);margin-top:4px}
-.qsum{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
-.qsum.big{font-size:20px;font-weight:600;border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
-.qcheck{border:1px solid #6b5a2a;background:#1c1810;border-radius:8px;padding:10px 12px;font-size:14px;margin:12px 0}
-@media (max-width:640px){#quick form{grid-template-columns:1fr}}
+#quick .go .primary{min-height:46px;padding:0 22px;background:var(--tjred);border-color:var(--tjred);color:#fff}
+#quick input:focus,#quick textarea:focus{outline:2px solid var(--tjblue);outline-offset:1px;border-color:transparent}
+.qcard{margin-top:18px;border:1px solid var(--line);border-top:3px solid var(--tjred);border-radius:10px;background:var(--s1);overflow:hidden}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(0deg,#10406f33,#10406f33)}
+.qhead b{font-size:16px;font-weight:600}
+.qsec{padding:14px 16px;border-top:1px solid var(--line)}
+.qsec h3{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.qsec h3 i{width:22px;height:22px;border-radius:50%;background:var(--tjred);color:#fff;font:600 12px/22px Inter,sans-serif;text-align:center;font-style:normal;flex-shrink:0}
+.qsec ul{margin:0;padding-left:20px;font-size:14px}
+.qsec li{margin:3px 0}
+.qsec li::marker{color:var(--tjred)}
+.qverify li{color:#f3d98a}
+.qtable{width:100%;border-collapse:collapse;font-size:14px}
+.qtable th{text-align:left;font-weight:600;font-size:12px;color:var(--tjblue);padding:6px 8px;border-bottom:1px solid var(--tjnavy)}
+.qtable td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.qtable th:nth-child(2),.qtable td:nth-child(2){white-space:nowrap;color:var(--soft)}
+.qtable th:last-child,.qtable td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.qtable tr.qjobrow td{font-weight:600;color:var(--ink);background:#10406f26;border-bottom-color:var(--tjnavy)}
+.qtable tr.qjobrow td:nth-child(2){color:var(--ink)}
+.qtable td.qi{padding-left:20px}
+.qrec{font-size:11px;font-weight:600;color:var(--tjblue);border:1px solid var(--tjblue);border-radius:5px;padding:0 5px;margin-left:8px;vertical-align:1px}
+.qtot{margin:10px 0 0 auto;max-width:320px;font-size:14px;padding-right:8px}
+.qtot div{display:flex;justify-content:space-between;gap:24px;padding:2px 0}
+.qtot div span:last-child{font-variant-numeric:tabular-nums}
+.qtot .grand{font-size:18px;font-weight:700;border-top:2px solid var(--tjred);margin-top:6px;padding-top:8px}
+.qtot .grand span:last-child{color:#fff}
+.qtot .alt{color:var(--tjblue)}
+.qbasis li{color:var(--soft)}
+.qfoot{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
+@media (max-width:640px){#quick form{grid-template-columns:1fr}.qtable td.qi{padding-left:10px}}
 </style>
 </head>
 <body>
@@ -364,24 +385,46 @@ async function refreshStatus() {
   let busy = false, lastText = "";
   function render(r) {
     const out = $("q-out"), T = r.totals, R = r.withRecommended;
-    const jobs = r.jobs.map((j) => el("div", "qjob",
-      el("h3", "", el("span", "", j.name, j.recommended && el("span", "rec", "Recommended")), el("span", "", money(j.total))),
-      j.labor.map((l) => line(`${l.name}, ${hrs(l.hours)} at ${money(l.rate)}/h`, money(l.dollars))),
-      j.parts.map((p) => line(`${p.quantity > 1 ? p.quantity + " × " : ""}${p.name}${p.estimated ? " (price estimated)" : ""}`, money(p.dollars))),
-      j.basis && el("div", "qbasis", j.basis)));
-    const sums = el("div", "",
-      line("Labour and parts", money(T.beforeTax), "qsum"), line("Shop supplies", money(T.supplies), "qsum"), T.epa > 0 && line("EPA fee", money(T.epa), "qsum"),
-      line("GST", money(T.gst), "qsum"), line("PST", money(T.pst), "qsum"), line("Total", money(T.withTax), "qsum big"),
-      R && line("With the recommended jobs", money(R.withTax), "qsum"));
+    const td = (text, cls) => { const c = el("td", cls || "", text); return c; };
+    const tr = (cls, ...cells) => el("tr", cls, cells);
+    // 1. Verify before quoting: the model's checks, one per bullet, plus every estimated part price.
+    const checks = String(r.check || "").split(/(?<=[.;])\s+(?=[A-Z0-9])|\n+/).map((x) => x.trim().replace(/[.;]$/, "")).filter(Boolean);
+    for (const j of r.jobs) for (const p of j.parts) if (p.estimated) checks.push(`Confirm price: ${p.name}, ${money(p.each)} each is estimated`);
+    if (r.vehicle) checks.push(`Priced for ${r.vehicle}: confirm it matches the car`);
+    // 2. Job breakdown.
+    const body = [];
+    for (const j of r.jobs) {
+      body.push(tr("qjobrow", td([j.name, j.recommended ? el("span", "qrec", "Recommended") : null]), td(""), td(money(j.total))));
+      for (const l of j.labor) body.push(tr("", td(l.name, "qi"), td(`${hrs(l.hours)} × ${money(l.rate)}/h`), td(money(l.dollars))));
+      for (const p of j.parts) body.push(tr("", td(p.name + (p.estimated ? " (est.)" : ""), "qi"), td(`${p.quantity} × ${money(p.each)}`), td(money(p.dollars))));
+    }
+    const table = el("table", "qtable", el("thead", "", tr("", el("th", "", "Item"), el("th", "", "Qty/Rate"), el("th", "", "Price"))), el("tbody", "", body));
+    const tot = (a, b, cls) => el("div", cls || "", el("span", "", a), el("span", "", b));
+    const totals = el("div", "qtot", tot("Subtotal", money(T.beforeTax)), tot("Shop Supplies", money(T.supplies)), tot("EPA Fee", money(T.epa)), tot("GST", money(T.gst)), tot("PST", money(T.pst)),
+      tot("Total", money(T.withTax), "grand"), R && tot("Total with recommended", money(R.withTax), "alt"));
+    // 3. Internal basis and rules.
+    const basis = r.jobs.filter((j) => j.basis).map((j) => `${j.name}: ${j.basis}`);
+    const book = r.jobs.flatMap((j) => j.labor.filter((l) => l.bookHours).map((l) => `${l.name} ${hrs(l.bookHours)} book → ${hrs(l.hours)} billed`));
+    const fees = String(r.note || "").replace(/^Fees:\s*/, "").replace(/\.$/, "").replace("then GST + PST", "GST 5%, PST 7%");
+    const rules = [`Labour $180/h, book time rounded up to 0.5 h + overhead${book.length ? " (" + book.join("; ") + ")" : ""}`, "Parts = cost ÷ 0.55 (45% margin)", fees].filter(Boolean);
+    const sec = (n, title, cls, ...kids) => el("div", "qsec " + (cls || ""), el("h3", "", el("i", "", String(n)), title), kids);
     const copy = el("button", "", "Copy price"); copy.type = "button";
+    lastText = [r.vehicle && `Quick price: ${r.vehicle}`,
+      "VERIFY BEFORE QUOTING", ...(checks.length ? checks.map((c) => "- " + c) : ["- Nothing to confirm"]),
+      "", "JOB BREAKDOWN", ...r.jobs.flatMap((j) => [`${j.name}${j.recommended ? " (recommended)" : ""}: ${money(j.total)}`,
+        ...j.labor.map((l) => `  ${l.name} | ${hrs(l.hours)} × ${money(l.rate)}/h | ${money(l.dollars)}`),
+        ...j.parts.map((p) => `  ${p.name}${p.estimated ? " (est.)" : ""} | ${p.quantity} × ${money(p.each)} | ${money(p.dollars)}`)]),
+      `Subtotal: ${money(T.beforeTax)}`, `Shop Supplies: ${money(T.supplies)}`, `EPA Fee: ${money(T.epa)}`, `GST: ${money(T.gst)}`, `PST: ${money(T.pst)}`, `Total: ${money(T.withTax)}`, R && `Total with recommended: ${money(R.withTax)}`,
+      "", "INTERNAL BASIS & RULES", basis.length && "- Basis: " + basis.join("; "), "- Rules: " + rules.join("; ")].filter((x) => x !== false && x != null).join("\n");
     copy.onclick = async () => { try { await navigator.clipboard.writeText(lastText); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy price"), 1500); } catch { copy.textContent = "Couldn't copy"; } };
-    lastText = [r.vehicle, ...r.jobs.map((j) => `${j.name}${j.recommended ? " (recommended)" : ""}: ${money(j.total)}`), `Total with fees and tax: ${money(T.withTax)}` + (R ? ` (${money(R.withTax)} with recommended)` : "")].filter(Boolean).join("\n");
-    out.replaceChildren(
-      el("p", "muted", r.vehicle ? "Priced for: " + r.vehicle : ""),
-      r.check && el("div", "qcheck", "Check: " + r.check),
-      ...jobs, sums,
-      el("p", "muted", r.note),
-      el("div", "", copy, " ", (() => { const b = el("button", "ghost", "Make it an estimate in Chat"); b.type = "button"; b.onclick = () => { location.hash = "#chat"; box.value = `Make an estimate: ${$("q-veh").value}, ${$("q-job").value}`; box.focus(); }; return b; })()));
+    const toChat = el("button", "ghost", "Make it an estimate in Chat"); toChat.type = "button";
+    toChat.onclick = () => { location.hash = "#chat"; box.value = `Make an estimate: ${$("q-veh").value}, ${$("q-job").value}`; box.focus(); };
+    out.replaceChildren(el("div", "qcard",
+      el("div", "qhead", el("b", "", r.vehicle || "Quick price"), el("span", "", money(T.withTax))),
+      sec(1, "Verify Before Quoting", "qverify", el("ul", "", (checks.length ? checks : ["Nothing to confirm"]).map((c) => el("li", "", c)))),
+      sec(2, "Job Breakdown", "", table, totals),
+      sec(3, "Internal Basis & Rules", "qbasis", el("ul", "", basis.length ? el("li", "", "Basis: " + basis.join("; ")) : null, el("li", "", "Rules: " + rules.join("; ")))),
+      el("div", "qfoot", copy, toChat)));
   }
   $("q-form").addEventListener("submit", async (e) => {
     e.preventDefault(); if (busy) return;
