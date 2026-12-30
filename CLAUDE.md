@@ -57,7 +57,8 @@ then the rest of the job's photos grouped by item. Files are never deleted excep
 
 ## Daily goal board (`src/tech/goal.ts`, `public/goal.html`)
 
-Shop goal = techs working x $1,000 (minimum $800) at $180/h. Labour counts on the day its tech marks the line complete.
+Shop goal = techs working x $1,000 (minimum $800) at $180/h. The top number is labour on orders invoiced that day (Shopmonkey's labour sale after labour discounts, everyone sees it);
+the techs' own lines still count labour on the day its tech marks the line complete.
 Profit (admins only) uses Shopmonkey's own `profitability` on orders invoiced that day, minus tech pay (wage x paid
 hours) and overhead (monthly / working days). Default profit goal $10,000/day. Techs only see their own line.
 

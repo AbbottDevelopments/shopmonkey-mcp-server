@@ -193,10 +193,17 @@ async function build(from: number, to: number, date: string): Promise<Row> {
       clocks.set(id, { since: t.clockIn, number: o ? str(o.number) : '', vehicle: o ? str(o.generatedVehicleName) : '' });
     }
   } catch { /* the board still works without clock status */ }
-  let profit: Row;
-  try { const inv = await invoicedOn(from, to, orderIds); profit = { ...profitOf(inv.orders, s, working), complete: inv.complete }; }
-  catch (e) { profit = { error: (e as Error).message }; }
+  let profit: Row, invoiced: Row | null = null;
+  try {
+    const inv = await invoicedOn(from, to, orderIds); profit = { ...profitOf(inv.orders, s, working), complete: inv.complete };
+    // The shop's progress: labour on every order invoiced today (Shopmonkey's labour sale, after labour discounts).
+    invoiced = { labour: Number(profit.labour), invoices: inv.orders.length, complete: inv.complete,
+      list: inv.orders.map((o) => { const L = (((o.profitability ?? {}) as Row).labor ?? {}) as Row;
+        return { number: str(o.number), vehicle: str(o.generatedVehicleName), labour: Math.round(100 * (cents(L.retailCents) - cents(L.discountCents))) / 100 }; })
+        .sort((a, b) => b.labour - a.labour) };
+  } catch (e) { profit = { error: (e as Error).message }; }
   const goal = working.length * s.perTech, goalHours = goal / s.rate, r2 = (n: number) => Math.round(n * 100) / 100;
+  if (invoiced) Object.assign(invoiced, { hours: r2(Number(invoiced.labour) / s.rate), leftToGoal: r2(Math.max(0, goal - Number(invoiced.labour))), pct: goal > 0 ? Math.round(100 * Number(invoiced.labour) / goal) : 0 });
   return {
     date, rate: s.rate, perTech: s.perTech, minPerTech: s.minPerTech, techsWorking: working.length,
     goal, minimum: working.length * s.minPerTech, goalHours: r2(goalHours),
@@ -208,7 +215,7 @@ async function build(from: number, to: number, date: string): Promise<Row> {
     techs: people.map((m) => { const t = per.get(m.id) ?? blank(); return { id: m.id, name: m.name, off: off.has(m.id) && !t.done, done: r2(t.done), doneHours: r2(t.doneHours), booked: r2(t.booked), pending: r2(t.pending),
       pct: Math.round(100 * t.done / s.perTech), hitMinimum: t.done >= s.minPerTech, hitGoal: t.done >= s.perTech, clock: clocks.get(m.id) ?? null }; })
       .sort((a, b) => Number(a.off) - Number(b.off) || b.done - a.done || b.booked - a.booked),
-    profit,
+    invoiced, profit,
     updated: new Date().toISOString(),
   };
 }

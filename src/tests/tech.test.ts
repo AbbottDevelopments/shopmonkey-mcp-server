@@ -130,6 +130,11 @@ describe('technician tool', () => {
     assert.equal(P.invoices, 1); assert.equal(P.labour, 360); assert.equal(P.partsProfit, 90); assert.equal(P.partsSales, 200); assert.equal(P.partsCost, 110); assert.equal(P.partsMargin, 45);
     assert.equal(P.supplies, 20); assert.equal(P.techPay, 8 * 40 + 8 * 35); assert.equal(P.overhead, 1000);
     assert.equal(P.net, 360 + 90 + 20 - 600 - 1000); assert.equal(P.sales, 550);
+    // The shop's progress counts labour on today's invoices, for everyone (no profit figures in it).
+    const I = (await send('/tech/api/board', undefined, advisor)).body.board.invoiced;
+    assert.equal(I.labour, 360); assert.equal(I.invoices, 1); assert.equal(I.hours, 2); assert.equal(I.list[0].number, '1042'); assert.equal(I.list[0].labour, 360);
+    assert.equal(I.leftToGoal, 2000 - 360); assert.equal(I.list[0].profit, undefined);
+    assert.equal((await send('/tech/api/goal')).body.invoiced, 360);
     assert.equal((await send('/tech/api/board', undefined, advisor)).body.board.profit, undefined, 'advisors do not see profit or wages');
     assert.equal((await send('/tech/api/goal')).body.profit, undefined);
   });
