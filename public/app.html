@@ -208,7 +208,6 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
 .qtot .grand{font-size:18px;font-weight:700;border-top:2px solid var(--tjred);margin-top:6px;padding-top:8px}
 .qtot .grand span:last-child{color:#fff}
 .qtot .alt{color:var(--tjblue)}
-.qbasis li{color:var(--soft)}
 .qfoot{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
 @media (max-width:640px){#quick form{grid-template-columns:1fr}.qtable td.qi{padding-left:10px}}
 </style>
@@ -402,20 +401,11 @@ async function refreshStatus() {
     const tot = (a, b, cls) => el("div", cls || "", el("span", "", a), el("span", "", b));
     const totals = el("div", "qtot", tot("Subtotal", money(T.beforeTax)), tot("Shop Supplies", money(T.supplies)), tot("EPA Fee", money(T.epa)), tot("GST", money(T.gst)), tot("PST", money(T.pst)),
       tot("Total", money(T.withTax), "grand"), R && tot("Total with recommended", money(R.withTax), "alt"));
-    // 3. Internal basis and rules.
-    const basis = r.jobs.filter((j) => j.basis).map((j) => `${j.name}: ${j.basis}`);
-    const book = r.jobs.flatMap((j) => j.labor.filter((l) => l.bookHours).map((l) => `${l.name} ${hrs(l.bookHours)} book → ${hrs(l.hours)} billed`));
-    const fees = String(r.note || "").replace(/^Fees:\s*/, "").replace(/\.$/, "").replace("then GST + PST", "GST 5%, PST 7%");
-    const rules = [`Labour $180/h, book time rounded up to 0.5 h + overhead${book.length ? " (" + book.join("; ") + ")" : ""}`, "Parts = cost ÷ 0.55 (45% margin)", fees].filter(Boolean);
     const sec = (n, title, cls, ...kids) => el("div", "qsec " + (cls || ""), el("h3", "", el("i", "", String(n)), title), kids);
     const copy = el("button", "", "Copy price"); copy.type = "button";
-    lastText = [r.vehicle && `Quick price: ${r.vehicle}`,
-      "VERIFY BEFORE QUOTING", ...(checks.length ? checks.map((c) => "- " + c) : ["- Nothing to confirm"]),
-      "", "JOB BREAKDOWN", ...r.jobs.flatMap((j) => [`${j.name}${j.recommended ? " (recommended)" : ""}: ${money(j.total)}`,
-        ...j.labor.map((l) => `  ${l.name} | ${hrs(l.hours)} × ${money(l.rate)}/h | ${money(l.dollars)}`),
-        ...j.parts.map((p) => `  ${p.name}${p.estimated ? " (est.)" : ""} | ${p.quantity} × ${money(p.each)} | ${money(p.dollars)}`)]),
-      `Subtotal: ${money(T.beforeTax)}`, `Shop Supplies: ${money(T.supplies)}`, `EPA Fee: ${money(T.epa)}`, `GST: ${money(T.gst)}`, `PST: ${money(T.pst)}`, `Total: ${money(T.withTax)}`, R && `Total with recommended: ${money(R.withTax)}`,
-      "", "INTERNAL BASIS & RULES", basis.length && "- Basis: " + basis.join("; "), "- Rules: " + rules.join("; ")].filter((x) => x !== false && x != null).join("\n");
+    const req = r.jobs.filter((j) => !j.recommended);
+    const partsCost = req.reduce((n, j) => n + j.partsDollars, 0), labourCost = req.reduce((n, j) => n + j.labourDollars, 0);
+    lastText = [`Parts: ${money(partsCost)}`, `Labour: ${money(labourCost)}`, `Total after taxes and fees: ${money(T.withTax)}`].join("\n");
     copy.onclick = async () => { try { await navigator.clipboard.writeText(lastText); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy price"), 1500); } catch { copy.textContent = "Couldn't copy"; } };
     const toChat = el("button", "ghost", "Make it an estimate in Chat"); toChat.type = "button";
     toChat.onclick = () => { location.hash = "#chat"; box.value = `Make an estimate: ${$("q-veh").value}, ${$("q-job").value}`; box.focus(); };
@@ -423,7 +413,6 @@ async function refreshStatus() {
       el("div", "qhead", el("b", "", r.vehicle || "Quick price"), el("span", "", money(T.withTax))),
       sec(1, "Verify Before Quoting", "qverify", el("ul", "", (checks.length ? checks : ["Nothing to confirm"]).map((c) => el("li", "", c)))),
       sec(2, "Job Breakdown", "", table, totals),
-      sec(3, "Internal Basis & Rules", "qbasis", el("ul", "", basis.length ? el("li", "", "Basis: " + basis.join("; ")) : null, el("li", "", "Rules: " + rules.join("; ")))),
       el("div", "qfoot", copy, toChat)));
   }
   $("q-form").addEventListener("submit", async (e) => {
