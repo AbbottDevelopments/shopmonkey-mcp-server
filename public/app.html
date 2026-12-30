@@ -173,6 +173,23 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
   #f{grid-template-columns:1fr;padding:10px 12px 14px}
   #f .btns{justify-content:flex-end}
   #f .btns button{min-height:44px}
+
+/* Quick price */
+#quick form{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:14px 0 8px}
+#quick form .wide{grid-column:1/-1}
+#quick label{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}
+#quick .go{grid-column:1/-1;display:flex;gap:10px;align-items:center}
+#quick .go .primary{min-height:46px;padding:0 22px}
+.qjob{border-top:1px solid var(--line);padding:14px 0}
+.qjob h3{font-size:16px;display:flex;justify-content:space-between;gap:12px}
+.qjob .rec{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:8px;font-weight:400;vertical-align:2px}
+.qline{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--soft);padding:2px 0}
+.qline span:last-child,.qsum span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.qbasis{font-size:12px;color:var(--dim);margin-top:4px}
+.qsum{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.qsum.big{font-size:20px;font-weight:600;border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
+.qcheck{border:1px solid #6b5a2a;background:#1c1810;border-radius:8px;padding:10px 12px;font-size:14px;margin:12px 0}
+@media (max-width:640px){#quick form{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -195,6 +212,7 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
   <span class="brand"><img src="/app/logo.png" alt="TJ Auto Group" width="68" height="34">Estimate desk</span>
   <nav class="tabs" aria-label="Sections">
     <a href="#chat" id="t-chat" aria-current="page">Chat</a>
+    <a href="#quick" id="t-quick">Quick price</a>
     <a href="#library" id="t-lib">Library</a>
     <a href="#knowledge" id="t-kb" hidden>Knowledge</a>
     <a href="/tech/bay" id="t-bay">From the bay</a>
@@ -233,6 +251,18 @@ label{display:block;font-size:13px;color:var(--soft);margin:14px 0 6px}
     </div>
   </form>
 </main>
+
+<section id="quick" class="page" hidden aria-label="Quick price">
+  <h2>Quick price</h2>
+  <p class="muted" style="margin:4px 0 0">Just the vehicle and the job. Nothing is saved to Shopmonkey.</p>
+  <form id="q-form" autocomplete="off">
+    <div><label for="q-veh">Vehicle</label><input id="q-veh" placeholder="2015 Honda CR-V 2.4" required></div>
+    <div><label for="q-km">Km (optional)</label><input id="q-km" inputmode="numeric" placeholder="140000"></div>
+    <div class="wide"><label for="q-job">Job</label><textarea id="q-job" rows="3" placeholder="Front brake pads and rotors, oil change" required></textarea></div>
+    <div class="go"><button type="submit" class="primary" id="q-go">Get price</button><span class="muted" id="q-wait" aria-live="polite"></span></div>
+  </form>
+  <div id="q-out" aria-live="polite"></div>
+</section>
 
 <section id="lib" class="page" hidden aria-label="Estimate library">
   <div class="track" aria-live="polite"><span id="lib-big">–</span><span class="muted" id="lib-line">to judge</span></div>
@@ -305,10 +335,11 @@ $("logout").addEventListener("click", async () => { try { await api("/api/logout
 
 /* ---------- views ---------- */
 function showView() {
-  let v = location.hash === "#knowledge" ? "kb" : location.hash === "#library" ? "lib" : "chat";
+  let v = location.hash === "#knowledge" ? "kb" : location.hash === "#library" ? "lib" : location.hash === "#quick" ? "quick" : "chat";
   if (v === "kb" && !me?.admin) v = "chat";
-  $("kb").hidden = v !== "kb"; $("lib").hidden = v !== "lib"; $("chat").hidden = v !== "chat";
-  for (const [id, on] of [["t-chat", v === "chat"], ["t-lib", v === "lib"], ["t-kb", v === "kb"]]) on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current");
+  $("kb").hidden = v !== "kb"; $("lib").hidden = v !== "lib"; $("chat").hidden = v !== "chat"; $("quick").hidden = v !== "quick";
+  if (v === "quick" && !$("q-veh").value) setTimeout(() => $("q-veh").focus(), 0);
+  for (const [id, on] of [["t-chat", v === "chat"], ["t-lib", v === "lib"], ["t-kb", v === "kb"], ["t-quick", v === "quick"]]) on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current");
   if (v === "lib") refreshLib();
   if (v === "kb") refreshKb();
 }
@@ -322,6 +353,47 @@ async function refreshStatus() {
     const h = s.history; st("c-hist", h?.state === "ready" ? `${Number(h.jobsIndexed).toLocaleString()} past jobs` : (h?.progress ?? ""));
     const e = s.estimates; if (e) { const left = (e.total ?? 0) - (e.rated ?? 0); st("c-lib", left ? `${left} to judge` : `${e.total ?? 0} estimates`); }
   } catch (err) { st("c-conn", err.message, "bad"); }
+}
+
+/* ---------- quick price ---------- */
+{
+  const money = (n) => "$" + Number(n || 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat()) if (k != null && k !== false) e.append(k); return e; };
+  const line = (a, b, cls = "qline") => el("div", cls, el("span", "", a), el("span", "", b));
+  const hrs = (h) => (Math.round(h * 10) / 10) + " h";
+  let busy = false, lastText = "";
+  function render(r) {
+    const out = $("q-out"), T = r.totals, R = r.withRecommended;
+    const jobs = r.jobs.map((j) => el("div", "qjob",
+      el("h3", "", el("span", "", j.name, j.recommended && el("span", "rec", "Recommended")), el("span", "", money(j.total))),
+      j.labor.map((l) => line(`${l.name}, ${hrs(l.hours)} at ${money(l.rate)}/h`, money(l.dollars))),
+      j.parts.map((p) => line(`${p.quantity > 1 ? p.quantity + " × " : ""}${p.name}${p.estimated ? " (price estimated)" : ""}`, money(p.dollars))),
+      j.basis && el("div", "qbasis", j.basis)));
+    const sums = el("div", "",
+      line("Labour and parts", money(T.beforeTax), "qsum"), line("Shop supplies", money(T.supplies), "qsum"), T.epa > 0 && line("EPA fee", money(T.epa), "qsum"),
+      line("GST", money(T.gst), "qsum"), line("PST", money(T.pst), "qsum"), line("Total", money(T.withTax), "qsum big"),
+      R && line("With the recommended jobs", money(R.withTax), "qsum"));
+    const copy = el("button", "", "Copy price"); copy.type = "button";
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(lastText); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy price"), 1500); } catch { copy.textContent = "Couldn't copy"; } };
+    lastText = [r.vehicle, ...r.jobs.map((j) => `${j.name}${j.recommended ? " (recommended)" : ""}: ${money(j.total)}`), `Total with fees and tax: ${money(T.withTax)}` + (R ? ` (${money(R.withTax)} with recommended)` : "")].filter(Boolean).join("\n");
+    out.replaceChildren(
+      el("p", "muted", r.vehicle ? "Priced for: " + r.vehicle : ""),
+      r.check && el("div", "qcheck", "Check: " + r.check),
+      ...jobs, sums,
+      el("p", "muted", r.note),
+      el("div", "", copy, " ", (() => { const b = el("button", "ghost", "Make it an estimate in Chat"); b.type = "button"; b.onclick = () => { location.hash = "#chat"; box.value = `Make an estimate: ${$("q-veh").value}, ${$("q-job").value}`; box.focus(); }; return b; })()));
+  }
+  $("q-form").addEventListener("submit", async (e) => {
+    e.preventDefault(); if (busy) return;
+    const vehicle = $("q-veh").value.trim(), job = $("q-job").value.trim(), km = Number($("q-km").value.replace(/[^0-9]/g, "")) || undefined;
+    if (!vehicle || !job) return;
+    busy = true; $("q-go").disabled = true; $("q-out").replaceChildren();
+    const t0 = Date.now(), tick = setInterval(() => { $("q-wait").textContent = `Checking past invoices and prices… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+    $("q-wait").textContent = "Checking past invoices and prices…";
+    try { render(await api("/api/quick", { vehicle, job, km })); $("q-wait").textContent = ""; }
+    catch (err) { $("q-wait").textContent = ""; $("q-out").replaceChildren(el("p", "", el("span", "", err.message))); $("q-out").firstChild.style.color = "var(--bad)"; }
+    finally { clearInterval(tick); busy = false; $("q-go").disabled = false; }
+  });
 }
 
 /* ---------- chat ---------- */

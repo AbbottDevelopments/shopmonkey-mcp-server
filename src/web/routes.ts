@@ -10,6 +10,7 @@ import { apiConfigured, newConversation, runTurn, type Conversation } from './ag
 import { runTool } from '../registry.js';
 import { pricingNow } from '../tech/price.js';
 import { jarvisRunning } from '../jarvis.js';
+import { quickPrice, quickNow } from './quick.js';
 
 type Row = Record<string, unknown>;
 
@@ -160,7 +161,7 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
   try {
     /* ---- sign-in ---- */
     // Public and harmless: how many estimates are running right now, so an update can wait for them.
-    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats: activeChats + pricingNow() + jarvisRunning() }); return true; }
+    if (p === '/api/busy' && req.method === 'GET') { json(res, 200, { activeChats: activeChats + pricingNow() + jarvisRunning() + quickNow() }); return true; }
     if (p === '/api/login' && req.method === 'POST') {
       const ip = ipOf(req);
       if (lockedOut(ip)) { deny(res, 429, 'Too many attempts. Try again in 15 minutes.'); return true; }
@@ -241,6 +242,13 @@ export async function handleWeb(req: IncomingMessage, res: ServerResponse): Prom
       const im = b.image as { mediaType?: string; data?: string } | undefined;
       if (!im || !/^image\/(jpeg|png|webp)$/.test(String(im.mediaType)) || typeof im.data !== 'string') { deny(res, 400, 'Send one JPEG/PNG/WebP photo.'); return true; }
       json(res, 200, await readVinPhoto({ mediaType: String(im.mediaType), data: im.data }));
+      return true;
+    }
+    if (p === '/api/quick' && req.method === 'POST') {
+      if (!apiConfigured()) { deny(res, 503, 'Claude is not set up yet (ANTHROPIC_API_KEY on Railway).'); return true; }
+      const b = await readBody(req, 5_000);
+      try { json(res, 200, await quickPrice({ vehicle: String(b.vehicle ?? ''), job: String(b.job ?? ''), km: Number(b.km) || undefined })); }
+      catch (e) { deny(res, 400, (e as Error).message); }
       return true;
     }
     if (p === '/api/estimates' && req.method === 'GET') { json(res, 200, await runTool('list_estimates', { limit: 200 })); return true; }
