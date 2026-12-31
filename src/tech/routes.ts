@@ -167,12 +167,14 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
     if (route === 'item' && post) {
       const b = await body(req);
       const r = await saveItem(user, id(b.orderId), id(b.inspectionId), id(b.itemId), b.status == null ? null : String(b.status), String(b.note ?? ''));
+      process.stdout.write(`inspection save ${JSON.stringify({ ro: r.order.number, tech: user.name, item: ((r.inspection.items as Row[]) ?? []).find((x) => x.id === b.itemId)?.name, status: b.status ?? 'note' })}\n`);
       await syncFindings(r.order, r.inspection, user.name);
       return json(res, 200, r.inspection);
     }
     if (route === 'item/new' && post) {
       const b = await body(req);
       const r = await addItem(user, id(b.orderId), id(b.inspectionId), String(b.name ?? ''), String(b.status ?? ''), String(b.note ?? ''));
+      process.stdout.write(`inspection add ${JSON.stringify({ ro: r.order.number, tech: user.name, item: String(b.name ?? '').slice(0, 80), status: b.status })}\n`);
       await syncFindings(r.order, r.inspection, user.name);
       return json(res, 200, r.inspection);
     }
@@ -181,7 +183,9 @@ export async function handleTech(req: IncomingMessage, res: ServerResponse): Pro
       if (!text) throw fail(400, 'Nothing was said.');
       const ins = (await getInspections(await getOrder(id(b.orderId)))).find((i) => i.id === b.inspectionId);
       if (!ins) throw fail(404, 'That inspection is gone.');
-      return json(res, 200, await sortSpeech((await inspectionOut(ins)).items as Row[], text));
+      const sorted = await sortSpeech((await inspectionOut(ins)).items as Row[], text);
+      process.stdout.write(`talk sort ${JSON.stringify({ order: id(b.orderId).slice(0, 8), chars: text.length, results: ((sorted.results as Row[]) ?? []).length })}\n`);
+      return json(res, 200, sorted);
     }
     if (route === 'photo' && post) {
       const b = await body(req, 4_000_000), orderId = id(b.orderId), itemId = id(b.itemId);

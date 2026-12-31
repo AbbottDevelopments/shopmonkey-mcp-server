@@ -269,22 +269,39 @@ const outGet = async (key) => (await outAll()).find((x) => x.key === key);
 const outDel = async (key) => { mem.delete(key); await box("readwrite", (s) => s && s.delete(key)); };
 let sending = null, pending = 0;
 async function count() { pending = (await outAll()).length; const el = $("#pending"); if (el) el.textContent = pending ? `Saving ${pending}…` : "Saved"; }
+// Status taps and notes go first; photos and videos after them, so a slow upload never holds up the inspection.
+const heavy = (x) => x.path === "media" || x.path === "photo";
+const tries = new Map(); // key -> failed sends with signal, this session
 function flush() {
   sending ??= (async () => {
+    const skip = new Set();
     for (;;) {
-      const next = (await outAll())[0]; if (!next || !me || me.mustChange) break;
+      if (!me || me.mustChange) break;
+      const all = (await outAll()).filter((x) => !skip.has(x.key));
+      const next = all.find((x) => !heavy(x)) || all[0]; if (!next) break;
       try {
         const r = next.path === "media" ? await upload(next.body, next.file) : await api(next.path, next.body);
+        tries.delete(next.key);
         const now = await outGet(next.key);
         if (now && now.v === next.v) await outDel(next.key); // changed again while sending: send the newer one too
         if (next.path === "item" || next.path === "item/new") merged(r);
         if (next.path === "photo" || next.path === "media") photoSaved(next.body);
       } catch (e) {
-        if (e.offline || !e.status || e.status >= 500 && e.status !== 507 || e.status === 429 || e.status === 401) { const el = $("#pending"); if (el) el.textContent = `${(await outAll()).length} waiting to save`; if (!e.offline && e.status !== 401) say("Shopmonkey is slow to answer. Your work is kept on this phone."); break; }
+        if (e.status === 401) break;
+        const noSignal = e.offline && navigator.onLine === false;
+        if (noSignal) { const el = $("#pending"); if (el) el.textContent = `${(await outAll()).length} waiting to save`; break; }
+        if (e.offline || !e.status || e.status >= 500 && e.status !== 507 || e.status === 429) {
+          // The phone has signal but this one didn't go: try the others, and give up on it after a few goes.
+          const n = (tries.get(next.key) || 0) + 1; tries.set(next.key, n); skip.add(next.key);
+          if (n >= (heavy(next) ? 4 : 8)) { tries.delete(next.key); await outDel(next.key); say(`${next.label} couldn't be sent from this phone${heavy(next) ? ". Take it again" : ". Do it again"}.`, 9000); }
+          else if (n === 2) say("Shopmonkey is slow to answer. Your work is kept on this phone.");
+          continue;
+        }
         await outDel(next.key); say(`${next.label} wasn't saved: ${e.message}`, 9000);
       }
       await count();
     }
+    await count();
   })().catch(() => {}).finally(() => { sending = null; });
   return sending;
 }
