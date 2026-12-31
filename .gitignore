@@ -16,7 +16,6 @@ _bmad-output/
 
 # Project internals
 shopmonkey-mcp-project-brief.md
-CLAUDE.md
 
 # IDE
 .vscode/
@@ -29,3 +28,4 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+data/

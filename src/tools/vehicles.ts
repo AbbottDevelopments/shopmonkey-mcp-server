@@ -22,8 +22,15 @@ export const definitions: Tool[] = [
         model: { type: 'string', description: 'Vehicle model (e.g., Camry, F-150)' },
         vin: { type: 'string', description: 'Vehicle Identification Number' },
         licensePlate: { type: 'string', description: 'License plate number' },
-        color: { type: 'string', description: 'Vehicle color' },
-        mileage: { type: 'number', description: 'Current mileage' },
+        color: { type: 'string', description: 'Vehicle color: White, Silver, Gray, Black, Blue, Red, Brown, Burgundy, Tan, Gold, Green, Yellow, Orange, Pink, Purple or Other' },
+        mileage: { type: 'number', description: 'Current mileage / odometer reading' },
+        licensePlateState: { type: 'string', description: 'Province / state of the plate, e.g. BC' },
+        licensePlateCountry: { type: 'string', description: 'Country of the plate (default CA when a plate is given)' },
+        submodel: { type: 'string', description: 'Trim / submodel, e.g. XLT' },
+        engine: { type: 'string', description: 'Engine, e.g. 3.5L V6' },
+        size: { type: 'string', enum: ['LightDuty', 'HeavyDuty', 'Other'], description: 'Required by Shopmonkey; default LightDuty' },
+        mileageUnit: { type: 'string', enum: ['Kilometer', 'Mile'], description: 'Unit for mileage' },
+        note: { type: 'string' },
       },
     },
   },
@@ -95,7 +102,44 @@ export const definitions: Tool[] = [
   },
 ];
 
-const ALLOWED_FIELDS = ['customerId', 'year', 'make', 'model', 'vin', 'licensePlate', 'color', 'mileage'];
+const ALLOWED_FIELDS = ['customerId', 'year', 'make', 'model', 'vin', 'licensePlate', 'color', 'mileage', 'licensePlateState', 'licensePlateCountry', 'submodel', 'engine', 'size', 'mileageUnit', 'note'];
+
+const COLORS = ['White', 'Silver', 'Gray', 'Black', 'Blue', 'Red', 'Brown', 'Burgundy', 'Tan', 'Gold', 'Green', 'Yellow', 'Orange', 'Pink', 'Purple', 'Other'];
+
+export function buildVehicleBody(args: Record<string, unknown>, isCreate: boolean): Record<string, unknown> {
+  const body = pickFields(args, ALLOWED_FIELDS);
+  if (typeof body.vin === 'string') body.vin = body.vin.replace(/\s/g, '').toUpperCase();
+  if (typeof body.licensePlate === 'string') body.licensePlate = body.licensePlate.replace(/\s/g, '').toUpperCase();
+  if (body.year !== undefined) body.year = Number(body.year);
+  if (typeof body.color === 'string') {
+    // Shopmonkey only accepts its color list; match case-insensitively, map grey, otherwise leave it out.
+    const c = body.color.trim().toLowerCase() === 'grey' ? 'gray' : body.color.trim().toLowerCase();
+    const hit = COLORS.find((x) => x.toLowerCase() === c);
+    if (hit) body.color = hit; else delete body.color;
+  }
+  if (isCreate) {
+    if (!body.size) body.size = 'LightDuty';
+    if (body.licensePlate && !body.licensePlateCountry) body.licensePlateCountry = 'CA';
+  }
+  return body;
+}
+
+/** Create a vehicle and make sure the customer is recorded as its owner. */
+export async function createVehicleForCustomer(args: Record<string, unknown>): Promise<{ vehicle: Vehicle; ownerLinked?: boolean; ownerNote?: string }> {
+  const body = buildVehicleBody(args, true);
+  const vehicle = await shopmonkeyRequest<Vehicle>('POST', '/vehicle', body);
+  const customerId = typeof body.customerId === 'string' ? body.customerId : undefined;
+  if (!customerId || !vehicle?.id) return { vehicle };
+  const vid = sanitizePathParam(String(vehicle.id));
+  try {
+    const owners = await shopmonkeyRequest<Array<Record<string, unknown>>>('GET', `/vehicle/${vid}/owners`);
+    const linked = Array.isArray(owners) && owners.some((o) => o.customerId === customerId || o.id === customerId);
+    if (!linked) await shopmonkeyRequest('PUT', `/vehicle/${vid}/owner`, { customerId });
+    return { vehicle, ownerLinked: true };
+  } catch (e) {
+    return { vehicle, ownerLinked: false, ownerNote: `Vehicle created but linking it to the customer could not be confirmed: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
 
 export const handlers: ToolHandlerMap = {
   async get_vehicle(args) {
@@ -105,14 +149,13 @@ export const handlers: ToolHandlerMap = {
   },
 
   async create_vehicle(args) {
-    const body = pickFields(args, ALLOWED_FIELDS);
-    const data = await shopmonkeyRequest<Vehicle>('POST', '/vehicle', body);
-    return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+    const result = await createVehicleForCustomer(args);
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   },
 
   async update_vehicle(args) {
     if (!args.id) return { content: [{ type: 'text', text: 'Error: id is required' }], isError: true };
-    const body = pickFields(args, ALLOWED_FIELDS);
+    const body = buildVehicleBody(args, false);
     const data = await shopmonkeyRequest<Vehicle>('PUT', `/vehicle/${sanitizePathParam(String(args.id))}`, body);
     return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
   },

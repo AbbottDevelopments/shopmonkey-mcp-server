@@ -59,39 +59,102 @@ export const definitions: Tool[] = [
   },
   {
     name: 'create_customer',
-    description: 'Create a new customer in Shopmonkey.',
+    description: 'Create a new customer in Shopmonkey, with phone and email. Search for an existing customer first (search_customers_by_phone / _by_email / search_customers). To create a customer and their vehicle together with a built-in duplicate check, use add_new_customer.',
     inputSchema: {
       type: 'object' as const,
       properties: {
-        firstName: { type: 'string', description: 'Customer first name' },
-        lastName: { type: 'string', description: 'Customer last name' },
-        address: { type: 'string', description: 'Street address' },
+        firstName: { type: 'string', description: 'First name' },
+        lastName: { type: 'string', description: 'Last name' },
+        companyName: { type: 'string', description: 'Company name (fleet / business customers)' },
+        phone: { type: 'string', description: 'Phone number, any format (e.g. 604-555-1234). Saved as the primary number.' },
+        phoneType: { type: 'string', enum: ['Mobile', 'Landline', 'Other'], description: 'Phone type (default Mobile)' },
+        email: { type: 'string', description: 'Email address. Saved as the primary email.' },
+        address1: { type: 'string', description: 'Street address' },
         city: { type: 'string', description: 'City' },
-        state: { type: 'string', description: 'State' },
-        zip: { type: 'string', description: 'ZIP code' },
+        state: { type: 'string', description: 'Province / state code, e.g. BC' },
+        postalCode: { type: 'string', description: 'Postal / ZIP code' },
+        country: { type: 'string', description: 'Country code (default CA when an address is given)' },
+        note: { type: 'string', description: 'Internal note on the customer' },
+        preferredContactMethod: { type: 'string', enum: ['SMS', 'Email', 'All'] },
+        marketingOptIn: { type: 'boolean', description: 'Customer agreed to marketing messages' },
+        customerType: { type: 'string', enum: ['Customer', 'Fleet'], description: 'Default Customer' },
       },
     },
   },
   {
     name: 'update_customer',
-    description: 'Update an existing customer\'s information.',
+    description: 'Update an existing customer\'s name, company, address, note or preferences. (Phone numbers and emails are changed in Shopmonkey directly.)',
     inputSchema: {
       type: 'object' as const,
       properties: {
         id: { type: 'string', description: 'The customer ID to update' },
-        firstName: { type: 'string', description: 'Customer first name' },
-        lastName: { type: 'string', description: 'Customer last name' },
-        address: { type: 'string', description: 'Street address' },
-        city: { type: 'string', description: 'City' },
-        state: { type: 'string', description: 'State' },
-        zip: { type: 'string', description: 'ZIP code' },
+        firstName: { type: 'string' },
+        lastName: { type: 'string' },
+        companyName: { type: 'string' },
+        address1: { type: 'string', description: 'Street address' },
+        city: { type: 'string' },
+        state: { type: 'string', description: 'Province / state code' },
+        postalCode: { type: 'string' },
+        country: { type: 'string' },
+        note: { type: 'string' },
+        preferredContactMethod: { type: 'string', enum: ['SMS', 'Email', 'All'] },
+        marketingOptIn: { type: 'boolean' },
       },
       required: ['id'],
     },
   },
 ];
 
-const ALLOWED_FIELDS = ['firstName', 'lastName', 'address', 'city', 'state', 'zip'];
+// Shopmonkey's customer body uses address1 / postalCode; address / zip are accepted as aliases.
+const ALLOWED_FIELDS = ['firstName', 'lastName', 'companyName', 'address1', 'city', 'state', 'postalCode', 'country', 'note', 'preferredContactMethod', 'marketingOptIn'];
+
+/** Phone in any format -> +1XXXXXXXXXX for 10/11-digit North American numbers; otherwise digits with a leading +. */
+export function normalizePhone(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const s = String(raw).trim();
+  if (!s) return undefined;
+  const digits = s.replace(/\D/g, '');
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return digits ? `+${digits}` : undefined;
+}
+
+export function buildCustomerBody(args: Record<string, unknown>, isCreate: boolean): Record<string, unknown> {
+  const a = { ...args };
+  if (a.address1 === undefined && a.address !== undefined) a.address1 = a.address;
+  if (a.postalCode === undefined && a.zip !== undefined) a.postalCode = a.zip;
+  const body = pickFields(a, ALLOWED_FIELDS);
+  if (isCreate) {
+    body.customerType = a.customerType === 'Fleet' ? 'Fleet' : 'Customer';
+    if (body.country === undefined && (body.address1 || body.city || body.postalCode)) body.country = 'CA';
+    const phone = normalizePhone(a.phone);
+    if (phone) body.phoneNumbers = [{ number: phone, primary: true, type: typeof a.phoneType === 'string' ? a.phoneType : 'Mobile' }];
+    if (typeof a.email === 'string' && a.email.trim()) body.emails = [{ email: a.email.trim().toLowerCase(), primary: true }];
+  }
+  return body;
+}
+
+/** Customers matching a phone number (tries the normalized form, then the raw text). */
+export async function findByPhone(raw: unknown): Promise<Customer[]> {
+  const tries = [...new Set([normalizePhone(raw), raw === undefined ? undefined : String(raw)].filter(Boolean) as string[])];
+  for (const number of tries) {
+    const data = await shopmonkeyRequest<Customer[]>('POST', '/customer/phone_number/search', { phoneNumbers: [{ number }] });
+    if (Array.isArray(data) && data.length) return data;
+  }
+  return [];
+}
+
+/** Customers matching an email (string form first, object form as fallback — see search_customers_by_email). */
+export async function findByEmail(email: string): Promise<Customer[]> {
+  let data: Customer[];
+  try {
+    data = await shopmonkeyRequest<Customer[]>('POST', '/customer/email/search', { emails: [email] });
+  } catch (err) {
+    if (!(err instanceof Error) || !err.message.startsWith('Shopmonkey API error')) throw err;
+    data = await shopmonkeyRequest<Customer[]>('POST', '/customer/email/search', { emails: [{ email }] });
+  }
+  return Array.isArray(data) ? data : [];
+}
 const SEARCH_FIELDS = ['query', 'limit', 'skip', 'locationId', 'where'];
 
 function applyDefaultLocation(body: Record<string, unknown>): void {
@@ -279,14 +342,17 @@ export const handlers: ToolHandlerMap = {
   },
 
   async create_customer(args) {
-    const body = pickFields(args, ALLOWED_FIELDS);
+    const body = buildCustomerBody(args, true);
+    if (!body.firstName && !body.lastName && !body.companyName) {
+      return { content: [{ type: 'text', text: 'Error: give a first/last name or a company name' }], isError: true };
+    }
     const data = await shopmonkeyRequest<Customer>('POST', '/customer', body);
     return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
   },
 
   async update_customer(args) {
     if (!args.id) return { content: [{ type: 'text', text: 'Error: id is required' }], isError: true };
-    const body = pickFields(args, ALLOWED_FIELDS);
+    const body = buildCustomerBody(args, false);
     const data = await shopmonkeyRequest<Customer>('PUT', `/customer/${sanitizePathParam(String(args.id))}`, body);
     return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
   },

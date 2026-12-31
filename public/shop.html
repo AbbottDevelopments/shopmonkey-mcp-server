@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TJ Shop</title>
+<meta name="theme-color" content="#0c0d0f">
+<style>
+/* Tokens: the estimator's dark colours, with key-tag colours for order status. */
+:root{
+  --paper:#0c0d0f;--sheet:#141518;--ink:#ecedef;--steel:#8b8f98;--faint:#5d616a;--rule:#24262b;--rule2:#1b1d21;
+  --tag-est:#3b3524;--tag-wo:#1f2f45;--tag-inv:#1f3a2a;--tag-paid:#24272c;
+  --ok:#6fd3a5;--bad:#ff8a8f;--warn:#f2c46d;--blue:#8fb4ff;
+  --stamp:Bahnschrift,"DIN Alternate","DIN Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:36px;
+  --r-sm:6px;--r-md:10px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;line-height:1.15;font-weight:600}
+h1{font:600 26px/1.1 var(--stamp);letter-spacing:-.005em}
+h2{font-size:18px}h3{font-size:15px}
+a{color:inherit}
+.stamp{font-family:var(--stamp);font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+button,textarea,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;border-radius:var(--r-sm);border:1px solid var(--rule);background:var(--sheet);padding:0 14px;white-space:nowrap}
+button:hover{border-color:var(--steel)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:#fff;color:#0c0d0f;border-color:var(--ink);font-weight:600}
+.primary:hover{opacity:.88}
+.ghost{background:transparent;border-color:transparent;color:var(--steel)}
+.ghost:hover{color:var(--ink);border-color:var(--rule)}
+.danger{color:var(--bad)}
+.small{min-height:32px;padding:0 10px;font-size:13px}
+input,select,textarea{width:100%;min-height:42px;padding:9px 12px;border-radius:var(--r-sm);border:1px solid var(--rule);background:var(--sheet);font-size:15px}
+textarea{resize:vertical;min-height:70px}
+::placeholder{color:var(--faint)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+label{display:block;font-size:13px;color:var(--steel);margin:12px 0 5px}
+.muted{color:var(--steel);font-size:14px;margin:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-md);padding:var(--s4)}
+.sep>*+*::before{content:"";display:inline-block;width:1px;height:.9em;background:var(--rule);margin:0 10px;vertical-align:-1px}
+/* Status: the same tag colours everywhere */
+.chip{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:1px 8px;border-radius:var(--r-sm);background:var(--tag-paid);color:var(--ink)}
+.st-Estimate{background:var(--tag-est)}.st-RepairOrder{background:var(--tag-wo)}.st-Invoice{background:var(--tag-inv)}.st-Paid{background:var(--tag-paid)}
+.st-Locked{background:transparent;border:1px solid var(--rule);color:var(--warn)}
+.st-Declined{background:transparent;border:1px solid var(--rule);color:var(--bad)}
+.st-Recommended{background:transparent;border:1px solid var(--rule);color:var(--warn)}
+.st-Authorized{background:transparent;border:1px solid var(--rule);color:var(--ok)}
+/* Shell */
+header{position:sticky;top:0;z-index:5;background:var(--sheet);border-bottom:1px solid var(--rule)}
+.bar{display:flex;align-items:center;gap:6px;padding:8px 18px;max-width:1440px;margin:0 auto}
+.brand{font:600 17px var(--stamp);margin-right:14px;white-space:nowrap}
+.brand span{color:var(--steel);font:400 14px var(--body);margin-left:6px}
+nav{display:flex;gap:2px;overflow-x:auto;flex:1}
+nav a{flex-shrink:0;text-decoration:none;color:var(--steel);padding:8px 12px;border-radius:var(--r-sm);white-space:nowrap;min-height:40px;display:flex;align-items:center;border-bottom:2px solid transparent}
+nav a:hover{color:var(--ink)}
+nav a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink);border-radius:0;font-weight:600}
+main{max-width:1440px;margin:0 auto;padding:var(--s5) 18px 80px}
+.head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:var(--s5)}
+.head h1{flex:1}
+/* Job board: a key board. Each order is a key tag hanging in its column. */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:var(--s3);overflow-x:auto;padding-bottom:10px;align-items:start}
+.col{border-top:3px solid var(--ink);padding-top:var(--s2);min-height:160px;border-radius:0}
+.col.drop{background:var(--rule2)}
+.col h3{display:flex;flex-direction:column;gap:2px;font-size:14px;padding:0 2px 10px;min-height:46px}
+.col h3 small{font:400 13px var(--body);color:var(--steel)}
+.tag{position:relative;display:block;text-decoration:none;background:var(--tag-est);border-radius:6px 6px 10px 10px;padding:22px 12px 10px;margin:0 0 10px;cursor:grab;
+  box-shadow:0 1px 0 var(--rule);transition:transform .15s}
+.tag::before{content:"";position:absolute;top:8px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--paper);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.12)}
+.tag:hover{transform:translateY(1px)}
+.tag.RepairOrder{background:var(--tag-wo)}.tag.Invoice{background:var(--tag-inv)}.tag.Paid{background:var(--tag-paid)}
+.tag .no{font:600 22px/1 var(--stamp);letter-spacing:.01em}
+.tag .v{font-weight:600;margin:6px 0 1px;line-height:1.25}
+.tag .c{font-size:13px;color:var(--steel)}
+.tag .m{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.16);font-size:13px}
+.tag .m b{font-weight:600}
+.col .none{font-size:13px;color:var(--faint);padding:8px 2px}
+/* Order: a repair order. Numbered jobs on ruled lines, receipt on the right. */
+.order{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:var(--s5);align-items:start}
+@media (max-width:980px){.order{grid-template-columns:1fr}}
+.sheet{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-md)}
+.concern{padding:var(--s3) var(--s4) var(--s4);border-bottom:1px solid var(--rule)}
+.job{border-bottom:1px solid var(--rule)}
+.job.declined{opacity:.55}
+.jobhead{display:flex;gap:10px;align-items:center;padding:var(--s3) var(--s4) 4px;flex-wrap:wrap}
+.jobhead .jn{font:600 20px var(--stamp);color:var(--faint);width:26px}
+.jobhead input{border-color:transparent;background:transparent;font-weight:600;font-size:16px;padding:6px 8px;flex:1;min-width:180px}
+.jobhead input:hover,.jobhead input:focus{border-color:var(--rule)}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;color:var(--faint);font-size:12px;text-align:left;padding:6px;border-bottom:1px solid var(--rule2)}
+td{padding:3px 6px;border-bottom:1px solid var(--rule2);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td input,td select{min-height:36px;padding:6px 8px;background:transparent;border-color:transparent;font-size:14px}
+td input:hover,td input:focus,td select:hover,td select:focus{border-color:var(--rule);background:var(--sheet)}
+td.r,th.r{text-align:right}
+td .kind{font-size:12px;color:var(--faint);padding-left:8px}
+.lines{overflow-x:auto;padding:0 var(--s3) 0 48px}
+.lines table{min-width:640px;table-layout:fixed}
+.lines th:nth-child(2){width:90px}.lines th:nth-child(3){width:110px}.lines th:nth-child(4){width:170px}.lines th:nth-child(5){width:110px}.lines th:nth-child(6){width:44px}
+
+.jobfoot{display:flex;gap:4px;padding:6px var(--s4) var(--s3) 48px;flex-wrap:wrap;align-items:center}
+.jobfoot .total{margin-left:auto;font-weight:600}
+.addjob{padding:var(--s3) var(--s4)}
+.side{position:sticky;top:72px;display:grid;gap:var(--s3)}
+.side button{white-space:normal;line-height:1.25;padding:8px 14px}
+.receipt{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-md);padding:var(--s4)}
+.receipt div{display:flex;justify-content:space-between;padding:3px 0;font-size:14px;color:var(--steel)}
+.receipt div span:last-child{color:var(--ink)}
+.receipt .big{border-top:2px solid var(--ink);margin-top:8px;padding-top:10px;font:600 24px var(--stamp);color:var(--ink)}
+.receipt .note{display:block;font-size:13px;color:var(--steel);margin-top:6px}
+.stack{display:grid;gap:8px}
+.list{display:grid;gap:0;border-top:1px solid var(--rule)}
+.item{display:flex;gap:12px;align-items:center;padding:12px 6px;border-bottom:1px solid var(--rule);text-decoration:none;flex-wrap:wrap}
+a.item:hover{background:var(--rule2)}
+.empty{padding:28px;text-align:center;color:var(--steel);border:1px dashed var(--rule);border-radius:var(--r-md)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}}
+/* Calendar */
+.week{display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:var(--s2);overflow-x:auto}
+.day{border-top:3px solid var(--rule);min-height:260px;padding-top:6px}
+.day.today{border-top-color:var(--ink)}
+.day h3{font-size:13px;color:var(--steel);padding:2px 2px 8px;font-weight:500}
+.day.today h3{color:var(--ink);font-weight:600}
+.appt{display:block;width:100%;text-align:left;white-space:normal;background:var(--sheet);border:1px solid var(--rule);border-left:4px solid var(--tag-wo);border-radius:var(--r-sm);padding:8px;margin-bottom:6px;min-height:0}
+.appt.Confirmed,.appt.Arrived{border-left-color:var(--ok)}.appt.Cancelled,.appt.NoShow{border-left-color:var(--bad);opacity:.6}
+.appt b{display:block;font-weight:600;font-size:14px}
+.appt small{display:block;color:var(--steel);font-size:12px}
+/* Dialogs, toasts, sign in */
+dialog{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:var(--r-md);padding:22px;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin-bottom:6px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:var(--r-sm);font-size:14px;z-index:20;max-width:calc(100vw - 24px)}
+#toast.err{background:var(--bad);color:#fff}
+.signin{max-width:380px;margin:12vh auto;padding:0 18px}
+.signin h1{font-size:34px}
+.pick{display:grid;gap:6px;max-height:280px;overflow:auto;margin-top:8px}
+.pick button{text-align:left;white-space:normal;padding:10px 12px;min-height:48px}
+.pick button.on{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
+.check{width:20px;min-height:20px;accent-color:var(--ink)}
+@media (max-width:640px){.bar{padding:6px 10px}.brand span{display:none}.brand{margin-right:4px}main{padding:16px 12px 80px}nav a{padding:8px 9px}.newbtn .full{display:none}
+  .lines,.jobfoot{padding-left:var(--s3)}.jobhead .jn{width:auto}}
+@media (min-width:641px){.newbtn .short{display:none}}
+@media (max-width:640px){
+  .brand{display:none}.head h1{flex-basis:100%}.board{grid-auto-columns:82vw}
+  .lines{padding:0 var(--s3)}.lines table{min-width:0;table-layout:auto}.lines thead{display:none}
+  .lines tbody{display:block}
+  .lines tr{display:grid;grid-template-columns:1fr 1fr 1fr 40px;grid-template-areas:"d d d d" "q p t x" "k k k k";gap:2px 6px;padding:8px 0;border-bottom:1px solid var(--rule2)}
+  .lines td{display:block;border:0;padding:0}
+  .lines td:nth-child(1){grid-area:d}.lines td:nth-child(2){grid-area:q}.lines td:nth-child(3){grid-area:p}.lines td:nth-child(4){grid-area:k}.lines td:nth-child(5){grid-area:t;align-self:end;padding-bottom:8px}.lines td:nth-child(6){grid-area:x}
+  .lines td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--faint);text-align:left;padding-left:8px}
+  .lines td input{width:100%!important;text-align:left!important}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top" hidden>
+  <div class="bar">
+    <div class="brand">TJ Shop<span id="shopname"></span></div>
+    <nav id="nav">
+      <a href="#/board">Job board</a>
+      <a href="#/calendar">Calendar</a>
+      <a href="#/customers">Customers</a>
+      <a href="#/canned">Canned jobs</a>
+      <a href="#/settings">Settings</a>
+    </nav>
+    <a href="#/new" class="newbtn"><button class="primary" type="button" aria-label="New estimate"><span class="full">New estimate</span><span class="short">+ New</span></button></a>
+  </div>
+</header>
+<main id="main"></main>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const main = $('#main'), dlg = $('#dlg');
+let ME = null, SETTINGS = null, USERS = [], STATUSES = [];
+
+/* ---------- helpers ---------- */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(9)) if (k != null && k !== false) el.append(k.nodeType ? k : String(k));
+  return el;
+}
+/** Replace an element's contents; lists are spread and empty bits skipped. */
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter((k) => k != null && k !== false));
+/** A line of details with quiet dividers between them (empty ones skipped). */
+const meta = (cls, ...bits) => h('span', { class: 'sep ' + (cls || '') }, bits.flat().filter(Boolean).map((b) => h('span', {}, b)));
+const money = (c) => (Number(c || 0) / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' });
+const cents = (v) => Math.round(Number(String(v).replace(/[$,\s]/g, '')) * 100);
+const nameOf = (c) => c ? (c.companyName || [c.firstName, c.lastName].filter(Boolean).join(' ')) || 'No name' : '';
+const carOf = (v) => v ? [v.year, v.make, v.model, v.submodel].filter(Boolean).join(' ') || 'Vehicle' : '';
+const phoneOf = (c) => (c?.phoneNumbers || [])[0]?.number || '';
+const emailOf = (c) => (c?.emails || [])[0]?.email || '';
+const statusName = (o) => o.status === 'RepairOrder' ? 'Work order' : o.status === 'Invoice' ? (o.paid ? 'Paid' : 'Invoice') : 'Estimate';
+const statusChip = (o) => h('span', { class: 'chip st-' + (o.status === 'Invoice' && o.paid ? 'Paid' : o.status) }, statusName(o));
+const day = (d) => new Date(d).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+const time = (d) => new Date(d).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 6000 : 2500);
+}
+
+async function api(method, path, body) {
+  const r = await fetch('/v3' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Shop': '1' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (r.status === 401) { signin(); throw new Error('Signed out'); }
+  if (!j.success) throw new Error(j.message || 'Something went wrong (' + r.status + ')');
+  return j.data;
+}
+const get = (p) => api('GET', p);
+/** Run a change; show the error instead of losing it. */
+async function act(fn, okMsg) {
+  try { const out = await fn(); if (okMsg) toast(okMsg); return out; } catch (e) { toast(e.message, true); throw e; }
+}
+
+function modal(title, body, buttons) {
+  put(dlg, h('h2', {}, title), ...[].concat(body), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancel'), ...buttons));
+  dlg.showModal();
+  const f = dlg.querySelector('input,select,textarea'); if (f) f.focus();
+}
+function field(lbl, input) { const id = 'f' + Math.random().toString(36).slice(2); input.id = id; return [h('label', { for: id }, lbl), input]; }
+
+/* ---------- sign in ---------- */
+function signin() {
+  $('#top').hidden = true;
+  const email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'you@tjautorichmond.ca' });
+  const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const err = h('p', { class: 'muted', style: 'color:var(--bad)', hidden: true });
+  const form = h('form', { class: 'card', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const r = await fetch('/shop/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.value, password: pw.value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.success) { err.textContent = j.message || 'Could not sign in'; err.hidden = false; return; }
+    boot();
+  } }, field('Email', email), field('Password', pw), err, h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Sign in')));
+  put(main, h('div', { class: 'signin' }, h('h1', { style: 'margin-bottom:6px' }, 'TJ Shop'), h('p', { class: 'muted', style: 'margin-bottom:18px' }, 'Shop management for TJ Auto Group.'), form));
+}
+
+/* ---------- routing ---------- */
+const routes = {
+  board: viewBoard, order: viewOrder, new: viewNew, customers: viewCustomers, customer: viewCustomer,
+  calendar: viewCalendar, canned: viewCanned, settings: viewSettings,
+};
+async function route() {
+  if (!ME) return;
+  const [, name = 'board', id] = location.hash.split('/');
+  const tab = name === 'order' || name === 'new' ? 'board' : name === 'customer' ? 'customers' : name;
+  for (const a of $('#nav').querySelectorAll('a')) { if (a.getAttribute('href') === '#/' + tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  put(main, h('p', { class: 'muted' }, 'Loading…'));
+  try { await (routes[name] || viewBoard)(id); }
+  catch (e) { if (e.message !== 'Signed out') put(main, h('div', { class: 'empty' }, e.message, h('div', { style: 'margin-top:10px' }, h('button', { onclick: route }, 'Try again')))); }
+}
+addEventListener('hashchange', route);
+
+/* ---------- job board ---------- */
+async function viewBoard() {
+  const [orders] = await Promise.all([get('/order?limit=500&archived=false&orderBy=-updatedDate')]);
+  const q = h('input', { type: 'search', placeholder: 'Search name, plate, number…', style: 'max-width:300px', 'aria-label': 'Search orders' });
+  const show = h('select', { style: 'max-width:180px', 'aria-label': 'Show' },
+    h('option', { value: 'open' }, 'Open orders'), h('option', { value: 'Estimate' }, 'Estimates'), h('option', { value: 'RepairOrder' }, 'Work orders'), h('option', { value: 'Invoice' }, 'Invoices'), h('option', { value: 'all' }, 'Everything'));
+  const board = h('div', { class: 'board' });
+  function draw() {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = orders.filter((o) => (show.value === 'all' || (show.value === 'open' ? !(o.status === 'Invoice' && o.paid) : o.status === show.value))
+      && words.every((w) => [o.number, o.generatedCustomerName, o.generatedVehicleName, o.complaint, o.name].join(' ').toLowerCase().includes(w)));
+    const cols = STATUSES.map((s) => ({ s, items: list.filter((o) => o.workflowStatusId === s.id || (!STATUSES.some((x) => x.id === o.workflowStatusId) && s === STATUSES[0])) }));
+    put(board, ...cols.map(({ s, items }) => {
+      const col = h('section', { class: 'col', 'aria-label': s.name,
+        ondragover: (e) => { e.preventDefault(); col.classList.add('drop'); }, ondragleave: () => col.classList.remove('drop'),
+        ondrop: async (e) => { e.preventDefault(); col.classList.remove('drop'); const id = e.dataTransfer.getData('text/plain'); const o = orders.find((x) => x.id === id); if (!o || o.workflowStatusId === s.id) return;
+          const before = o.workflowStatusId; o.workflowStatusId = s.id; draw();
+          try { await act(() => api('PUT', '/order/' + id, { workflowStatusId: s.id })); } catch { o.workflowStatusId = before; draw(); } } },
+        h('h3', {}, h('span', {}, s.name), h('small', { class: 'num' }, items.length ? (items.length === 1 ? '1 car, ' : items.length + ' cars, ') + money(items.reduce((n, o) => n + (o.totalCostCents || 0), 0)) : '')),
+        items.length ? items.map(card) : h('p', { class: 'none' }, 'No cars here'));
+      return col;
+    }));
+  }
+  function card(o) {
+    const kind = o.status === 'Invoice' && o.paid ? 'Paid' : o.status;
+    return h('a', { class: 'tag ' + kind, href: '#/order/' + o.id, draggable: 'true', 'aria-label': 'Order ' + o.number + ', ' + (o.generatedVehicleName || 'no vehicle'), ondragstart: (e) => e.dataTransfer.setData('text/plain', o.id) },
+      h('div', { class: 'no' }, o.number),
+      h('div', { class: 'v' }, o.generatedVehicleName || 'No vehicle yet'),
+      h('div', { class: 'c' }, o.generatedCustomerName || 'No customer'),
+      h('div', { class: 'm' }, h('span', {}, statusName(o)), h('b', { class: 'num' }, money(o.totalCostCents))));
+  }
+  q.addEventListener('input', draw); show.addEventListener('change', draw);
+  put(main, h('div', { class: 'head' }, h('h1', {}, 'Job board'), q, show), board);
+  draw();
+}
+
+/* ---------- new estimate: customer, then vehicle ---------- */
+async function viewNew() {
+  let customer = null, vehicle = null;
+  const q = h('input', { type: 'search', placeholder: 'Name, phone, email or plate', 'aria-label': 'Find customer' });
+  const results = h('div', { class: 'pick' });
+  const vbox = h('div');
+  const complaint = h('textarea', { placeholder: 'What the customer says (optional)' });
+  const go = h('button', { class: 'primary', disabled: true, onclick: async () => {
+    go.disabled = true;
+    try {
+      const o = await act(() => api('POST', '/order', { customerId: customer.id, vehicleId: vehicle?.id, complaint: complaint.value || undefined }), 'Estimate made');
+      location.hash = '#/order/' + o.id;
+    } catch { go.disabled = false; }
+  } }, 'Make estimate');
+  let timer;
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 200); });
+  async function find() {
+    const v = q.value.trim();
+    if (v.length < 2) { put(results, ); return; }
+    const [cs, vs] = await Promise.all([get('/customer?limit=8&q=' + encodeURIComponent(v)), get('/vehicle?limit=8&q=' + encodeURIComponent(v))]);
+    const ids = new Set(cs.map((c) => c.id));
+    for (const veh of vs) for (const cid of veh.customerIds || []) if (!ids.has(cid)) { ids.add(cid); const c = await get('/customer/' + cid).catch(() => null); if (c) cs.push(c); }
+    put(results, ...cs.map((c) => h('button', { type: 'button', onclick: () => pickCustomer(c) }, h('b', {}, nameOf(c)), h('div', { class: 'muted' }, phoneOf(c) || emailOf(c) ? meta('', phoneOf(c), emailOf(c)) : 'No contact details'))),
+      h('button', { type: 'button', onclick: () => newCustomer(v, pickCustomer) }, '+ New customer' + (v ? ' “' + v + '”' : '')));
+  }
+  async function pickCustomer(c) {
+    customer = c; vehicle = null; go.disabled = false;
+    put(results, h('button', { type: 'button', class: 'on', onclick: () => { customer = null; go.disabled = true; put(vbox, ); find(); } }, h('b', {}, nameOf(c)), h('div', { class: 'muted' }, 'Change customer')));
+    const vs = await get('/customer/' + c.id + '/vehicle');
+    const draw = () => put(vbox, h('label', {}, 'Vehicle'), h('div', { class: 'pick' },
+      ...vs.map((v) => h('button', { type: 'button', class: vehicle?.id === v.id ? 'on' : '', onclick: () => { vehicle = v; draw(); } }, h('b', {}, carOf(v)), h('div', { class: 'muted' }, v.licensePlate || v.vin ? meta('', v.licensePlate, v.vin) : 'No plate'))),
+      h('button', { type: 'button', onclick: () => newVehicle(c, (v) => { vs.push(v); vehicle = v; draw(); }) }, '+ Add vehicle')));
+    if (vs.length === 1) vehicle = vs[0];
+    draw();
+  }
+  put(main, h('div', { class: 'head' }, h('h1', {}, 'New estimate')),
+    h('div', { class: 'card', style: 'max-width:640px' }, field('Customer', q), results, vbox, field('Concern', complaint), h('div', { class: 'actions' }, go)));
+  q.focus();
+}
+
+function newCustomer(seed, done) {
+  const isPhone = /\d{3}/.test(seed || ''), isEmail = /@/.test(seed || '');
+  const [fn, ...ln] = !isPhone && !isEmail ? String(seed || '').split(/\s+/) : [''];
+  const f = { first: h('input', { value: fn || '', autocomplete: 'off' }), last: h('input', { value: ln.join(' '), autocomplete: 'off' }),
+    phone: h('input', { type: 'tel', value: isPhone ? seed : '', inputmode: 'tel' }), email: h('input', { type: 'email', value: isEmail ? seed : '' }),
+    company: h('input', {}) };
+  modal('New customer', [h('div', { class: 'grid2' }, field('First name', f.first), field('Last name', f.last), field('Phone', f.phone), field('Email', f.email)), field('Company (optional)', f.company), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Province is set to BC.')],
+    [h('button', { class: 'primary', onclick: async () => {
+      if (f.phone.value) { const dup = await api('POST', '/customer/phone_number/search', { phoneNumbers: [{ number: f.phone.value }] }); if (dup.length && !confirm(nameOf(dup[0]) + ' already has this phone number. Add a new customer anyway?')) { dlg.close(); return done(dup[0]); } }
+      const body = { firstName: f.first.value.trim(), lastName: f.last.value.trim(), companyName: f.company.value.trim() || undefined };
+      if (f.phone.value.trim()) body.phoneNumbers = [{ number: f.phone.value.trim(), primary: true }];
+      if (f.email.value.trim()) body.emails = [{ email: f.email.value.trim().toLowerCase(), primary: true }];
+      const c = await act(() => api('POST', '/customer', body), 'Customer added');
+      dlg.close(); done(c);
+    } }, 'Save customer')]);
+}
+
+function newVehicle(c, done) {
+  const f = { year: h('input', { inputmode: 'numeric', placeholder: '2013' }), make: h('input', { placeholder: 'Honda' }), model: h('input', { placeholder: 'CR-V' }),
+    plate: h('input', { autocapitalize: 'characters' }), vin: h('input', { autocapitalize: 'characters', placeholder: 'Optional' }), km: h('input', { inputmode: 'numeric', placeholder: 'Optional' }) };
+  modal('Add vehicle for ' + nameOf(c), [h('div', { class: 'grid2' }, field('Year', f.year), field('Make', f.make), field('Model', f.model), field('Plate', f.plate), field('VIN', f.vin), field('Odometer (km)', f.km))],
+    [h('button', { class: 'primary', onclick: async () => {
+      const body = { customerId: c.id, year: Number(f.year.value) || undefined, make: f.make.value.trim(), model: f.model.value.trim(), licensePlate: f.plate.value.trim() || undefined, licensePlateState: 'BC', vin: f.vin.value.trim() || undefined, odometer: Number(f.km.value) || undefined };
+      if (!body.make && !body.vin) return toast('Add the make and model, or a VIN', true);
+      const v = await act(() => api('POST', '/vehicle', body), 'Vehicle added');
+      dlg.close(); done(v);
+    } }, 'Save vehicle')]);
+}
+
+/* ---------- order ---------- */
+const KINDS = [['labor', 'Labour'], ['part', 'Part'], ['tire', 'Tire'], ['fee', 'Fee'], ['subcontract', 'Sublet']];
+const LIST = { labor: 'labors', part: 'parts', tire: 'tires', fee: 'fees', subcontract: 'subcontracts' };
+
+async function viewOrder(id) {
+  let o = await get('/order/' + id);
+  let [services, customer, vehicle, payments, inspections] = await Promise.all([
+    get('/order/' + id + '/service'), o.customerId ? get('/customer/' + o.customerId).catch(() => null) : null, o.vehicleId ? get('/vehicle/' + o.vehicleId).catch(() => null) : null,
+    get('/order/' + id + '/payment'), get('/order/' + id + '/inspection')]);
+  const techs = USERS.filter((u) => u.technician && u.active !== false);
+  const locked = () => (o.status === 'Invoice' && (o.paid || o.paidCostCents > 0)) ? 'paid' : (o.status === 'Invoice' && o.invoiceLockState !== 'Unlocked') ? 'locked' : '';
+
+  async function reload() {
+    [o, services, payments, inspections] = await Promise.all([get('/order/' + id), get('/order/' + id + '/service'), get('/order/' + id + '/payment'), get('/order/' + id + '/inspection')]);
+    draw();
+  }
+  async function change(fn, msg) { try { await act(fn, msg); } finally { await reload(); } }
+
+  const jobsEl = h('div'), sideEl = h('aside', { class: 'side' }), headEl = h('div');
+  function draw() {
+    const ro = !!locked();
+    put(headEl, h('div', { class: 'head' },
+      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'margin-bottom:6px' }, h('span', { class: 'stamp', style: 'font-size:18px;color:var(--steel)' }, 'RO ' + o.number), statusChip(o), locked() === 'locked' ? h('span', { class: 'chip st-Locked' }, 'Locked') : null),
+        h('h1', {}, carOf(vehicle) || 'No vehicle'),
+        h('p', { class: 'muted', style: 'margin-top:6px' }, meta('', customer ? h('a', { href: '#/customer/' + customer.id }, nameOf(customer)) : 'No customer', phoneOf(customer), vehicle?.licensePlate, vehicle?.odometer ? Number(vehicle.odometer).toLocaleString('en-CA') + ' km' : ''))),
+      h('select', { style: 'max-width:200px', 'aria-label': 'Board column', onchange: (e) => change(() => api('PUT', '/order/' + id, { workflowStatusId: e.target.value }), 'Moved') },
+        STATUSES.map((s) => h('option', { value: s.id, selected: s.id === o.workflowStatusId }, s.name)))));
+    const concern = h('textarea', { value: o.complaint || '', placeholder: 'Customer concern', disabled: ro, onchange: (e) => change(() => api('PUT', '/order/' + id, { complaint: e.target.value })) });
+    put(jobsEl, h('div', { class: 'sheet' },
+      h('div', { class: 'concern' }, field('Concern', concern)),
+      services.length ? services.map((s, i) => job(s, ro, i + 1)) : h('p', { class: 'muted', style: 'padding:20px 16px' }, 'No jobs yet. Add the first one, or pick a canned job.'),
+      ro ? null : h('div', { class: 'row addjob' }, h('button', { onclick: addJob }, '+ Add job'), h('button', { onclick: addCanned }, '+ Canned job'))));
+    put(sideEl, totals(), status(), inspectionCard());
+  }
+
+  function job(s, ro, n) {
+    const declined = s.authorizationStatus === 'Declined';
+    const lines = KINDS.flatMap(([k]) => (s[LIST[k]] || []).map((l) => ({ k, l })));
+    const auth = s.authorizationStatus === 'Authorized' ? 'Approved' : declined ? 'Declined' : s.recommended ? 'Recommended' : '';
+    return h('section', { class: 'job' + (declined ? ' declined' : ''), 'aria-label': s.name },
+      h('div', { class: 'jobhead' }, h('span', { class: 'jn', 'aria-hidden': 'true' }, n),
+        h('input', { value: s.name, 'aria-label': 'Job name', disabled: ro, onchange: (e) => change(() => api('PUT', `/order/${id}/service/${s.id}`, { name: e.target.value })) }),
+        auth ? h('span', { class: 'chip st-' + (auth === 'Approved' ? 'Authorized' : auth) }, auth) : null),
+      h('div', { class: 'lines' }, lines.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Line'), h('th', { class: 'r' }, 'Qty / hrs'), h('th', { class: 'r' }, 'Price'), h('th', {}, 'Tech'), h('th', { class: 'r' }, 'Total'), h('th', {}, ''))),
+        h('tbody', {}, lines.map(({ k, l }) => line(s, k, l, ro)))) : h('p', { class: 'muted', style: 'padding:6px 6px 10px' }, 'No lines yet. Add labour or a part.')),
+      h('div', { class: 'jobfoot' },
+        ro ? null : h('select', { style: 'max-width:150px', class: 'small', 'aria-label': 'Add a line', onchange: (e) => { if (e.target.value) addLine(s, e.target.value); e.target.value = ''; } },
+          h('option', { value: '' }, '+ Add line'), KINDS.map(([k, n]) => h('option', { value: k }, n))),
+        ro ? null : h('button', { class: 'small ghost', onclick: () => change(() => api('PUT', `/order/${id}/service/${s.id}`, { recommended: !s.recommended, hidden: false })) }, s.recommended ? 'Not recommended' : 'Mark recommended'),
+        ro ? null : h('button', { class: 'small ghost', onclick: () => change(() => api('PUT', `/order/${id}/service/${s.id}`, { authorizationStatus: s.authorizationStatus === 'Authorized' ? 'Pending' : 'Authorized' })) }, s.authorizationStatus === 'Authorized' ? 'Undo approval' : 'Mark approved'),
+        ro ? null : h('button', { class: 'small ghost', onclick: () => change(() => api('PUT', `/order/${id}/service/${s.id}`, { authorizationStatus: declined ? 'Pending' : 'Declined' })) }, declined ? 'Undo decline' : 'Mark declined'),
+        ro ? null : h('button', { class: 'small ghost danger', onclick: () => { if (confirm('Remove the job “' + s.name + '” and its lines?')) change(() => api('DELETE', `/order/${id}/service/${s.id}`), 'Job removed'); } }, 'Remove'),
+        h('span', { class: 'total num' }, money(s.totalCents))));
+  }
+
+  function line(s, k, l, ro) {
+    const path = `/order/${id}/service/${s.id}/${k}/${l.id}`;
+    const put = (body) => change(() => api('PUT', path, body));
+    const qty = k === 'labor' ? l.hours : k === 'fee' ? (l.quantity ?? 1) : k === 'subcontract' ? 1 : (l.quantity ?? 1);
+    const price = k === 'labor' ? l.rateCents : k === 'fee' ? l.amountCents : (l.retailCostCents ?? 0);
+    const total = k === 'labor' ? Math.round((l.hours || 0) * (l.rateCents || 0)) : k === 'fee' ? (l.percent != null ? null : Math.round((l.amountCents || 0) * (l.quantity ?? 1))) : k === 'subcontract' ? l.retailCostCents : Math.round((l.quantity ?? 1) * (l.retailCostCents || 0));
+    const qtyIn = h('input', { class: 'num', style: 'text-align:right;width:80px', inputmode: 'decimal', value: qty, disabled: ro || k === 'subcontract', 'aria-label': k === 'labor' ? 'Hours' : 'Quantity',
+      onchange: (e) => put(k === 'labor' ? { hours: Number(e.target.value) } : { quantity: Number(e.target.value) }) });
+    const priceIn = h('input', { class: 'num', style: 'text-align:right;width:100px', inputmode: 'decimal', value: (Number(price || 0) / 100).toFixed(2), disabled: ro, 'aria-label': 'Price',
+      onchange: (e) => put(k === 'labor' ? { rateCents: cents(e.target.value) } : k === 'fee' ? { amountCents: cents(e.target.value) } : { retailCostCents: cents(e.target.value) }) });
+    return h('tr', {},
+      h('td', {}, h('div', {}, meta('kind', KINDS.find((x) => x[0] === k)[1], l.partNumber, k !== 'labor' && l.wholesaleCostCents != null ? 'Cost ' + money(l.wholesaleCostCents) : '')),
+        h('input', { value: l.name || '', disabled: ro, 'aria-label': 'Description', onchange: (e) => put({ name: e.target.value }) })),
+      h('td', { class: 'r', 'data-l': k === 'labor' ? 'Hours' : 'Qty' }, qtyIn), h('td', { class: 'r', 'data-l': k === 'labor' ? 'Rate' : 'Price' }, priceIn),
+      h('td', {}, k === 'labor' ? h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:4px' },
+        h('select', { 'aria-label': 'Technician', style: 'width:120px', disabled: o.status === 'Invoice', onchange: (e) => put({ technicianId: e.target.value || null }) }, h('option', { value: '' }, '—'), techs.map((t) => h('option', { value: t.id, selected: t.id === l.technicianId }, t.firstName))),
+        h('input', { type: 'checkbox', title: 'Work done', 'aria-label': 'Work done', class: 'check', checked: !!l.completed, disabled: o.status === 'Invoice', onchange: (e) => put({ completed: e.target.checked }) })) : ''),
+      h('td', { class: 'r num', 'data-l': 'Total' }, total == null ? l.percent + '%' : money(total)),
+      h('td', {}, ro ? '' : h('button', { class: 'small ghost', 'aria-label': 'Remove line', title: 'Remove line', onclick: () => { if (confirm('Remove “' + (l.name || 'this line') + '”?')) change(() => api('DELETE', path), 'Line removed'); } }, '✕')));
+  }
+
+  function addLine(s, k) {
+    const name = h('input', { value: k === 'labor' ? s.name : '' });
+    const qty = h('input', { inputmode: 'decimal', value: k === 'labor' ? '1' : '1' });
+    const price = h('input', { inputmode: 'decimal', value: k === 'labor' ? (SETTINGS.laborRateCents / 100).toFixed(2) : '' , placeholder: k === 'part' || k === 'tire' ? 'Leave empty to use cost ÷ ' + SETTINGS.partsDivisor : '' });
+    const cost = h('input', { inputmode: 'decimal', placeholder: 'What we pay' });
+    const pn = h('input', {});
+    const body = [field('Description', name), h('div', { class: 'grid2' }, field(k === 'labor' ? 'Hours' : 'Quantity', qty), field(k === 'labor' ? 'Rate per hour' : k === 'fee' ? 'Amount' : 'Price each', price),
+      k === 'part' || k === 'tire' || k === 'subcontract' ? field('Cost', cost) : null, k === 'part' || k === 'tire' ? field('Part number', pn) : null)];
+    if (k === 'tire') body.push(h('p', { class: 'muted', style: 'margin-top:8px' }, 'Add the BC tire levy ($' + (SETTINGS.tireLevyCents / 100).toFixed(2) + ' a tire) as its own fee line.'));
+    modal('Add ' + KINDS.find((x) => x[0] === k)[1].toLowerCase(), body, [h('button', { class: 'primary', onclick: async () => {
+      const b = { name: name.value.trim() };
+      if (k === 'labor') { b.hours = Number(qty.value); b.rateCents = cents(price.value); }
+      else if (k === 'fee') { b.quantity = Number(qty.value) || 1; b.amountCents = cents(price.value); }
+      else if (k === 'subcontract') { b.retailCostCents = cents(price.value); if (cost.value) b.costCents = cents(cost.value); }
+      else { b.quantity = Number(qty.value) || 1; if (price.value) b.retailCostCents = cents(price.value); if (cost.value) b.wholesaleCostCents = cents(cost.value); if (pn.value) b.partNumber = pn.value.trim(); }
+      if (!b.name) return toast('Add a description', true);
+      dlg.close(); await change(() => api('POST', `/order/${id}/service/${s.id}/${k}`, b), 'Line added');
+    } }, 'Add line')]);
+  }
+
+  function addJob() {
+    const name = h('input', { placeholder: 'Front brake pads and rotors' });
+    const rec = h('input', { type: 'checkbox', class: 'check' });
+    modal('Add job', [field('Job name', name), h('label', { class: 'row', style: 'color:var(--ink)' }, rec, 'Recommended (shows on the estimate as a suggestion)')],
+      [h('button', { class: 'primary', onclick: async () => { if (!name.value.trim()) return toast('Name the job', true); dlg.close(); await change(() => api('POST', `/order/${id}/service`, [{ name: name.value.trim(), recommended: rec.checked }]), 'Job added'); } }, 'Add job')]);
+  }
+
+  async function addCanned() {
+    const all = await get('/canned_service?limit=500&orderBy=name');
+    const q = h('input', { type: 'search', placeholder: 'Search canned jobs' });
+    const list = h('div', { class: 'pick' });
+    const draw2 = () => put(list, ...all.filter((c) => c.name.toLowerCase().includes(q.value.toLowerCase())).map((c) =>
+      h('button', { type: 'button', onclick: async () => { dlg.close(); await change(() => api('POST', `/order/${id}/service`, [{ fromCannedServiceId: c.id }]), 'Added ' + c.name); } },
+        h('div', { class: 'row' }, h('b', { class: 'grow' }, c.name), h('span', { class: 'num' }, money(c.totalCents))))), all.length ? null : h('p', { class: 'muted' }, 'No canned jobs yet. Make them under Canned jobs.'));
+    q.addEventListener('input', draw2);
+    modal('Add a canned job', [q, list], []); draw2();
+  }
+
+  function totals() {
+    const rows = [['Labour', o.laborCents], ['Parts', o.partsCents], ['Tires', o.tiresCents], ['Fees', o.feesCents], ['Sublet', o.subcontractsCents], ['Discount', -o.discountCents], ['Shop supplies', o.shopSuppliesCents], ['EPA', o.epaCents], ['GST', o.gstCents], ['PST', o.pstCents]]
+      .filter(([, v]) => v);
+    return h('div', { class: 'receipt num' }, h('h3', { style: 'margin-bottom:8px' }, 'Totals'),
+      rows.map(([k, v]) => h('div', {}, h('span', {}, k), h('span', {}, money(v)))),
+      h('div', { class: 'big' }, h('span', {}, 'Total'), h('span', {}, money(o.totalCostCents))),
+      o.paidCostCents ? h('div', {}, h('span', {}, 'Paid'), h('span', {}, money(o.paidCostCents))) : null,
+      o.paidCostCents ? h('div', {}, h('span', {}, 'Owing'), h('span', {}, money(o.remainingCostCents))) : null,
+      o.recommendedCostCents ? h('span', { class: 'note' }, 'Includes ' + money(o.recommendedCostCents) + ' of recommended work not yet approved.') : null,
+      o.declinedCostCents ? h('span', { class: 'note' }, money(o.declinedCostCents) + ' declined, left out of the total.') : null,
+      ME.admin && o.profitability ? h('div', { style: 'margin-top:8px' }, h('span', {}, 'Profit before tech pay'), h('span', {}, money(o.profitability.totalProfitCents))) : null);
+  }
+
+  function status() {
+    const box = h('div', { class: 'card stack' }, h('h3', {}, 'Next step'));
+    const go = (body, msg) => change(() => api('PUT', '/order/' + id, body), msg);
+    if (o.status === 'Estimate') box.append(h('button', { class: 'primary', onclick: () => go({ status: 'RepairOrder' }, 'Approved, now a work order') }, 'Customer approved: make work order'));
+    if (o.status !== 'Invoice') box.append(h('button', { class: o.status === 'RepairOrder' ? 'primary' : '', onclick: () => { if (confirm('Make invoice #' + o.number + '? It will be locked.')) go({ status: 'Invoice' }, 'Invoiced'); } }, 'Make invoice'));
+    if (o.status === 'RepairOrder') box.append(h('button', { class: 'ghost', onclick: () => go({ status: 'Estimate' }, 'Back to estimate') }, 'Back to estimate'));
+    if (locked() === 'locked') box.append(h('button', { onclick: () => go({ invoiceLockState: 'Unlocked' }, 'Unlocked') }, 'Unlock to edit'));
+    if (o.status === 'Invoice' && o.invoiceLockState === 'Unlocked' && !o.paidCostCents) box.append(h('button', { onclick: () => go({ invoiceLockState: 'Locked' }, 'Locked') }, 'Lock invoice'));
+    if (o.remainingCostCents > 0) box.append(h('button', { class: o.status === 'Invoice' ? 'primary' : 'ghost', onclick: takePayment }, o.status === 'Invoice' ? 'Take payment' : 'Take a deposit'));
+    if (locked() === 'paid') box.append(h('p', { class: 'muted' }, 'Paid in full. Paid invoices can’t be changed.'));
+    if (payments.length) box.append(h('div', { class: 'list', style: 'margin-top:4px' }, payments.map((p) => h('div', { class: 'row muted', style: 'font-size:13px' }, h('span', { class: 'grow' }, day(p.recordedDate) + ', ' + p.method), h('span', { class: 'num' }, money(p.amountCents))))));
+    if (o.status === 'Estimate' && !o.paidCostCents) box.append(h('button', { class: 'ghost danger small', onclick: async () => { if (confirm('Remove estimate #' + o.number + '? It stays in the records as removed.')) { await act(() => api('DELETE', '/order/' + id), 'Estimate removed'); location.hash = '#/board'; } } }, 'Remove estimate'));
+    return box;
+  }
+
+  function takePayment() {
+    const amt = h('input', { inputmode: 'decimal', value: (o.remainingCostCents / 100).toFixed(2) });
+    const method = h('select', {}, ['Card', 'Debit', 'Cash', 'E-transfer', 'Cheque', 'Financing'].map((m) => h('option', {}, m)));
+    const note = h('input', { placeholder: 'Optional' });
+    modal('Take payment on #' + o.number, [h('div', { class: 'grid2' }, field('Amount', amt), field('Method', method)), field('Note', note), h('p', { class: 'muted', style: 'margin-top:8px' }, 'This records a payment taken at the counter. It does not charge a card.')],
+      [h('button', { class: 'primary', onclick: async () => { dlg.close(); await change(() => api('POST', '/payment', { orderId: id, amountCents: cents(amt.value), method: method.value, note: note.value || undefined }), 'Payment recorded'); } }, 'Record payment')]);
+  }
+
+  function inspectionCard() {
+    const box = h('div', { class: 'card stack' }, h('h3', {}, 'Inspections'));
+    if (!inspections.length) box.append(h('p', { class: 'muted' }, 'None yet. Techs start them from the tech tool.'));
+    for (const i of inspections) {
+      const items = i.items || [], red = items.filter((x) => x.status === 'Red'), yel = items.filter((x) => x.status === 'Yellow');
+      box.append(h('div', {}, h('div', { class: 'row' }, h('b', { class: 'grow', style: 'font-weight:500' }, i.name), h('span', { class: 'chip ' + (i.completed ? 'st-Invoice' : 'st-Estimate') }, i.completed ? 'Done' : items.filter((x) => x.status).length + ' / ' + items.length)),
+        [...red.map((x) => ['Red', x]), ...yel.map((x) => ['Yellow', x])].map(([c, x]) => h('p', { class: 'muted', style: 'margin-top:4px;font-size:13px' }, h('span', { class: 'chip st-' + (c === 'Red' ? 'Declined' : 'Recommended') }, c === 'Red' ? 'Needs work' : 'Soon'), ' ', x.name, x.message ? ': ' + x.message : ''))));
+    }
+    if (!locked()) box.append(h('button', { class: 'small', onclick: async () => { const t = (await get('/inspection_template'))[0]; await change(() => api('POST', '/inspection', { orderId: id, fromInspectionTemplateId: t?.id }), 'Inspection started'); } }, '+ Start inspection'));
+    return box;
+  }
+
+  put(main, headEl, h('div', { class: 'order' }, jobsEl, sideEl));
+  draw();
+}
+
+/* ---------- customers ---------- */
+async function viewCustomers() {
+  const q = h('input', { type: 'search', placeholder: 'Name, phone, email or plate', style: 'max-width:340px', 'aria-label': 'Search customers' });
+  const list = h('div', { class: 'list' });
+  let timer;
+  async function find() {
+    const v = q.value.trim();
+    const cs = await get('/customer?limit=60&orderBy=-updatedDate' + (v ? '&q=' + encodeURIComponent(v) : ''));
+    put(list, ...cs.map((c) => h('a', { class: 'item', href: '#/customer/' + c.id }, h('b', { class: 'grow', style: 'font-weight:500' }, nameOf(c)), h('span', { class: 'muted' }, meta('', phoneOf(c), emailOf(c))))),
+      cs.length ? null : h('div', { class: 'empty' }, v ? 'No customer matches “' + v + '”.' : 'No customers yet.'));
+  }
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 200); });
+  put(main, h('div', { class: 'head' }, h('h1', {}, 'Customers'), q, h('button', { onclick: () => newCustomer(q.value, (c) => { location.hash = '#/customer/' + c.id; }) }, '+ New customer')), list);
+  await find(); q.focus();
+}
+
+async function viewCustomer(id) {
+  const [c, vs, os] = await Promise.all([get('/customer/' + id), get('/customer/' + id + '/vehicle'), get('/customer/' + id + '/order?limit=100')]);
+  const f = { first: h('input', { value: c.firstName || '' }), last: h('input', { value: c.lastName || '' }), phone: h('input', { type: 'tel', value: phoneOf(c) }), email: h('input', { type: 'email', value: emailOf(c) }),
+    note: h('textarea', { value: c.note || '', placeholder: 'Notes for the advisors (prices agreed, preferences)' }), disc: h('input', { inputmode: 'decimal', value: c.discountPercent || '' }) };
+  const flags = [['taxExempt', 'Tax exempt'], ['pstExempt', 'No PST'], ['noShopSupplies', 'No shop supplies'], ['noEpa', 'No EPA fee']].map(([k, n]) => h('label', { class: 'row', style: 'color:var(--ink);margin:6px 0' }, h('input', { type: 'checkbox', 'data-k': k, checked: !!c[k], class: 'check' }), n));
+  const save = h('button', { class: 'primary', onclick: async () => {
+    const body = { firstName: f.first.value.trim(), lastName: f.last.value.trim(), note: f.note.value, discountPercent: Number(f.disc.value) || 0,
+      phoneNumbers: f.phone.value.trim() ? [{ number: f.phone.value.trim(), primary: true }] : [], emails: f.email.value.trim() ? [{ email: f.email.value.trim().toLowerCase(), primary: true }] : [] };
+    for (const el of flags) { const i = el.querySelector('input'); body[i.dataset.k] = i.checked; }
+    await act(() => api('PUT', '/customer/' + id, body), 'Saved');
+  } }, 'Save customer');
+  put(main, h('div', { class: 'head' }, h('h1', {}, nameOf(c)), h('a', { href: '#/new' }, h('button', {}, 'New estimate'))),
+    h('div', { class: 'order' },
+      h('div', { class: 'stack' },
+        h('div', { class: 'card' }, h('h3', {}, 'Vehicles'), h('div', { class: 'list', style: 'margin-top:10px' }, vs.map((v) => h('div', { class: 'item' }, h('b', { class: 'grow', style: 'font-weight:500' }, carOf(v)), h('span', { class: 'muted num' }, meta('', v.licensePlate, v.vin)))),
+          h('button', { onclick: () => newVehicle(c, () => route()) }, '+ Add vehicle'))),
+        h('div', { class: 'card' }, h('h3', {}, 'History'), h('div', { class: 'list', style: 'margin-top:10px' },
+          os.length ? os.map((o) => h('a', { class: 'item', href: '#/order/' + o.id }, h('span', { class: 'stamp muted' }, o.number), h('span', { class: 'grow' }, o.generatedVehicleName), statusChip(o), h('span', { class: 'num' }, money(o.totalCostCents)))) : h('p', { class: 'muted' }, 'No orders yet.')))),
+      h('div', { class: 'card' }, h('h3', {}, 'Details'), h('div', { class: 'grid2' }, field('First name', f.first), field('Last name', f.last), field('Phone', f.phone), field('Email', f.email)),
+        field('Notes', f.note), field('Discount %', f.disc), h('label', {}, 'Customer settings (win over shop rules)'), flags, h('div', { class: 'actions' }, save))));
+}
+
+/* ---------- calendar ---------- */
+let weekStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
+async function viewCalendar() {
+  const end = new Date(weekStart.getTime() + 7 * 86400000);
+  const appts = await api('POST', '/appointment/search', { where: { startDate: { gte: weekStart.toISOString(), lt: end.toISOString() } }, limit: 500, orderBy: { startDate: 'asc' } });
+  const ids = [...new Set(appts.map((a) => a.customerId).filter(Boolean))];
+  const names = Object.fromEntries(await Promise.all(ids.map(async (i) => [i, nameOf(await get('/customer/' + i).catch(() => null))])));
+  const days = [...Array(7)].map((_, i) => new Date(weekStart.getTime() + i * 86400000));
+  const today = new Date().toDateString();
+  const label = days[0].toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) + ' – ' + days[6].toLocaleDateString('en-CA', { month: 'long', day: 'numeric' });
+  const move = (n) => { weekStart = new Date(weekStart.getTime() + n * 7 * 86400000); route(); };
+  put(main, h('div', { class: 'head' }, h('h1', {}, label), h('button', { 'aria-label': 'Previous week', onclick: () => move(-1) }, '‹'), h('button', { onclick: () => { weekStart = new Date(); weekStart.setHours(0, 0, 0, 0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7)); route(); } }, 'This week'), h('button', { 'aria-label': 'Next week', onclick: () => move(1) }, '›'), h('button', { class: 'primary', onclick: () => editAppt({ startDate: new Date(Math.max(Date.now(), weekStart.getTime() + 9 * 3600000)).toISOString() }) }, '+ Book appointment')),
+    h('div', { class: 'week' }, days.map((d) => {
+      const list = appts.filter((a) => new Date(a.startDate).toDateString() === d.toDateString());
+      return h('section', { class: 'day' + (d.toDateString() === today ? ' today' : ''), 'aria-label': day(d) }, h('h3', {}, day(d)),
+        list.map((a) => h('button', { class: 'appt ' + (a.confirmationStatus || ''), onclick: () => editAppt(a) }, h('small', { class: 'num' }, time(a.startDate) + ' – ' + time(a.endDate)), h('b', {}, a.name || 'Appointment'), h('small', {}, names[a.customerId] || ''), a.confirmationStatus !== 'Pending' ? h('small', {}, a.confirmationStatus === 'NoShow' ? 'No show' : a.confirmationStatus) : null)),
+        h('button', { class: 'ghost small', style: 'width:100%', onclick: () => { const s = new Date(d); s.setHours(9, 0, 0, 0); editAppt({ startDate: s.toISOString() }); } }, '+'));
+    })));
+}
+
+async function editAppt(a) {
+  const local = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const name = h('input', { value: a.name || '', placeholder: 'Oil change, brakes…' });
+  const start = h('input', { type: 'datetime-local', value: local(a.startDate) });
+  const hours = h('input', { inputmode: 'decimal', value: a.endDate ? String(Math.round((Date.parse(a.endDate) - Date.parse(a.startDate)) / 360000) / 10) : '1' });
+  const st = h('select', {}, ['Pending', 'Confirmed', 'Arrived', 'NoShow', 'Cancelled'].map((s) => h('option', { value: s, selected: s === (a.confirmationStatus || 'Pending') }, s === 'NoShow' ? 'No show' : s)));
+  const note = h('textarea', { value: a.note || '' });
+  const cq = h('input', { type: 'search', placeholder: 'Find customer' });
+  let customerId = a.customerId || null, vehicleId = a.vehicleId || null;
+  const who = h('div', { class: 'pick' });
+  const showWho = async () => {
+    if (customerId) {
+      const [c, vs] = await Promise.all([get('/customer/' + customerId), get('/customer/' + customerId + '/vehicle')]);
+      if (!vehicleId && vs.length === 1) vehicleId = vs[0].id;
+      put(who, h('button', { type: 'button', class: 'on', onclick: () => { customerId = null; vehicleId = null; showWho(); } }, h('b', {}, nameOf(c)), h('div', { class: 'muted' }, 'Change')),
+        ...vs.map((v) => h('button', { type: 'button', class: v.id === vehicleId ? 'on' : '', onclick: () => { vehicleId = v.id; showWho(); } }, carOf(v))));
+      cq.hidden = true;
+    } else { cq.hidden = false; put(who, ); }
+  };
+  cq.addEventListener('input', async () => { if (cq.value.length < 2) return; const cs = await get('/customer?limit=6&q=' + encodeURIComponent(cq.value)); put(who, ...cs.map((c) => h('button', { type: 'button', onclick: () => { customerId = c.id; showWho(); } }, nameOf(c), h('div', { class: 'muted' }, phoneOf(c))))); });
+  const save = h('button', { class: 'primary', onclick: async () => {
+    const s = new Date(start.value); if (isNaN(s)) return toast('Pick a start time', true);
+    const body = { name: name.value.trim() || 'Appointment', startDate: s.toISOString(), endDate: new Date(s.getTime() + (Number(hours.value) || 1) * 3600000).toISOString(), confirmationStatus: st.value, note: note.value, customerId, vehicleId };
+    await act(() => a.id ? api('PUT', '/appointment/' + a.id, body) : api('POST', '/appointment', body), a.id ? 'Appointment saved' : 'Appointment booked');
+    dlg.close(); route();
+  } }, a.id ? 'Save appointment' : 'Book appointment');
+  modal(a.id ? 'Appointment' : 'Book appointment', [field('Customer', cq), who, field('What for', name), h('div', { class: 'grid2' }, field('Starts', start), field('Hours', hours)), field('Status', st), field('Note', note),
+    a.orderId ? h('p', { style: 'margin-top:10px' }, h('a', { href: '#/order/' + a.orderId, onclick: () => dlg.close() }, 'Open the order')) : null], [save]);
+  showWho();
+}
+
+/* ---------- canned jobs ---------- */
+async function viewCanned() {
+  const all = await get('/canned_service?limit=500&orderBy=name');
+  put(main, h('div', { class: 'head' }, h('h1', {}, 'Canned jobs'), h('button', { class: 'primary', onclick: newCanned }, '+ New canned job')),
+    all.length ? h('div', { class: 'list' }, all.map((c) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', { style: 'font-weight:500' }, c.name),
+      h('div', { class: 'muted', style: 'font-size:13px' }, (c.labors || []).length + (c.parts || []).length ? meta('', ...(c.labors || []).map((l) => l.hours + ' h ' + l.name), ...(c.parts || []).map((p) => p.name)) : 'No lines')),
+      h('span', { class: 'num' }, money(c.totalCents)), h('button', { class: 'small ghost danger', onclick: async () => { if (confirm('Remove the canned job “' + c.name + '”? Orders that used it keep their lines.')) { await act(() => api('DELETE', '/canned_service/' + c.id), 'Removed'); route(); } } }, 'Remove'))))
+      : h('div', { class: 'empty' }, 'No canned jobs yet. Make the jobs you quote often (oil change, pads and rotors, BG kits) so they go on in one tap.'));
+}
+function newCanned() {
+  const name = h('input', { placeholder: 'Oil change, synthetic' });
+  const hrs = h('input', { inputmode: 'decimal', value: '0.5' });
+  const part = h('input', { placeholder: 'Oil and filter (optional)' });
+  const cost = h('input', { inputmode: 'decimal', placeholder: 'What we pay' });
+  modal('New canned job', [field('Name', name), h('div', { class: 'grid2' }, field('Labour hours', hrs), field('Labour rate', h('input', { value: (SETTINGS.laborRateCents / 100).toFixed(2), disabled: true })), field('Part', part), field('Part cost', cost)),
+    h('p', { class: 'muted', style: 'margin-top:8px' }, 'Part price is cost ÷ ' + SETTINGS.partsDivisor + '. You can change lines on each order.')],
+    [h('button', { class: 'primary', onclick: async () => {
+      if (!name.value.trim()) return toast('Name the job', true);
+      const body = { name: name.value.trim(), labors: Number(hrs.value) ? [{ name: name.value.trim(), hours: Number(hrs.value) }] : [], parts: part.value.trim() ? [{ name: part.value.trim(), quantity: 1, wholesaleCostCents: cents(cost.value || 0) }] : [] };
+      await act(() => api('POST', '/canned_service', body), 'Canned job saved'); dlg.close(); route();
+    } }, 'Save canned job')]);
+}
+
+/* ---------- settings ---------- */
+async function viewSettings() {
+  const s = await get('/shop/settings');
+  const fields = [['laborRateCents', 'Labour rate per hour', 'money'], ['partsDivisor', 'Parts price = cost ÷', 'n'], ['suppliesPercent', 'Shop supplies %', 'n'], ['suppliesCapCents', 'Shop supplies cap ($0 = none)', 'money'],
+    ['epaPercent', 'EPA % of parts', 'n'], ['gstPercent', 'GST %', 'n'], ['pstPercent', 'PST %', 'n'], ['tireLevyCents', 'BC tire levy per tire', 'money'], ['firstOrderNumber', 'First order number', 'n']];
+  const ins = fields.map(([k, , t]) => h('input', { inputmode: 'decimal', value: t === 'money' ? (s[k] / 100).toFixed(2) : s[k], disabled: !ME.admin, 'data-k': k, 'data-t': t }));
+  const userList = h('div', { class: 'list' });
+  const drawUsers = () => put(userList, ...USERS.map((u) => h('div', { class: 'item' }, h('b', { class: 'grow', style: 'font-weight:500' }, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email),
+    h('span', { class: 'muted' }, u.role === 'admin' ? 'Admin' : u.technician ? 'Technician' : 'Advisor'), u.email ? h('span', { class: 'muted' }, u.email) : null,
+    ME.admin && u.email ? h('button', { class: 'small', onclick: () => setPassword(u) }, 'Set password') : null)));
+  drawUsers();
+  put(main, h('div', { class: 'head' }, h('h1', {}, 'Settings')),
+    h('div', { class: 'order' },
+      h('div', { class: 'card' }, h('h3', {}, 'Shop rules'), h('p', { class: 'muted' }, ME.admin ? 'Changes apply to totals worked out from now on.' : 'Only admins can change these.'),
+        h('div', { class: 'grid2' }, fields.map(([, l], i) => field(l, ins[i]))),
+        ME.admin ? h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
+          const body = {}; for (const i of ins) body[i.dataset.k] = i.dataset.t === 'money' ? cents(i.value) : Number(i.value);
+          SETTINGS = await act(() => api('PUT', '/shop/settings', body), 'Settings saved');
+        } }, 'Save settings')) : null),
+      h('div', { class: 'card stack' }, h('h3', {}, 'People'), userList, ME.admin ? h('button', { onclick: addUser }, '+ Add person') : null)));
+}
+function addUser() {
+  const f = { first: h('input', {}), last: h('input', {}), email: h('input', { type: 'email' }), role: h('select', {}, h('option', { value: 'tech' }, 'Technician'), h('option', { value: 'advisor' }, 'Advisor'), h('option', { value: 'admin' }, 'Admin')) };
+  modal('Add person', [h('div', { class: 'grid2' }, field('First name', f.first), field('Last name', f.last)), field('Email', f.email), field('Role', f.role)],
+    [h('button', { class: 'primary', onclick: async () => {
+      const u = await act(() => api('POST', '/user', { firstName: f.first.value.trim(), lastName: f.last.value.trim(), email: f.email.value.trim().toLowerCase() || undefined, role: f.role.value, technician: f.role.value === 'tech' }), 'Added');
+      USERS.push(u); dlg.close(); route();
+    } }, 'Add person')]);
+}
+function setPassword(u) {
+  const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '8' });
+  modal('Password for ' + (u.firstName || u.email), [field('New password (8+ characters)', pw), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Give it to them in person. They sign in with ' + u.email + '.')],
+    [h('button', { class: 'primary', onclick: async () => {
+      const r = await fetch('/shop/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: u.id, password: pw.value }) });
+      const j = await r.json().catch(() => ({})); if (!j.success) return toast(j.message || 'Could not set it', true);
+      dlg.close(); toast('Password set');
+    } }, 'Set password')]);
+}
+
+/* ---------- start ---------- */
+async function boot() {
+  const r = await fetch('/shop/me', { credentials: 'same-origin' });
+  const j = await r.json().catch(() => ({}));
+  if (!j.success) return signin();
+  ME = j.data;
+  $('#shopname').textContent = ME.shop || '';
+  [SETTINGS, USERS, STATUSES] = await Promise.all([get('/shop/settings'), get('/user?limit=200'), get('/workflow_status')]);
+  $('#top').hidden = false;
+  if (!location.hash) location.hash = '#/board'; else route();
+}
+boot();
+</script>
+</body>
+</html>

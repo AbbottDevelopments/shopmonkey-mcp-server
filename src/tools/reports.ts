@@ -8,6 +8,7 @@
 // page the full order list and filter here, reporting `truncated` when the
 // safety cap is reached; the appointment report uses /appointment/search, whose
 // structured where filter does work server-side. See docs/LIMITATIONS.md.
+import { invoiceMoneySnapshot, shopDay } from './history.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { fetchAllRecords, shopmonkeyRequest, getDefaultLocationId, isWithinDateRange, toDateRangeBoundary } from '../client.js';
 import type { Order, Appointment } from '../types/shopmonkey.js';
@@ -72,10 +73,16 @@ export const handlers: ToolHandlerMap = {
     // is not "orders created in August" — an order opened in July can be
     // invoiced in August. Orders never invoiced have no invoicedDate and are
     // correctly excluded from revenue.
-    const { records: allOrders, truncated } = await fetchAllRecords<Order>('/order', params);
-    const orders = allOrders.filter(o =>
-      isWithinDateRange(o.invoicedDate as string | undefined, String(args.startDate), String(args.endDate))
-    );
+    // The last full scan is complete; reading the list once is not, because Shopmonkey shuffles it between pages.
+    const from = String(args.startDate), to = String(args.endDate), whole = /^\d{4}-\d{2}-\d{2}$/;
+    const snap = args.locationId === undefined && whole.test(from) && whole.test(to) ? invoiceMoneySnapshot() : undefined;
+    let allOrders: Order[], truncated = false;
+    if (snap) allOrders = snap.rows as unknown as Order[];
+    else ({ records: allOrders, truncated } = await fetchAllRecords<Order>('/order', params));
+    const orders = allOrders.filter(o => {
+      if (!snap) return isWithinDateRange(o.invoicedDate as string | undefined, from, to);
+      const d = shopDay(o.invoicedDate); return d >= from && d <= to;
+    });
 
     // Null-prototype: the keys come from Shopmonkey's own status field, and a
     // value of __proto__ or constructor would otherwise reach Object.prototype.
@@ -104,8 +111,9 @@ export const handlers: ToolHandlerMap = {
       },
       breakdown,
       count: orders.length,
-      scannedOrders: allOrders.length,
+      scannedOrders: snap ? snap.orders : allOrders.length,
       truncated,
+      ...(snap ? { asOf: snap.at, ordersMaybeMissing: snap.maybeMissing } : {}),
     };
 
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
