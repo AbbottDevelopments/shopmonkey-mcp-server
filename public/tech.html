@@ -228,6 +228,26 @@ async function upload(b, file) {
   return d;
 }
 
+/* ---- auto-save: anything still being typed is kept on the phone every few seconds ----
+   One small object in memory, written to the phone only when something changed (every 3 s and when the app is hidden).
+   Each draft is capped, the oldest go past 150, and anything older than 3 days is dropped. Saved work clears its draft. */
+const DRAFTS = "tj-drafts", drafts = (() => { let m = {}; try { m = JSON.parse(localStorage.getItem(DRAFTS) || "{}") || {}; } catch { m = {}; }
+  const cut = Date.now() - 3 * 864e5; for (const k of Object.keys(m)) if (!m[k] || !(m[k].at > cut)) delete m[k]; return m; })();
+let draftDirty = false;
+const draftGet = (k) => drafts[k]?.v;
+function draftSet(k, v) {
+  const empty = v == null || v === "" || (Array.isArray(v) && !v.length);
+  if (empty) { if (k in drafts) { delete drafts[k]; draftDirty = true; } return; }
+  drafts[k] = { v: typeof v === "string" ? v.slice(0, 20000) : v, at: Date.now() }; draftDirty = true;
+  const keys = Object.keys(drafts); if (keys.length > 150) keys.sort((a, b) => drafts[a].at - drafts[b].at).slice(0, keys.length - 150).forEach((x) => delete drafts[x]);
+}
+function draftFlush() { if (!draftDirty) return; draftDirty = false; try { localStorage.setItem(DRAFTS, JSON.stringify(drafts)); } catch { /* storage full or private mode */ } }
+const noteWaits = new Map(); // item notes waiting for the typing pause
+function flushAll() { draftFlush(); for (const f of noteWaits.values()) f(); noteWaits.clear(); }
+setInterval(draftFlush, 3000);
+addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushAll(); });
+addEventListener("pagehide", flushAll);
+
 /* ---- outbox: changes wait on the phone until the server has them ---- */
 let dbp; const mem = new Map();
 function db() {
@@ -506,14 +526,15 @@ function dashButton(j, refresh) {
 }
 function mileageBox(j, refresh) {
   const v = mustGet(j), r = v.reading || {};
-  const inp = h("input", { type: "number", inputmode: "numeric", value: r.odometer ? String(r.odometer) : "", placeholder: "Odometer", "aria-label": "Mileage", style: "min-height:44px;max-width:160px" });
-  const unit = h("select", { "aria-label": "Unit", style: "min-height:44px" }, h("option", { value: "km" }, "km"), h("option", { value: "mi" }, "mi"));
-  unit.value = r.unit === "mi" ? "mi" : "km";
+  const mk = "miles:" + j.id, md = draftGet(mk) || {}, keep = () => draftSet(mk, inp.value ? { n: inp.value, unit: unit.value } : null);
+  const inp = h("input", { type: "number", inputmode: "numeric", value: md.n || (r.odometer ? String(r.odometer) : ""), placeholder: "Odometer", "aria-label": "Mileage", style: "min-height:44px;max-width:160px", oninput: () => keep() });
+  const unit = h("select", { "aria-label": "Unit", style: "min-height:44px", onchange: () => keep() }, h("option", { value: "km" }, "km"), h("option", { value: "mi" }, "mi"));
+  unit.value = md.unit || (r.unit === "mi" ? "mi" : "km");
   const go = h("button.main", { type: "button", onclick: async () => {
     const n = Math.round(Number(inp.value));
     if (!(n > 0)) { say("Type the mileage first."); return; }
     go.disabled = true; go.textContent = "Saving…";
-    try { await api("mileage", { orderId: j.id, mileage: n, unit: unit.value }); const nv = mustGet(j); nv.miles = true; nv.savedMiles = n + " " + unit.value; mustSet(j, nv); say("Mileage saved to Shopmonkey"); refresh(); }
+    try { await api("mileage", { orderId: j.id, mileage: n, unit: unit.value }); const nv = mustGet(j); nv.miles = true; nv.savedMiles = n + " " + unit.value; mustSet(j, nv); draftSet(mk, null); draftFlush(); say("Mileage saved to Shopmonkey"); refresh(); }
     catch (e) { say(e.message, 6000); go.disabled = false; go.textContent = "Save mileage"; }
   } }, "Save mileage");
   return h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px" }, inp, unit, go,
@@ -553,10 +574,11 @@ function photoSaved(b) { if (state.job && state.job.id === b.orderId) { const p 
 function save(it) { return queue("item:" + it.id, "item", { orderId: state.job.id, inspectionId: state.insp, itemId: it.id, status: it.status, note: it.note }, it.name); }
 function addNew(name, status, note) { return queue("new:" + uuid(), "item/new", { orderId: state.job.id, inspectionId: state.insp, name, status, note }, name); }
 async function addAsk() {
-  const d = $("#viewer"), n = h("input", { id: "nn", placeholder: "Oil pan, front brakes…", maxlength: "80" }), t = h("textarea", { id: "nt", placeholder: "What did you find?", style: "min-height:76px" }), err = h("p.err.small", { role: "alert" });
+  const ak = "add:" + state.insp, ad = draftGet(ak) || {}, keep = () => draftSet(ak, n.value || t.value ? { n: n.value, t: t.value } : null);
+  const d = $("#viewer"), n = h("input", { id: "nn", placeholder: "Oil pan, front brakes…", maxlength: "80", value: ad.n || "", oninput: () => keep() }), t = h("textarea", { id: "nt", placeholder: "What did you find?", style: "min-height:76px", oninput: () => keep() }, ad.t || ""), err = h("p.err.small", { role: "alert" });
   const go = async (s) => {
     const name = n.value.trim(); if (!name) { err.textContent = "Give it a name first."; n.focus(); return; }
-    const i = cur(); d.close();
+    const i = cur(); d.close(); draftSet(ak, null); draftFlush();
     if (!i.items.some((x) => x.name.toLowerCase() === name.toLowerCase())) i.items.push({ id: "new:" + name, name, status: s, note: t.value.trim(), pending: true });
     $("#items").replaceChildren(...i.items.map(itemEl)); head(); await addNew(name, s, t.value.trim());
   };
@@ -582,7 +604,7 @@ function itemEl(it) {
     const set = (s) => { it.status = s; if (s === "Yellow" || s === "Red") state.open = it.id; save(it); redraw(); head(); };
     el.replaceChildren(...[h("div.row", {}, h("button.name", { "aria-expanded": String(open), onclick: () => { if (it.pending) return; state.open = open ? null : it.id; redraw(); } }, it.name, h("small", {}, it.pending ? "Saving…" : sub || (it.status ? "Add a note or photo" : "Not checked"))),
       h("div.opts", {}, ["Green", "Yellow", "Red"].map((s) => h("button", { "data-s": s, "aria-pressed": String(it.status === s), "aria-label": `${it.name}: ${LABEL[s]}`, disabled: !j.canEdit || it.pending, onclick: () => set(s) }, LABEL[s])))),
-      open && h("div.more", {}, h("div", {}, h("label", { for: "n" + it.id }, "Note"), h("textarea", { id: "n" + it.id, value: null, disabled: !j.canEdit, placeholder: "What did you find?", style: "min-height:76px", oninput: (e) => { it.note = e.target.value; clearTimeout(el.t); el.t = setTimeout(() => save(it), 900); }, onchange: (e) => { it.note = e.target.value; clearTimeout(el.t); save(it); } }, it.note)),
+      open && h("div.more", {}, h("div", {}, h("label", { for: "n" + it.id }, "Note"), h("textarea", { id: "n" + it.id, value: null, disabled: !j.canEdit, placeholder: "What did you find?", style: "min-height:76px", oninput: (e) => { it.note = e.target.value; clearTimeout(el.t); const go = () => { clearTimeout(el.t); noteWaits.delete(it.id); save(it); }; noteWaits.set(it.id, go); el.t = setTimeout(go, 900); }, onchange: (e) => { it.note = e.target.value; clearTimeout(el.t); noteWaits.delete(it.id); save(it); } }, it.note)),
         pics.length > 0 && h("div.pics", {}, pics.map((p) => h("button.pic", { "aria-label": p.video ? "Play video" : "Open photo", onclick: () => see(p) }, p.video ? [h("video", { src: (p.local || "/tech/api/media/" + p.id) + "#t=0.5", muted: true, playsinline: true, preload: "metadata" }), h("span", {}, "▶ Video")] : h("img", { src: p.local || "/tech/api/photo/" + p.id, alt: "Photo of " + it.name })))),
         j.canEdit && h("div", { style: "display:flex;gap:10px;flex-wrap:wrap" }, h("button", { style: "flex:1", onclick: () => shoot(it) }, "Take photo"), j.videos && h("button", { style: "flex:1", onclick: () => film(it) }, "Take video"), h("button", { style: "flex:1", onclick: () => set("NotApplicable"), disabled: it.status === "NotApplicable" }, "Doesn't apply")))].filter(Boolean));
   };
@@ -705,13 +727,14 @@ async function talkView(id, iid) {
   const v = ++view; state.insp = iid;
   if (!state.job || state.job.id !== id || !cur()) { show(h("p.soft", {}, "Opening…")); try { await loadJob(id); } catch (e) { show(h("a.back", { href: "#/job/" + id }, "Back to job"), h("p.err", {}, e.message)); return; } if (v !== view) return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, err = h("p.err.small", { role: "alert" });
-  const box = h("textarea", { id: "said", style: "min-height:200px", placeholder: "Front brakes 7 mm, rears are metal on metal, battery's good…", oninput: () => { state.draft = box.value; } }, state.draft);
+  const dk = "talk:" + iid, box = h("textarea", { id: "said", style: "min-height:200px", placeholder: "Front brakes 7 mm, rears are metal on metal, battery's good…", oninput: () => draftSet(dk, box.value) }, draftGet(dk) || "");
+  const waiting = draftGet("heard:" + iid), resume = waiting && waiting.results?.length && h("button", { style: "width:100%", onclick: () => { state.heard = waiting; heardView(id, iid); } }, `Pick up where you left off (${waiting.results.length} result${waiting.results.length === 1 ? "" : "s"} not saved yet)`);
   let rec = null, on = false;
   const mic = SR && h("button", { onclick: () => {
     if (on) { on = false; rec.stop(); return; }
     rec = new SR(); rec.lang = "en-CA"; rec.continuous = true; rec.interimResults = true;
     let base = box.value ? box.value.trimEnd() + " " : "";
-    rec.onresult = (e) => { let fin = "", tmp = ""; for (let n = e.resultIndex; n < e.results.length; n++) (e.results[n].isFinal ? (fin += e.results[n][0].transcript) : (tmp += e.results[n][0].transcript)); base += fin; box.value = base + tmp; state.draft = box.value; };
+    rec.onresult = (e) => { let fin = "", tmp = ""; for (let n = e.resultIndex; n < e.results.length; n++) (e.results[n].isFinal ? (fin += e.results[n][0].transcript) : (tmp += e.results[n][0].transcript)); base += fin; box.value = base + tmp; draftSet(dk, box.value); };
     rec.onerror = (e) => { if (e.error === "no-speech") return; on = false; err.textContent = e.error === "not-allowed" ? "The microphone is blocked. Allow it for this site, or use the mic on your keyboard." : "Listening stopped. Tap to go on, or use the mic on your keyboard."; };
     rec.onend = () => { if (on && v === view) { base = box.value.trimEnd() + " "; try { rec.start(); return; } catch { on = false; } } mic.textContent = "Start talking"; mic.setAttribute("aria-pressed", "false"); };
     err.textContent = ""; on = true; mic.textContent = "Stop"; mic.setAttribute("aria-pressed", "true"); try { rec.start(); } catch { on = false; mic.textContent = "Start talking"; }
@@ -720,19 +743,19 @@ async function talkView(id, iid) {
   const go = h("button.main", { onclick: async () => {
     stopMic(); if (!box.value.trim()) { err.textContent = "Say or type what you found first."; return; }
     go.disabled = true; go.textContent = "Sorting…"; err.textContent = "";
-    try { state.heard = await api("sort", { orderId: id, inspectionId: iid, text: box.value }); if (v === view) heardView(id, iid); } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = "Sort it"; }
+    try { state.heard = await api("sort", { orderId: id, inspectionId: iid, text: box.value }); draftSet("heard:" + iid, state.heard); if (v === view) heardView(id, iid); } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = "Sort it"; }
   } }, "Sort it");
-  show(h("a.back", { href: `#/insp/${id}/${iid}` }, "Back to inspection"), h("h1", {}, "Talk through it"), h("p.soft", {}, "Say what you checked and what you found, in any order. You check it before it saves."),
+  show(h("a.back", { href: `#/insp/${id}/${iid}` }, "Back to inspection"), h("h1", {}, "Talk through it"), h("p.soft", {}, "Say what you checked and what you found, in any order. You check it before it saves."), resume,
     h("div", {}, h("label", { for: "said" }, "What you found"), box), !SR && h("p.soft.small", {}, "Tap the box and use the mic on your keyboard."), err, h("div.foot", {}, h("div", {}, mic, go)));
 }
 let stopMic = () => {};
 function heardView(id, iid) {
-  view++; const r = state.heard, i = cur();
+  view++; const r = state.heard, i = cur(), keep = () => draftSet("heard:" + iid, r); keep();
   const lines = r.results.map((x) => {
     const old = i.items.find((n) => n.id === x.itemId), order = ["Green", "Yellow", "Red", "NotApplicable"];
-    const tag = h("button.tag." + x.status, { style: "min-height:44px", "aria-label": `${x.name}: ${LABEL[x.status]}. Tap to change`, onclick: () => { x.status = order[(order.indexOf(x.status) + 1) % 4]; heardView(id, iid); } }, LABEL[x.status]);
-    return h("div.line", { style: "display:flex;gap:12px;align-items:flex-start" }, tag, h("div.grow", {}, x.itemId ? h("div.b", {}, x.name) : h("div", {}, h("input", { class: "nm", "aria-label": "Name", maxlength: "80", style: "min-height:44px;padding:8px 10px;font-weight:600", oninput: (e) => { x.name = e.target.value; } }), h("div.soft.small", { style: "margin-top:4px" }, "New line on this inspection")), h("textarea", { "aria-label": "Note for " + x.name, rows: "2", style: "min-height:64px;margin-top:4px;padding:8px 10px", oninput: (e) => { x.note = e.target.value; } }),
-      old && old.status && old.status !== x.status && h("div.soft.small", { style: "margin-top:4px" }, "Was " + LABEL[old.status])), h("button.text", { "aria-label": "Leave out " + x.name, onclick: () => { r.results = r.results.filter((n) => n !== x); heardView(id, iid); } }, "Skip"));
+    const tag = h("button.tag." + x.status, { style: "min-height:44px", "aria-label": `${x.name}: ${LABEL[x.status]}. Tap to change`, onclick: () => { x.status = order[(order.indexOf(x.status) + 1) % 4]; keep(); heardView(id, iid); } }, LABEL[x.status]);
+    return h("div.line", { style: "display:flex;gap:12px;align-items:flex-start" }, tag, h("div.grow", {}, x.itemId ? h("div.b", {}, x.name) : h("div", {}, h("input", { class: "nm", "aria-label": "Name", maxlength: "80", style: "min-height:44px;padding:8px 10px;font-weight:600", oninput: (e) => { x.name = e.target.value; keep(); } }), h("div.soft.small", { style: "margin-top:4px" }, "New line on this inspection")), h("textarea", { "aria-label": "Note for " + x.name, rows: "2", style: "min-height:64px;margin-top:4px;padding:8px 10px", oninput: (e) => { x.note = e.target.value; keep(); } }),
+      old && old.status && old.status !== x.status && h("div.soft.small", { style: "margin-top:4px" }, "Was " + LABEL[old.status])), h("button.text", { "aria-label": "Leave out " + x.name, onclick: () => { r.results = r.results.filter((n) => n !== x); keep(); heardView(id, iid); } }, "Skip"));
   });
   lines.forEach((l, n) => { l.querySelector("textarea").value = r.results[n].note; const nm = l.querySelector(".nm"); if (nm) nm.value = r.results[n].name; });
   show(h("button.text", { style: "align-self:flex-start;padding:0", onclick: () => talkView(id, iid) }, "Back to what you said"), h("h1", {}, "Check what I heard"),
@@ -740,7 +763,7 @@ function heardView(id, iid) {
     h("div.foot", {}, h("div", {}, h("button.main", { disabled: !lines.length, onclick: async (e) => {
       e.currentTarget.disabled = true;
       for (const x of r.results) { if (!x.itemId) { if (x.name.trim()) await addNew(x.name.trim(), x.status, x.note); continue; } const it = i.items.find((n) => n.id === x.itemId); it.status = x.status; it.note = it.note && x.note && it.note !== x.note ? `${it.note}. ${x.note}` : x.note || it.note; await save(it); }
-      state.draft = ""; state.heard = null; const need = r.results.filter((x) => x.status === "Red" || x.status === "Yellow").length;
+      draftSet("talk:" + iid, ""); draftSet("heard:" + iid, null); draftFlush(); state.heard = null; const need = r.results.filter((x) => x.status === "Red" || x.status === "Yellow").length;
       location.hash = `#/insp/${id}/${iid}`; if (need) say("Saved. Add photos of anything that failed.");
     } }, "Save to inspection"))));
   scrollTo(0, 0);
